@@ -1,7 +1,8 @@
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router';
+import { cn } from 'cn';
 import { BrowseTree, getTreeParks } from '@/components/browse-tree';
 import { Shell } from '@/components/shell';
-import { pageHeading, textLink } from '@/components/text';
+import { pageHeading, textLink, touchTarget } from '@/components/text';
 import appCss from '@/styles.css?url';
 
 export const Route = createRootRoute({
@@ -43,7 +44,7 @@ function NotFound() {
             <h1 className={pageHeading}>Not found</h1>
             <p className="mt-2 text-muted-foreground">There is nothing at this address. The link may be wrong.</p>
             <p className="mt-6">
-                <Link to="/" className={textLink}>
+                <Link to="/" className={cn(textLink, touchTarget)}>
                     Go to the home page
                 </Link>
             </p>

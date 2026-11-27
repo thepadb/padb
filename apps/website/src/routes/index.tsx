@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { pageHeading, textLink } from '@/components/text';
+import { cn } from 'cn';
+import { pageHeading, textLink, touchTarget } from '@/components/text';
 
 export const Route = createFileRoute('/')({
     component: HomePage,
@@ -13,7 +14,7 @@ function HomePage() {
                 An open, community-edited database of parks, rides and attractions. Coming soon.
             </p>
             <p className="mt-6">
-                <Link to="/parks" className={textLink}>
+                <Link to="/parks" className={cn(textLink, touchTarget)}>
                     Browse Parks
                 </Link>
             </p>
