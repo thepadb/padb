@@ -63,6 +63,8 @@ test('narrows the list to a country, kept in the URL', async ({ page }) => {
     await expect(parkLinks(page).filter({ hasNotText: 'Norway' })).toHaveCount(0);
 
     await page.reload();
+    // Changed before it hydrates, the filter would do nothing
+    await expect(sheet(page).getByRole('button', { name: 'Show' })).toHaveCount(0);
     await expect(countryFilter(page)).toHaveValue('NO');
     await expect(parkLinks(page).filter({ hasNotText: 'Norway' })).toHaveCount(0);
 
