@@ -9,21 +9,22 @@ import { pageHeading, quietNote } from '@/components/text';
 import { api } from '@/lib/api';
 import { countries, flag, isCountry } from '@/lib/country';
 import { countryName, parkParam } from '@/lib/park';
-import { type Page, useHydrated, usePages } from '@/lib/use-pages';
+import { useHydrated } from '@/lib/use-hydrated';
+import { type Page, usePages } from '@/lib/use-pages';
 
 type Search = { country?: string };
 
 // A customisable select where supported: its picker takes the tokens, and each option its flag. Elsewhere a
 // native select, which shows the same text
 const countrySelect = cn(
-    'h-9 w-full rounded-md border border-input bg-card px-2 sm:w-56',
+    'h-11 w-full rounded-md border border-input bg-card px-2 sm:w-56 lg:h-9',
     '[appearance:base-select] [&::picker(select)]:[appearance:base-select]',
     '[&::picker(select)]:max-h-80 [&::picker(select)]:rounded-md [&::picker(select)]:border [&::picker(select)]:bg-card [&::picker(select)]:text-foreground [&::picker(select)]:shadow-md',
 );
 const countryOption =
     'flex items-center gap-2 px-2 py-1 hover:bg-muted checked:bg-accent checked:text-accent-foreground';
 
-const buttonClasses = 'flex h-9 items-center gap-2 rounded-md border border-input bg-card px-3 hover:bg-muted';
+const buttonClasses = 'flex h-11 lg:h-9 items-center gap-2 rounded-md border border-input bg-card px-3 hover:bg-muted';
 
 /** Only what a card shows. */
 type ParkCard = Pick<Park, 'id' | 'name' | 'country'> & { status: Status | null };

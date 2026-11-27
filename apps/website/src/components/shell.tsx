@@ -1,22 +1,29 @@
-import { Link } from '@tanstack/react-router';
+import { Dialog } from '@base-ui/react/dialog';
+import { cn } from 'cn';
+import { Link, useRouterState } from '@tanstack/react-router';
+import { LayoutGridIcon, ListTreeIcon, XIcon } from 'lucide-react';
 import type * as React from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { touchTarget } from '@/components/text';
 import { sourceCodeLink } from '@/lib/source-code';
+import { useHydrated } from '@/lib/use-hydrated';
 
 const sourceCode = sourceCodeLink(import.meta.env.VITE_COMMIT_SHA);
 
-/** The frame of every page: header, the browse tree beside the sheet the page fills, and the footer. */
+/** The frame of every page: header, the browse tree beside the sheet the page fills, and the footer. Below `lg`, a bottom nav instead of the tree. */
 export function Shell({ tree, children }: { tree: React.ReactNode; children: React.ReactNode }) {
     return (
-        <div className="grid min-h-dvh grid-rows-[auto_1fr_auto]">
+        // Room below the footer for the bottom nav (its `min-h-14` items and top border), which is fixed over it
+        <div className="grid min-h-dvh grid-rows-[auto_1fr_auto] pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
             <a
                 href="#content"
-                className="sr-only rounded-md bg-card px-3 py-2 font-medium text-primary focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
+                className="sr-only rounded-md bg-card px-3 py-2 font-medium text-primary focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center lg:focus:min-h-0"
             >
                 Skip to content
             </a>
             <Header />
             <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
-                {/* Below lg the sheet takes the full width; phones get their own way in (#49) */}
+                {/* Below lg the sheet takes the full width, and the bottom nav's Browse opens the tree */}
                 {/* The tree is taken out of flow so only the sheet grows the page; it scrolls within the row instead */}
                 <aside className="relative hidden min-h-64 border-r lg:block">
                     <div className="absolute inset-0">
@@ -30,6 +37,7 @@ export function Shell({ tree, children }: { tree: React.ReactNode; children: Rea
                 </div>
             </div>
             <Footer />
+            <BottomNav tree={tree} />
         </div>
     );
 }
@@ -38,10 +46,11 @@ function Header() {
     return (
         <header className="border-b bg-card">
             <div className="flex h-12 items-center justify-between gap-6 px-4">
-                <Link to="/" className="rounded-sm font-semibold">
+                <Link to="/" className="-mx-1.5 flex h-11 items-center rounded-sm px-1.5 font-semibold">
                     PADB
                 </Link>
-                <nav aria-label="Main" className="flex gap-1 text-sm">
+                {/* Below lg the bottom nav takes its place, in thumb reach */}
+                <nav aria-label="Main" className="hidden gap-1 text-sm lg:flex">
                     <Link
                         to="/parks"
                         className="rounded-md px-2.5 py-1 hover:bg-muted [&.active]:bg-secondary [&.active]:text-secondary-foreground"
@@ -60,10 +69,71 @@ function Footer() {
             <div className="flex flex-wrap justify-between gap-4 px-4 py-3 text-xs text-muted-foreground">
                 <span>Data ODbL 1.0, code AGPL-3.0.</span>
                 {/* See ADR 0011 */}
-                <a href={sourceCode.href} className="underline underline-offset-2 hover:text-foreground">
+                <a
+                    href={sourceCode.href}
+                    className={cn(touchTarget, '-my-3 underline underline-offset-2 hover:text-foreground lg:my-0')}
+                >
                     {sourceCode.label}
                 </a>
             </div>
         </footer>
+    );
+}
+
+const bottomNavItem =
+    'flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground [&.active]:text-primary [&_svg]:size-5';
+
+/** Below `lg`: the main nav at the bottom, with Browse opening the tree full-screen. */
+function BottomNav({ tree }: { tree: React.ReactNode }) {
+    const [browsing, setBrowsing] = useState(false);
+    const hydrated = useHydrated();
+    const href = useRouterState({ select: state => state.location.href });
+    // Choosing a record moves to its page, which Browse would cover
+    // biome-ignore lint/correctness/useExhaustiveDependencies: closes whenever the page changes
+    useEffect(() => setBrowsing(false), [href]);
+    // Past lg the bottom nav hides and the tree sits beside the sheet, so Browse has nothing to cover
+    const nav = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const observer = new ResizeObserver(([entry]) => entry.contentRect.height === 0 && setBrowsing(false));
+        if (nav.current) observer.observe(nav.current);
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <nav
+            ref={nav}
+            aria-label="Main"
+            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
+            <Dialog.Root open={browsing} onOpenChange={setBrowsing}>
+                {/* Only once hydrated: pressed before then, it would do nothing */}
+                {hydrated && (
+                    <Dialog.Trigger className={bottomNavItem}>
+                        <ListTreeIcon aria-hidden="true" />
+                        Browse
+                    </Dialog.Trigger>
+                )}
+                {/* Kept mounted, so Parks it has loaded stay between visits */}
+                <Dialog.Portal keepMounted>
+                    <Dialog.Popup className="fixed inset-0 z-50 flex flex-col bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-closed:hidden">
+                        <div className="flex items-center justify-between border-b px-4 py-0.5">
+                            <Dialog.Title className="text-sm font-semibold">Browse</Dialog.Title>
+                            <Dialog.Close
+                                aria-label="Close"
+                                className="-mr-2 grid size-11 place-items-center rounded-md hover:bg-muted"
+                            >
+                                <XIcon aria-hidden="true" className="size-5" />
+                            </Dialog.Close>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto">{tree}</div>
+                    </Dialog.Popup>
+                </Dialog.Portal>
+            </Dialog.Root>
+            {/* Its own column, so it never moves when Browse arrives */}
+            <Link to="/parks" className={cn(bottomNavItem, 'col-start-2')}>
+                <LayoutGridIcon aria-hidden="true" />
+                Parks
+            </Link>
+        </nav>
     );
 }

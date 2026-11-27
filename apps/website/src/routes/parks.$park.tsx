@@ -13,7 +13,7 @@ import {
     Section,
     StatusName,
 } from '@/components/sheet';
-import { compactText, textLink } from '@/components/text';
+import { compactText, textLink, touchTarget } from '@/components/text';
 import { cn } from 'cn';
 
 const getPark = createServerFn({ method: 'GET' })
@@ -53,7 +53,7 @@ function ParkPage() {
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
             <Breadcrumbs className={firstColumn}>
                 {[
-                    <Link key="parks" to="/parks" className={textLink}>
+                    <Link key="parks" to="/parks" className={cn(textLink, touchTarget)}>
                         Parks
                     </Link>,
                     park.name,

@@ -3,11 +3,14 @@
 import type { Park } from '@padb/api-client';
 import { Link, useMatch } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
+import { cn } from 'cn';
 import { LoaderIcon } from 'lucide-react';
 import { useRef } from 'react';
 import { api } from '@/lib/api';
 import { parkParam } from '@/lib/park';
-import { useHydrated, usePages } from '@/lib/use-pages';
+import { touchHeight } from '@/components/text';
+import { useHydrated } from '@/lib/use-hydrated';
+import { usePages } from '@/lib/use-pages';
 
 type TreePark = Pick<Park, 'id' | 'name'>;
 
@@ -26,8 +29,10 @@ export const getTreeParks = createServerFn({ method: 'GET' })
         }
     });
 
-const treeRow =
-    'flex min-w-0 items-center rounded-md px-2 py-1 text-sm hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground';
+const treeRow = cn(
+    touchHeight,
+    'flex min-w-0 items-center rounded-md px-2 py-1 text-sm hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground',
+);
 
 /** The Park on the sheet, from its page's loader, so the tree needs no fetch of its own to show it. */
 function useViewedPark(): TreePark | undefined {
@@ -100,7 +105,10 @@ export function BrowseTree({ firstPage }: { firstPage: TreePage | null }) {
                     onClick={load}
                     // Not `disabled`, which would drop focus while the page loads
                     aria-disabled={loading}
-                    className="mt-1 flex items-center gap-2 rounded-md px-2 py-1 text-primary hover:bg-muted aria-disabled:text-muted-foreground"
+                    className={cn(
+                        touchHeight,
+                        'mt-1 flex items-center gap-2 rounded-md px-2 py-1 text-primary hover:bg-muted aria-disabled:text-muted-foreground',
+                    )}
                 >
                     {loading && <LoaderIcon aria-hidden="true" className="size-3.5 animate-spin" />}
                     {failed ? 'Try again' : 'Load more'}

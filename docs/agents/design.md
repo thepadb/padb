@@ -35,13 +35,22 @@ A new colour is a new token, light and dark, added to `styles.css`, never a one-
 
 Every page renders inside `Shell` (`src/components/shell.tsx`), applied once in `__root.tsx`:
 
-* **Header**: the PADB wordmark (links home) and the top nav (`nav` labelled "Main"). The active item uses `secondary`.
-* **Browse tree**: on the left from `lg`, beside the sheet (below). Hidden on narrower screens until the mobile layout (#49) gives it a way in.
+* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"). The active item uses `secondary`.
+* **Browse tree**: on the left from `lg`, beside the sheet (below). Below `lg` it is hidden, and the bottom nav's Browse opens it (see Mobile).
 * **Sheet**: the `main` landmark, a white card on the grey pane. A page renders its content straight into it and never adds its own `main`. Its `h1` is the page's name.
 * **Footer**: licences and the link to the running commit (ADR 0011).
 * A "Skip to content" link, the first thing focused, moves focus to the sheet.
 
 The not found page renders inside the shell with a link home, so a bad link never strands anyone.
+
+## Mobile
+
+Below `lg`, the tree's breakpoint, the shell changes for phones. Every page works from 320px wide without scrolling sideways.
+
+* **Bottom nav**: the "Main" `nav` moves to the bottom of the screen, in thumb reach, fixed over the page, which keeps room below the footer for it. Its items stack an icon over a label: **Browse** and **Parks** (active in `primary`). Search and New Park join with their own specs.
+* **Browse**: a dialog titled "Browse" that fills the screen with the tree. It closes with Escape or its Close button, giving focus back to Browse, and by itself when a record is chosen or the screen widens past `lg`. It stays mounted once opened, so Parks it has loaded stay. The button appears only once the page has hydrated, since pressed before then it would do nothing.
+* **Touch targets**: every link, button and field is at least 44px a side, stepping down to the desktop's denser sizes from `lg`: `touchHeight` for rows and buttons that grow, `h-11 lg:h-9` for fields. A link standing on its own, such as a breadcrumb, adds `touchTarget` to `textLink`; links within a sentence need not.
+* Respect the safe areas: the bottom nav and Browse pad by `env(safe-area-inset-*)`.
 
 ## The browse tree
 
@@ -61,6 +70,7 @@ Shared text styles live in `src/components/text.ts`; use them rather than copyin
 
 * Headings: `pageHeading` for the `h1`, `sectionHeading` for a section's `h2`.
 * Links in text: `textLink`, teal and underlined, so they don't rely on colour alone.
+* A link standing on its own: add `touchTarget`, 44px a side below `lg` (see Mobile).
 * Quiet notes for empty data (`No Areas yet.`): `quietNote`, or `EmptyNote` on a sheet.
 * Partial Dates are shown at their own precision, never padded (ADR 0010); use `PartialDate`, or `partialDateName` for plain text.
 
@@ -119,5 +129,6 @@ WCAG 2.2 AA, in light and dark.
 * `just test-e2e` runs Playwright with axe. It starts Postgres, empties a `padb_e2e` database, and runs an API and website of their own (ports 3197 to 3199), so it never touches dev data or tests another checkout's running site. Put specs in `apps/website/e2e`.
 * Add the data a page needs with `addPark` from `e2e/seed.ts`, through the internal API. Names get a random suffix, so tests can run in parallel; never rely on the database being empty.
 * Every page gets `expectShell` and an axe check in light and dark with `expectAccessible`, both from `e2e/expectations.ts`; set the theme with `page.emulateMedia({ colorScheme })`.
+* `e2e/mobile.spec.ts` checks pages at 320px with touch: no sideways scrolling, 44px touch targets, the bottom nav and Browse. Add a new page to its list.
 * `just test-unit` runs Vitest on `src/**/*.test.ts`, for pure functions.
 * Test what a person sees (roles, names, text), never markup or class names. No screenshot comparisons.

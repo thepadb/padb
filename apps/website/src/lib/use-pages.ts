@@ -1,15 +1,8 @@
 // "Load more" paging over the API's forward cursors, shared by the browse tree and the Parks list
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useState } from 'react';
 
 /** One page of records and the cursor for the next; `next` is null on the last page. */
 export type Page<T> = { items: Array<T>; next: string | null };
-
-/** True once React has taken over the server's markup, so buttons do something when pressed. */
-export function useHydrated() {
-    const [hydrated, setHydrated] = useState(false);
-    useEffect(() => setHydrated(true), []);
-    return hydrated;
-}
 
 /**
  * Records from a first page the server rendered, with `load` to append the next. `fetchPage` gives null when a page
