@@ -1,5 +1,6 @@
 // "Load more" paging over the API's forward cursors, shared by the browse tree and the Parks list
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 
 /** One page of records and the cursor for the next; `next` is null on the last page. */
 export type Page<T> = { items: Array<T>; next: string | null };
@@ -33,11 +34,15 @@ export function usePages<T extends { id: string }>({
         setFailed(page === null);
         if (!page) return;
         const shown = items.length;
-        setItems(previous => [...previous, ...page.items.filter(item => !previous.some(p => p.id === item.id))]);
-        setCursor(page.next);
-        setAnnouncement(announce(page.items.length));
+        // Rendered at once, so focus moves in the same task the button goes in, before a dialog's focus trap,
+        // e.g. Browse's, finds focus lost and takes it itself
+        flushSync(() => {
+            setItems(previous => [...previous, ...page.items.filter(item => !previous.some(p => p.id === item.id))]);
+            setCursor(page.next);
+            setAnnouncement(announce(page.items.length));
+        });
         if (!page.next) {
-            requestAnimationFrame(() => list?.querySelectorAll('a')[shown]?.focus());
+            list?.querySelectorAll('a')[shown]?.focus();
         }
     }
 
