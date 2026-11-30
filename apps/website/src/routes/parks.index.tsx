@@ -7,8 +7,8 @@ import { useId, useRef } from 'react';
 import { Placeholder, StatusName } from '@/components/sheet';
 import { pageHeading, quietNote } from '@/components/text';
 import { api } from '@/lib/api';
-import { countries, flag, isCountry } from '@/lib/country';
-import { countryName, parkParam } from '@/lib/park';
+import { countries, countryName, flag, isCountry } from '@/lib/country';
+import { parkParam } from '@/lib/park';
 import { useHydrated } from '@/lib/use-hydrated';
 import { type Page, usePages } from '@/lib/use-pages';
 
@@ -131,9 +131,7 @@ function ParkCards({ country, firstPage }: { country: string | undefined; firstP
     return (
         <>
             {items.length === 0 ? (
-                <p className={quietNote}>
-                    {country ? `No Parks in ${countryName({ country })} yet.` : 'No Parks yet.'}
-                </p>
+                <p className={quietNote}>{country ? `No Parks in ${countryName(country)} yet.` : 'No Parks yet.'}</p>
             ) : (
                 <ul aria-label="Parks" ref={list} className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                     {items.map(park => (
@@ -148,7 +146,7 @@ function ParkCards({ country, firstPage }: { country: string | undefined; firstP
                                     <span className="block font-medium leading-snug break-words text-primary">
                                         {park.name}
                                     </span>
-                                    <span className="block text-muted-foreground">{countryName(park)}</span>
+                                    <span className="block text-muted-foreground">{countryName(park.country)}</span>
                                     {park.status && (
                                         <span className="mt-0.5 block text-muted-foreground">
                                             <StatusName status={park.status} />

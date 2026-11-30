@@ -73,6 +73,7 @@ Shared text styles live in `src/components/text.ts`; use them rather than copyin
 * A link standing on its own: add `touchTarget`, 44px a side below `lg` (see Mobile).
 * Quiet notes for empty data (`No Areas yet.`): `quietNote`, or `EmptyNote` on a sheet.
 * Partial Dates are shown at their own precision, never padded (ADR 0010); use the `PartialDate` component (`src/components/sheet.tsx`), or `partialDateName` for plain text. In code a Partial Date is the `PartialDate` type from `src/lib/partial-date.ts`, which also reads, writes and names its parts (`parsePartialDate`, `formatPartialDate`, `monthName`); never split or pad one by hand.
+* Country names: `countryName` and `countries` from `src/lib/country.ts`, never `Intl.DisplayNames`. The server and each browser carry different locale data, so text taken from it can differ between the server's render and the browser's, which breaks hydration.
 
 ## A record's sheet
 
@@ -170,6 +171,7 @@ WCAG 2.2 AA, in light and dark.
 ## Tests
 
 * `just test-e2e` runs Playwright with axe. It starts Postgres, empties a `padb_e2e` database, and runs an API and website of their own (ports 3197 to 3199), so it never touches dev data or tests another checkout's running site. Put specs in `apps/website/e2e`.
+* Import `test` and `expect` from `e2e/test.ts`, not `@playwright/test`: it fails any test whose page hydrates differently from how the server rendered it.
 * Add the data a page needs with `addPark` from `e2e/seed.ts`, through the internal API. Names get a random suffix, so tests can run in parallel; never rely on the database being empty.
 * Every page gets `expectShell` and an axe check in light and dark with `expectAccessible`, both from `e2e/expectations.ts`; set the theme with `page.emulateMedia({ colorScheme })`.
 * `e2e/components.spec.ts` tests the components page; test a new component there, and through the pages that use it.
