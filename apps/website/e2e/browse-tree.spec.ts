@@ -133,6 +133,22 @@ test('keeps the Parks Browse has loaded when the screen widens to the tree', asy
     await expect(parkLinks(page)).toHaveText(loaded);
 });
 
+test('moves focus in Browse to the first Park of the last page, as "Load more" goes', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await openBrowse(page);
+    const loadMore = page.getByRole('dialog', { name: 'Browse' }).getByRole('button', { name: 'Load more' });
+    let shown = pageSize;
+    while (true) {
+        // biome-ignore lint/performance/noAwaitInLoops: each page follows the one before it
+        await loadMore.click();
+        await expect(browseLinks(page)).not.toHaveCount(shown);
+        if (!(await loadMore.isVisible())) break;
+        shown = await browseLinks(page).count();
+    }
+    await expect(browseLinks(page).nth(shown)).toBeFocused();
+});
+
 test('is hidden on narrow screens, leaving the sheet the full width', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
