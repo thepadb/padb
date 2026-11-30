@@ -1,17 +1,19 @@
 import { Form } from '@base-ui/react/form';
-import { createFileRoute, notFound } from '@tanstack/react-router';
+import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
 import { CountryCombobox } from '@/components/country-combobox';
 import { PartialDatePicker } from '@/components/partial-date-picker';
-import { pageHeading, quietNote, sectionHeading } from '@/components/text';
+import { type Preview, PreviewLink } from '@/components/preview-card';
+import { Facts } from '@/components/sheet';
+import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { PartialDate } from '@/lib/partial-date';
-import { statuses, statusName } from '@/lib/status';
+import { statuses, statusLine, statusName } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
 
 // Development only: a production build answers 404 here and leaves the page's code out (#50)
@@ -42,7 +44,7 @@ function ComponentsPage() {
         <>
             <h1 className={pageHeading}>Components</h1>
             <p className={cn(quietNote, 'mt-2')}>
-                The form components, for building pages with. Only in development. See the design guide.
+                The components, for building pages with. Only in development. See the design guide.
             </p>
             <div className="mt-8 grid max-w-xl gap-10">
                 <Example title="Button">
@@ -52,6 +54,9 @@ function ComponentsPage() {
                         <Button variant="ghost">Edit</Button>
                         <Button disabled>Saving</Button>
                     </div>
+                </Example>
+                <Example title="Preview Card">
+                    <PreviewSamples />
                 </Example>
                 <SampleForm />
             </div>
@@ -65,6 +70,68 @@ function Example({ title, children }: { title: string; children: React.ReactNode
             <h2 className={sectionHeading}>{title}</h2>
             {children}
         </section>
+    );
+}
+
+// Made up: nothing on the site links to another record yet, so the Parks list stands in for each record's page
+const previews = {
+    resort: {
+        kind: 'resort',
+        name: 'Hollowmere Resort',
+        line: statusLine([{ status: 'operating', began: '1987-05' }]),
+        children: [
+            'Hollowmere Adventure Park',
+            'Hollowmere Water World',
+            'The Lakeside Hotel',
+            'Hollowmere Lodge',
+            'Splash Landing Hotel',
+        ],
+    },
+    park: {
+        kind: 'park',
+        name: 'Hollowmere Adventure Park',
+        line: statusLine([
+            { status: 'operating', began: '1987-05' },
+            { status: 'closed', began: '2001' },
+            { status: 'operating', began: '2004-03-27' },
+        ]),
+        children: ['The Lantern', 'Gullwing'],
+    },
+    empty: {
+        kind: 'park',
+        name: 'Brackenfield Gardens',
+        line: statusLine([{ status: 'under_construction', began: '2025' }]),
+        children: [],
+    },
+    ride: {
+        kind: 'ride',
+        name: 'The Lantern',
+        line: statusLine([
+            { status: 'operating', began: '1994' },
+            { status: 'refurbishing', began: '2025-04' },
+        ]),
+        park: 'Hollowmere Adventure Park',
+        manufacturer: 'Vekoma',
+        category: 'Coaster',
+    },
+} satisfies Record<string, Preview>;
+
+/** A link to each kind of record, standing on its own as in a sheet's facts. Never on grids. */
+function PreviewSamples() {
+    const link = (preview: Preview) => (
+        <PreviewLink preview={preview} render={<Link to="/parks" />} className={cn(textLink, touchTarget)}>
+            {preview.name}
+        </PreviewLink>
+    );
+    return (
+        <Facts
+            facts={[
+                { label: 'Resort', value: link(previews.resort) },
+                { label: 'Park', value: link(previews.park) },
+                { label: 'Park with no Rides', value: link(previews.empty) },
+                { label: 'Ride', value: link(previews.ride) },
+            ]}
+        />
     );
 }
 

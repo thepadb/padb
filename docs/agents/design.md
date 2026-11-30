@@ -97,7 +97,7 @@ The Parks list (`src/routes/parks.index.tsx`) is the pattern for lists of record
 
 ## Status line
 
-One line under a record's name saying what it is now and since when, worked out from its Status History by `statusLine` (`src/lib/status.ts`). The Park page uses it, and the Preview Card (#43) will; never word it by hand. Entries are read in the order saved, the last one current:
+One line under a record's name saying what it is now and since when, worked out from its Status History by `statusLine` (`src/lib/status.ts`). The Park page and the Preview Card use it; never word it by hand. Entries are read in the order saved, the last one current:
 
 * **Operating ever since it first operated**: "Operating since 1980", the date it first operated.
 * **Operating again after any other Status**: "Reopened 2005, originally opened 1971": its latest operating entry, then when it first operated. Any Status but operating (refurbishing and SBNO included) is closed in effect, since nobody could ride or visit; only Statuses after it first operated count.
@@ -107,9 +107,20 @@ One line under a record's name saying what it is now and since when, worked out 
 * An entry with no date drops its date part ("Demolished, opened 1971"; an undated first opening drops ", opened ..." altogether). No Status History, no line.
 * Dates are Partial Dates at their own precision, never padded (ADR 0010). The line is plain muted text; a Status's dot belongs to `StatusName`, not here.
 
+## Preview Card
+
+`PreviewLink` (`src/components/preview-card.tsx`) is a link to another record within a page, e.g. a Ride's Park or a Park's Resort, that shows a Preview Card of that record. Its `render` is the link itself, e.g. a `Link`; its `preview` is what the card shows, by the record's kind (`Preview`), so a Ride can only show facts. It is shown on the components page with made-up data until pages link to other records.
+
+* **Never on grids**: a list's cards already show the record, so they stay plain links.
+* **Opens** while the link is hovered (after 300ms) or focused by keyboard; Escape, or moving away, closes it. It holds nothing to focus, so it never traps or takes focus.
+* **On touch** it does nothing: tapping follows the link.
+* **Shows**, in order: the `Placeholder` (16:9), the record's name, its status line (`statusLine`, when it has a Status History), then its children: up to 3 by name and "+N more" for the rest (`previewChildren` in `src/lib/preview.ts`). A Resort's children are its Parks then its Hotels, a Park's its Rides. With no children the list is left out, not replaced by a note.
+* **A Ride** has no children, so it shows facts instead: its Park, Manufacturer and Category.
+* A popover like the others (`popoverSurface` from `src/components/ui/popover.tsx`), kept 8px from the screen's edges; its name is plain text, not a heading, so the page's headings stay in order. It is a group labelled "Preview of" the record's name.
+
 ## Forms
 
-The form components live in `src/components/ui`, added with the shadcn CLI (see Stack) and fitted to F, and are shown together on the **components page** (`/dev/components`), which exists only in development: a production build answers 404 there and leaves its code out. Look there before building a form, and add a new component to it.
+The form components live in `src/components/ui`, added with the shadcn CLI (see Stack) and fitted to F, and are shown together, with the Preview Card, on the **components page** (`/dev/components`), which exists only in development: a production build answers 404 there and leaves its code out. Look there before building a form, and add a new component to it.
 
 | Component | Use it for |
 | --- | --- |
@@ -161,7 +172,7 @@ WCAG 2.2 AA, in light and dark.
 * `just test-e2e` runs Playwright with axe. It starts Postgres, empties a `padb_e2e` database, and runs an API and website of their own (ports 3197 to 3199), so it never touches dev data or tests another checkout's running site. Put specs in `apps/website/e2e`.
 * Add the data a page needs with `addPark` from `e2e/seed.ts`, through the internal API. Names get a random suffix, so tests can run in parallel; never rely on the database being empty.
 * Every page gets `expectShell` and an axe check in light and dark with `expectAccessible`, both from `e2e/expectations.ts`; set the theme with `page.emulateMedia({ colorScheme })`.
-* `e2e/components.spec.ts` tests the components page; test a new form component there, and through the pages that use it.
+* `e2e/components.spec.ts` tests the components page; test a new component there, and through the pages that use it.
 * `e2e/mobile.spec.ts` checks pages at 320px with touch: no sideways scrolling, 44px touch targets, the bottom nav and Browse. Add a new page to its list.
 * `just test-unit` runs Vitest on `src/**/*.test.ts`, for pure functions.
 * Test what a person sees (roles, names, text), never markup or class names. No screenshot comparisons.
