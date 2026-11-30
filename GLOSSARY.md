@@ -87,7 +87,7 @@ One dated running of an Event (e.g. 26 September to 2 November 2025), with the S
 _Avoid_: Edition, Instance, Year.
 
 **Name History**:
-The former names of anything in PADB, in order, each with the Partial Date it was first used.
+Every name anything in PADB has had, in order, each with the Partial Date it was first used. The last entry is its current name (ADR 0018).
 _Avoid_: Aliases, AKA.
 
 **Retheme**:

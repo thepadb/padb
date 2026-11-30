@@ -29,7 +29,11 @@ async fn count(db: &PgPool, table: &str) -> i64 {
 
 #[sqlx::test]
 async fn created_park_is_readable_with_no_resort(db: PgPool) {
-    let (status, created) = create(&db, json!({ "name": "Alton Towers", "country": "GB" })).await;
+    let (status, created) = create(
+        &db,
+        json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED);
     let id = created["id"].as_str().unwrap();
     assert_eq!(Uuid::parse_str(id).unwrap().get_version_num(), 7);
@@ -38,7 +42,7 @@ async fn created_park_is_readable_with_no_resort(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         park,
-        json!({ "id": id, "name": "Alton Towers", "country": "GB", "resort": null, "status_history": [], "name_history": [], "areas": [] })
+        json!({ "id": id, "name": "Alton Towers", "country": "GB", "resort": null, "status_history": [], "name_history": [{ "name": "Alton Towers", "first_used": null }], "areas": [] })
     );
     assert_eq!(created, park);
 }
@@ -61,7 +65,11 @@ async fn malformed_park_id_is_a_client_error(db: PgPool) {
 
 #[sqlx::test]
 async fn creating_a_park_writes_one_accepted_system_revision_and_one_change(db: PgPool) {
-    let (_, created) = create(&db, json!({ "name": "Alton Towers", "country": "GB" })).await;
+    let (_, created) = create(
+        &db,
+        json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
+    )
+    .await;
     let id = Uuid::parse_str(created["id"].as_str().unwrap()).unwrap();
 
     assert_eq!(
@@ -71,6 +79,7 @@ async fn creating_a_park_writes_one_accepted_system_revision_and_one_change(db: 
             json!({
                 "name": { "from": null, "to": "Alton Towers" },
                 "country": { "from": null, "to": "GB" },
+                "name_history": { "added": [{ "position": 0, "name": "Alton Towers", "first_used": null }] },
             })
         )]
     );
@@ -79,7 +88,11 @@ async fn creating_a_park_writes_one_accepted_system_revision_and_one_change(db: 
 
 async fn assert_failed_save_writes_nothing(db: PgPool, broken: &str) {
     break_writes_to(&db, Write::Insert, broken).await;
-    let (status, _) = create(&db, json!({ "name": "Alton Towers", "country": "GB" })).await;
+    let (status, _) = create(
+        &db,
+        json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
+    )
+    .await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_nothing_saved(&db, &format!("{broken} failed")).await;
 }
@@ -113,7 +126,11 @@ async fn assert_refused(db: &PgPool, body: Value) {
 #[sqlx::test]
 async fn blank_names_are_refused(db: PgPool) {
     for name in ["", "   ", "\t\n"] {
-        assert_refused(&db, json!({ "name": name, "country": "GB" })).await;
+        assert_refused(
+            &db,
+            json!({ "name_history": [{ "name": name }], "country": "GB" }),
+        )
+        .await;
     }
 }
 
@@ -121,7 +138,11 @@ async fn blank_names_are_refused(db: PgPool) {
 async fn invalid_country_codes_are_refused(db: PgPool) {
     // Lowercase, too short, too long, alpha-3, numeric, and well-formed but unassigned
     for country in ["gb", "G", "GBR", "826", "", "XX", "UK"] {
-        assert_refused(&db, json!({ "name": "Alton Towers", "country": country })).await;
+        assert_refused(
+            &db,
+            json!({ "name_history": [{ "name": "Alton Towers" }], "country": country }),
+        )
+        .await;
     }
 }
 
@@ -129,7 +150,7 @@ async fn invalid_country_codes_are_refused(db: PgPool) {
 async fn unknown_fields_are_refused(db: PgPool) {
     assert_refused(
         &db,
-        json!({ "name": "Alton Towers", "country": "GB", "contry": "IE" }),
+        json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB", "contry": "IE" }),
     )
     .await;
 }
@@ -138,18 +159,21 @@ async fn unknown_fields_are_refused(db: PgPool) {
 async fn refusals_say_what_is_wrong_in_plain_words(db: PgPool) {
     for (body, message) in [
         (
-            json!({ "name": " ", "country": "GB" }),
-            "name: A Park needs a name",
+            json!({ "name_history": [{ "name": " " }], "country": "GB" }),
+            "name_history[0].name: A Park needs a name",
         ),
         (
-            json!({ "name": "Alton Towers", "country": "XX" }),
+            json!({ "name_history": [{ "name": "Alton Towers" }], "country": "XX" }),
             r#"country: "XX" is not an ISO 3166-1 alpha-2 country code"#,
         ),
         (
-            json!({ "name": "Alton Towers", "country": "GB", "contry": "IE" }),
-            "contry: unknown field `contry`, expected one of `name`, `country`, `status_history`, `name_history`, `areas`",
+            json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB", "contry": "IE" }),
+            "contry: unknown field `contry`, expected one of `country`, `status_history`, `name_history`, `areas`",
         ),
-        (json!({ "name": "Alton Towers" }), "missing field `country`"),
+        (
+            json!({ "name_history": [{ "name": "Alton Towers" }] }),
+            "missing field `country`",
+        ),
     ] {
         let (status, error) = create(&db, body.clone()).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -159,13 +183,17 @@ async fn refusals_say_what_is_wrong_in_plain_words(db: PgPool) {
 
 #[sqlx::test]
 async fn names_are_saved_as_entered(db: PgPool) {
-    let (_, created) = create(&db, json!({ "name": " Alton Towers ", "country": "GB" })).await;
+    let (_, created) = create(
+        &db,
+        json!({ "name_history": [{ "name": " Alton Towers " }], "country": "GB" }),
+    )
+    .await;
     assert_eq!(created["name"], " Alton Towers ");
 }
 
 #[sqlx::test]
 async fn write_routes_are_not_reachable_on_the_public_router(db: PgPool) {
-    let body = json!({ "name": "Alton Towers", "country": "GB" });
+    let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" });
     for uri in ["/parks", "/v1/parks"] {
         let (status, _) = post_json(padb_api::public_router(db.clone()), uri, &body).await;
         assert!(

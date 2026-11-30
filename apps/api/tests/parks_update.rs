@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 /// Creates Alton Towers in GB, returning its ID.
 async fn create(db: &PgPool) -> String {
-    let body = json!({ "name": "Alton Towers", "country": "GB" });
+    let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" });
     let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED);
     park["id"].as_str().unwrap().to_owned()
@@ -45,7 +45,7 @@ async fn updated_park_is_readable(db: PgPool) {
     let (status, updated) = update(
         &db,
         &id,
-        json!({ "name": "Alton Towers Resort", "country": "IE" }),
+        json!({ "name_history": [{ "name": "Alton Towers Resort" }], "country": "IE" }),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -53,19 +53,15 @@ async fn updated_park_is_readable(db: PgPool) {
     let park = read(&db, &id).await;
     assert_eq!(
         park,
-        json!({ "id": id, "name": "Alton Towers Resort", "country": "IE", "resort": null, "status_history": [], "name_history": [], "areas": [] })
+        json!({ "id": id, "name": "Alton Towers Resort", "country": "IE", "resort": null, "status_history": [], "name_history": [{ "name": "Alton Towers Resort", "first_used": null }], "areas": [] })
     );
     assert_eq!(updated, park);
 }
 
 #[sqlx::test]
 async fn updating_an_unknown_park_is_not_found(db: PgPool) {
-    let (status, error) = update(
-        &db,
-        &Uuid::now_v7().to_string(),
-        json!({ "name": "Alton Towers" }),
-    )
-    .await;
+    let (status, error) =
+        update(&db, &Uuid::now_v7().to_string(), json!({ "country": "IE" })).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(error["error"].is_string());
 }
@@ -84,11 +80,11 @@ async fn feed_entries_after_creation(db: &PgPool) -> Vec<(String, Uuid)> {
 async fn updating_writes_one_revision_of_only_the_changed_fields_and_one_change(db: PgPool) {
     let id = create(&db).await;
 
-    // Country is sent but unchanged, so the Revision leaves it out
+    // Country is sent but unchanged, so the Revision leaves it out; the name follows the corrected Name History
     let (status, _) = update(
         &db,
         &id,
-        json!({ "name": "Alton Towers Resort", "country": "GB" }),
+        json!({ "name_history": [{ "name": "Alton Towers Resort" }], "country": "GB" }),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -97,7 +93,14 @@ async fn updating_writes_one_revision_of_only_the_changed_fields_and_one_change(
         revisions_after_creation(&db).await,
         vec![StoredRevision::accepted_system_park(
             Uuid::parse_str(&id).unwrap(),
-            json!({ "name": { "from": "Alton Towers", "to": "Alton Towers Resort" } })
+            json!({
+                "name": { "from": "Alton Towers", "to": "Alton Towers Resort" },
+                "name_history": { "changed": [{
+                    "position": 0,
+                    "from": { "name": "Alton Towers", "first_used": null },
+                    "to": { "name": "Alton Towers Resort", "first_used": null },
+                }] },
+            })
         )]
     );
     assert_eq!(
@@ -110,7 +113,12 @@ async fn updating_writes_one_revision_of_only_the_changed_fields_and_one_change(
 async fn revision_holds_every_changed_field(db: PgPool) {
     let id = create(&db).await;
 
-    let (status, _) = update(&db, &id, json!({ "name": "Tayto Park", "country": "IE" })).await;
+    let (status, _) = update(
+        &db,
+        &id,
+        json!({ "name_history": [{ "name": "Tayto Park" }], "country": "IE" }),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
 
     assert_eq!(
@@ -120,6 +128,11 @@ async fn revision_holds_every_changed_field(db: PgPool) {
             json!({
                 "name": { "from": "Alton Towers", "to": "Tayto Park" },
                 "country": { "from": "GB", "to": "IE" },
+                "name_history": { "changed": [{
+                    "position": 0,
+                    "from": { "name": "Alton Towers", "first_used": null },
+                    "to": { "name": "Tayto Park", "first_used": null },
+                }] },
             })
         )]
     );
@@ -140,7 +153,7 @@ async fn assert_refused(db: &PgPool, id: &str, body: Value) {
 async fn assert_unchanged(db: &PgPool, id: &str, after: &str) {
     assert_eq!(
         read(db, id).await,
-        json!({ "id": id, "name": "Alton Towers", "country": "GB", "resort": null, "status_history": [], "name_history": [], "areas": [] }),
+        json!({ "id": id, "name": "Alton Towers", "country": "GB", "resort": null, "status_history": [], "name_history": [{ "name": "Alton Towers", "first_used": null }], "areas": [] }),
         "Park changed after {after}"
     );
     assert!(
@@ -158,8 +171,8 @@ async fn a_save_that_changes_nothing_is_refused(db: PgPool) {
     let id = create(&db).await;
     for body in [
         json!({}),
-        json!({ "name": "Alton Towers" }),
-        json!({ "name": "Alton Towers", "country": "GB" }),
+        json!({ "country": "GB" }),
+        json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
     ] {
         assert_refused(&db, &id, body).await;
     }
@@ -171,11 +184,11 @@ async fn null_fields_are_refused(db: PgPool) {
     // Null is not a field left out: it must not let the other field save alone
     for (body, message) in [
         (
-            json!({ "name": null, "country": "IE" }),
-            "name: invalid type: null, expected a string",
+            json!({ "name_history": null, "country": "IE" }),
+            "name_history: invalid type: null, expected a sequence",
         ),
         (
-            json!({ "name": "Tayto Park", "country": null }),
+            json!({ "name_history": [{ "name": "Tayto Park" }], "country": null }),
             "country: invalid type: null, expected a string",
         ),
     ] {
@@ -189,7 +202,7 @@ async fn null_fields_are_refused(db: PgPool) {
 async fn blank_names_are_refused(db: PgPool) {
     let id = create(&db).await;
     for name in ["", "   ", "\t\n"] {
-        assert_refused(&db, &id, json!({ "name": name })).await;
+        assert_refused(&db, &id, json!({ "name_history": [{ "name": name }] })).await;
     }
 }
 
@@ -201,7 +214,7 @@ async fn invalid_country_codes_are_refused(db: PgPool) {
         assert_refused(
             &db,
             &id,
-            json!({ "name": "Tayto Park", "country": country }),
+            json!({ "name_history": [{ "name": "Tayto Park" }], "country": country }),
         )
         .await;
     }
@@ -210,7 +223,12 @@ async fn invalid_country_codes_are_refused(db: PgPool) {
 async fn assert_failed_save_writes_nothing(db: PgPool, write: Write, broken: &str) {
     let id = create(&db).await;
     break_writes_to(&db, write, broken).await;
-    let (status, _) = update(&db, &id, json!({ "name": "Tayto Park", "country": "IE" })).await;
+    let (status, _) = update(
+        &db,
+        &id,
+        json!({ "name_history": [{ "name": "Tayto Park" }], "country": "IE" }),
+    )
+    .await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_unchanged(&db, &id, &format!("{broken} failed")).await;
 }
@@ -237,7 +255,7 @@ async fn updates_are_not_reachable_on_the_public_router(db: PgPool) {
         let (status, _) = patch_json(
             padb_api::public_router(db.clone()),
             &uri,
-            &json!({ "name": "Tayto Park" }),
+            &json!({ "country": "IE" }),
         )
         .await;
         assert!(
@@ -251,6 +269,11 @@ async fn updates_are_not_reachable_on_the_public_router(db: PgPool) {
 #[sqlx::test]
 async fn unknown_fields_are_refused(db: PgPool) {
     let id = create(&db).await;
-    // A misspelt name must not let the country save without it
-    assert_refused(&db, &id, json!({ "nmae": "Tayto Park", "country": "IE" })).await;
+    // A misspelt field must not let the country save without it
+    assert_refused(
+        &db,
+        &id,
+        json!({ "name_hsitory": [{ "name": "Tayto Park" }], "country": "IE" }),
+    )
+    .await;
 }

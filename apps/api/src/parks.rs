@@ -18,7 +18,7 @@ use crate::area::{Area, AreaSave, load_areas, save_areas};
 use crate::contributor::ContributorId;
 use crate::country::Country;
 use crate::error::{ApiError, ErrorBody};
-use crate::name_history::{FormerName, NameHistoryEntry};
+use crate::name_history::{NameHistory, NameHistoryEntry};
 use crate::park_name::ParkName;
 use crate::partial_date::{DatePrecision, PartialDate};
 use crate::revision::{FieldChange, NameHistoryChange, ParkChanges, StatusHistoryChange};
@@ -42,7 +42,7 @@ pub struct Park {
     /// UUIDv7. See ADR 0008
     #[schema(value_type = Uuid)]
     pub id: ParkId,
-    /// Original Name
+    /// Original Name, copied from the last entry of its Name History. See ADR 0018
     #[schema(value_type = String)]
     pub name: ParkName,
     /// ISO 3166-1 alpha-2 country code
@@ -53,7 +53,8 @@ pub struct Park {
     pub resort: (),
     /// Every Status the Park has had, in the order saved; the last is its current Status. See ADR 0010
     pub status_history: Vec<StatusHistoryEntry>,
-    /// Every former name of the Park, in the order saved. See ADR 0010
+    /// Every name the Park has had, in the order saved; the last is its current name. See ADR 0010 and ADR 0018
+    #[schema(min_items = 1)]
     pub name_history: Vec<NameHistoryEntry>,
     /// The Park's Areas, by name
     pub areas: Vec<Area>,
@@ -95,38 +96,33 @@ fn always_null() -> ObjectBuilder {
         ))
 }
 
-/// What a save of a new Park sends; names and countries are checked as they are read.
+/// What a save of a new Park sends; names and countries are checked as they are read. Its name is the last entry of its Name History, never sent on its own. See ADR 0018
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NewPark {
-    pub name: ParkName,
     pub country: Country,
     /// Left out when nothing is known of it
     #[serde(default)]
     pub status_history: Vec<StatusHistoryEntry>,
-    /// Left out when the Park has had no other name
-    #[serde(default)]
-    pub name_history: Vec<NameHistoryEntry>,
+    pub name_history: NameHistory,
     /// Left out when the Park has no Areas; none may have an ID yet
     #[serde(default)]
     pub areas: Vec<AreaSave>,
 }
 
-/// What a save of an existing Park sends; fields left out keep their values, and fields sent as null are refused.
+/// What a save of an existing Park sends; fields left out keep their values, and fields sent as null are refused. A rename or a corrected name is a changed Name History. See ADR 0018
 #[derive(Debug, Deserialize)]
 // A misspelt field would otherwise be dropped and the rest saved without it
 #[serde(deny_unknown_fields)]
 pub struct ParkUpdate {
     #[serde(default, deserialize_with = "present")]
-    pub name: Option<ParkName>,
-    #[serde(default, deserialize_with = "present")]
     pub country: Option<Country>,
     /// Replaces the whole Status History. See ADR 0012
     #[serde(default, deserialize_with = "present")]
     pub status_history: Option<Vec<StatusHistoryEntry>>,
-    /// Replaces the whole Name History. See ADR 0012
+    /// Replaces the whole Name History, and so sets the name. See ADR 0012 and ADR 0018
     #[serde(default, deserialize_with = "present")]
-    pub name_history: Option<Vec<NameHistoryEntry>>,
+    pub name_history: Option<NameHistory>,
     /// Every Area the Park keeps: those with IDs are updated, those without added, and any left out removed. See ADR 0012
     #[serde(default, deserialize_with = "present")]
     pub areas: Option<Vec<AreaSave>>,
@@ -294,12 +290,13 @@ pub async fn create_park(
     new: Result<Json<NewPark>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Park>), ApiError> {
     let Json(NewPark {
-        name,
         country,
         status_history,
         name_history,
         areas,
     }) = new?;
+    // See ADR 0018
+    let (name, name_history) = name_history.into_parts();
     let mut tx = db.begin().await?;
 
     let id = sqlx::query_scalar!(
@@ -375,12 +372,13 @@ pub async fn update_park(
     update: Result<Json<ParkUpdate>, JsonRejection>,
 ) -> Result<Json<Park>, ApiError> {
     let Json(ParkUpdate {
-        name,
         country,
         status_history,
         name_history,
         areas,
     }) = update?;
+    // See ADR 0018
+    let (name, name_history) = name_history.map(NameHistory::into_parts).unzip();
     let mut tx = db.begin().await?;
 
     // Row held `FOR UPDATE` so a concurrent save cannot change the values this Revision records as `from`
@@ -516,7 +514,7 @@ async fn load_name_histories(
 ) -> Result<HashMap<ParkId, Vec<NameHistoryEntry>>, sqlx::Error> {
     let ids: Vec<Uuid> = ids.iter().map(|id| id.0).collect();
     let rows = sqlx::query!(
-        r#"SELECT park_id AS "park_id: ParkId", name AS "name: FormerName",
+        r#"SELECT park_id AS "park_id: ParkId", name AS "name: ParkName",
              to_char(first_used_on, 'YYYY-MM-DD') AS first_used_on,
              first_used_precision AS "first_used_precision: DatePrecision"
          FROM park_name_history WHERE park_id = ANY($1)

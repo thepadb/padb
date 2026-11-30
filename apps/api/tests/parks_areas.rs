@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 /// Creates a Park called `name` in GB with `areas`, returning the Park as saved.
 async fn create_named(db: &PgPool, name: &str, areas: Value) -> Value {
-    let body = json!({ "name": name, "country": "GB", "areas": areas });
+    let body = json!({ "name_history": [{ "name": name }], "country": "GB", "areas": areas });
     let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED, "{park}");
     park
@@ -68,7 +68,7 @@ async fn created_areas_get_uuidv7_ids_and_are_readable(db: PgPool) {
 
 #[sqlx::test]
 async fn a_park_saved_without_areas_has_none(db: PgPool) {
-    let body = json!({ "name": "Alton Towers", "country": "GB" });
+    let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" });
     let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(park["areas"], json!([]));
@@ -153,8 +153,7 @@ async fn sending_no_areas_removes_them_all(db: PgPool) {
 #[sqlx::test]
 async fn leaving_out_areas_keeps_them(db: PgPool) {
     let park = create(&db, json!([{ "name": "Forbidden Valley" }])).await;
-    let (status, updated) =
-        update(&db, &park["id"], json!({ "name": "Alton Towers Resort" })).await;
+    let (status, updated) = update(&db, &park["id"], json!({ "country": "IE" })).await;
     assert_eq!(status, StatusCode::OK, "{updated}");
     assert_eq!(updated["areas"], park["areas"]);
     assert_eq!(areas(&db, &park["id"]).await, park["areas"]);
@@ -163,7 +162,7 @@ async fn leaving_out_areas_keeps_them(db: PgPool) {
 #[sqlx::test]
 async fn blank_area_names_are_refused(db: PgPool) {
     for name in ["", " ", "\t\n"] {
-        let body = json!({ "name": "Alton Towers", "country": "GB", "areas": [{ "name": name }] });
+        let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB", "areas": [{ "name": name }] });
         let (status, error) =
             post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{name:?}");
@@ -213,7 +212,7 @@ async fn an_area_id_belonging_to_another_park_is_refused(db: PgPool) {
 async fn an_unknown_area_id_is_refused(db: PgPool) {
     let unknown = Uuid::now_v7().to_string();
     let body = json!({
-        "name": "Alton Towers",
+        "name_history": [{ "name": "Alton Towers" }],
         "country": "GB",
         "areas": [{ "id": unknown, "name": "Forbidden Valley" }],
     });
@@ -257,6 +256,7 @@ async fn the_creation_revision_lists_added_areas_by_id(db: PgPool) {
             json!({
                 "name": { "from": null, "to": "Alton Towers" },
                 "country": { "from": null, "to": "GB" },
+                "name_history": { "added": [{ "position": 0, "name": "Alton Towers", "first_used": null }] },
                 "areas": { "added": [{ "id": id, "name": "Forbidden Valley" }] },
             })
         )]
@@ -316,7 +316,7 @@ async fn a_failed_area_save_writes_nothing(db: PgPool) {
     let (status, _) = update(
         &db,
         &park["id"],
-        json!({ "name": "Alton Towers Resort", "areas": [{ "name": "Gloomy Wood" }] }),
+        json!({ "country": "IE", "areas": [{ "name": "Gloomy Wood" }] }),
     )
     .await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
