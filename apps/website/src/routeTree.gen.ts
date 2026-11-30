@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DevComponentsRouteImport } from './routes/dev.components'
 import { Route as ParksIndexRouteImport } from './routes/parks.index'
 import { Route as ParksParkRouteImport } from './routes/parks.$park'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevComponentsRoute = DevComponentsRouteImport.update({
+  id: '/dev/components',
+  path: '/dev/components',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ParksIndexRoute = ParksIndexRouteImport.update({
@@ -31,30 +37,34 @@ const ParksParkRoute = ParksParkRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/': typeof ParksIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks': typeof ParksIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/': typeof ParksIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/parks/$park' | '/parks/'
+  fullPaths: '/' | '/dev/components' | '/parks/$park' | '/parks/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/parks/$park' | '/parks'
-  id: '__root__' | '/' | '/parks/$park' | '/parks/'
+  to: '/' | '/dev/components' | '/parks/$park' | '/parks'
+  id: '__root__' | '/' | '/dev/components' | '/parks/$park' | '/parks/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DevComponentsRoute: typeof DevComponentsRoute
   ParksParkRoute: typeof ParksParkRoute
   ParksIndexRoute: typeof ParksIndexRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/components': {
+      id: '/dev/components'
+      path: '/dev/components'
+      fullPath: '/dev/components'
+      preLoaderRoute: typeof DevComponentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/parks/': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DevComponentsRoute: DevComponentsRoute,
   ParksParkRoute: ParksParkRoute,
   ParksIndexRoute: ParksIndexRoute,
 }

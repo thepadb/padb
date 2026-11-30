@@ -4,9 +4,10 @@ import { expect, type Page } from '@playwright/test';
 // The accessibility bar: WCAG 2.2 AA, which includes every A and AA rule from 2.0 and 2.1.
 const wcag22aa = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
 
-/** Fails on any WCAG 2.2 AA violation axe finds on the page as it stands. */
-export async function expectAccessible(page: Page) {
-    const { violations } = await new AxeBuilder({ page }).withTags(wcag22aa).analyze();
+/** Fails on any WCAG 2.2 AA violation axe finds on the page as it stands, or only within `include`'s selector. */
+export async function expectAccessible(page: Page, include?: string) {
+    const axe = new AxeBuilder({ page }).withTags(wcag22aa);
+    const { violations } = await (include ? axe.include(include) : axe).analyze();
     expect(violations.map(({ id, help, nodes }) => ({ id, help, targets: nodes.map(node => node.target) }))).toEqual(
         [],
     );
