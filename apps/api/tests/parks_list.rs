@@ -13,7 +13,7 @@ async fn create(db: &PgPool, name: &str, country: &str) -> String {
     let (status, park) = post_json(
         padb_api::internal_router(db.clone()),
         "/parks",
-        &json!({ "name": name, "country": country }),
+        &json!({ "name_history": [{ "name": name }], "country": country }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
@@ -91,7 +91,7 @@ async fn parks_are_listed_as_they_are_read_one_by_one(db: PgPool) {
     assert_eq!(
         body,
         json!({
-            "parks": [{ "id": id, "name": "Alton Towers", "country": "GB", "resort": null, "status_history": [], "name_history": [], "areas": [] }],
+            "parks": [{ "id": id, "name": "Alton Towers", "country": "GB", "resort": null, "status_history": [], "name_history": [{ "name": "Alton Towers", "first_used": null }], "areas": [] }],
             "next": null,
         })
     );

@@ -74,6 +74,8 @@ test.describe('the Park page', () => {
         await expect(statusRows.nth(3).getByRole('cell')).toHaveText(['Demolished', 'Unknown']);
         const names = sheet.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'First used' }) });
         await expect(names.getByRole('row').nth(1).getByRole('cell')).toHaveText(['Lakeside Gardens', '29 May 1971']);
+        // Ending with the current name. See ADR 0018
+        await expect(names.getByRole('row').nth(2).getByRole('cell')).toHaveText([full.name, 'Unknown']);
     });
 
     test('says under the name what the Park is now and since when', async ({ page }) => {
@@ -95,8 +97,12 @@ test.describe('the Park page', () => {
         await expect(sheet.getByRole('definition').filter({ hasText: 'France' })).toBeVisible();
         await expect(sheet.getByText('No Areas yet.')).toBeVisible();
         await expect(sheet.getByText('No Status History yet.')).toBeVisible();
-        await expect(sheet.getByText('No Name History yet.')).toBeVisible();
-        await expect(sheet.getByRole('table')).toHaveCount(0);
+        // Name History always holds at least the current name. See ADR 0018
+        await expect(sheet.getByRole('table')).toHaveCount(1);
+        await expect(sheet.getByRole('table').getByRole('row').nth(1).getByRole('cell')).toHaveText([
+            empty.name,
+            'Unknown',
+        ]);
         await expectShell(page);
     });
 

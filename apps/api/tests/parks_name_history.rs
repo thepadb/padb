@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Creates Alton Towers in GB with `name_history`, returning its ID.
+/// Creates a Park in GB with `name_history`, whose last name is its current name, returning its ID.
 async fn create(db: &PgPool, name_history: Value) -> String {
-    let body = json!({ "name": "Alton Towers", "country": "GB", "name_history": name_history });
+    let body = json!({ "country": "GB", "name_history": name_history });
     let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED, "{park}");
     park["id"].as_str().unwrap().to_owned()
@@ -69,17 +69,106 @@ async fn a_left_out_date_is_unknown(db: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_park_created_without_name_history_has_none(db: PgPool) {
-    let body = json!({ "name": "Alton Towers", "country": "GB" });
-    let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
-    assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(park["name_history"], json!([]));
+async fn the_name_is_the_last_entry_of_the_name_history(db: PgPool) {
+    let id = create(
+        &db,
+        json!([
+            { "name": "Alton Park", "first_used": "1924" },
+            { "name": "Alton Towers", "first_used": "1980" },
+        ]),
+    )
+    .await;
+    let (_, park) = get_json(
+        padb_api::public_router(db.clone()),
+        &format!("/v1/parks/{id}"),
+    )
+    .await;
+    assert_eq!(park["name"], "Alton Towers");
+}
+
+#[sqlx::test]
+async fn a_rename_adds_an_entry_and_changes_the_name(db: PgPool) {
+    let id = create(&db, json!([{ "name": "Tayto Park", "first_used": "2010" }])).await;
+    let history = json!([
+        { "name": "Tayto Park", "first_used": "2010" },
+        { "name": "Emerald Park", "first_used": "2023" },
+    ]);
+    let (status, updated) = update(&db, &id, json!({ "name_history": history })).await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["name"], "Emerald Park");
+    let (_, park) = get_json(
+        padb_api::public_router(db.clone()),
+        &format!("/v1/parks/{id}"),
+    )
+    .await;
+    assert_eq!(park["name"], "Emerald Park");
+    assert_eq!(
+        revisions(&db).await[1].changes,
+        json!({
+            "name": { "from": "Tayto Park", "to": "Emerald Park" },
+            "name_history": {
+                "added": [{ "position": 1, "name": "Emerald Park", "first_used": "2023" }],
+            },
+        })
+    );
+}
+
+#[sqlx::test]
+async fn correcting_the_last_entry_corrects_the_name(db: PgPool) {
+    let id = create(
+        &db,
+        json!([{ "name": "Alton Tower", "first_used": "1980" }]),
+    )
+    .await;
+    let (status, updated) = update(
+        &db,
+        &id,
+        json!({ "name_history": [{ "name": "Alton Towers", "first_used": "1980" }] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["name"], "Alton Towers");
+    assert_eq!(name_history(&db, &id).await.as_array().unwrap().len(), 1);
+}
+
+#[sqlx::test]
+async fn an_empty_or_missing_name_history_is_refused_on_create(db: PgPool) {
+    for body in [
+        json!({ "country": "GB", "name_history": [] }),
+        json!({ "country": "GB" }),
+    ] {
+        let (status, error) =
+            post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert!(error["error"].is_string(), "{body}");
+    }
+    let (status, error) = post_json(
+        padb_api::internal_router(db.clone()),
+        "/parks",
+        &json!({ "country": "GB", "name_history": [] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        error,
+        json!({ "error": "name_history: A Park needs at least one name, the last being its current name" })
+    );
+}
+
+#[sqlx::test]
+async fn a_name_sent_on_its_own_is_refused(db: PgPool) {
+    let body = json!({ "name": "Alton Towers", "country": "GB", "name_history": [{ "name": "Alton Towers" }] });
+    let (status, _) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let id = create(&db, json!([{ "name": "Alton Towers" }])).await;
+    let (status, _) = update(&db, &id, json!({ "name": "Thorpe Park" })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(revisions(&db).await.len(), 1);
 }
 
 #[sqlx::test]
 async fn creating_returns_the_name_history_as_read(db: PgPool) {
     let body = json!({
-        "name": "Alton Towers",
         "country": "GB",
         "name_history": [{ "name": "Alton Park", "first_used": "1924" }],
     });
@@ -93,7 +182,6 @@ async fn name_history_and_status_history_are_saved_together(db: PgPool) {
     let names = json!([{ "name": "Alton Park", "first_used": "1924" }]);
     let statuses = json!([{ "status": "operating", "began": "1980" }]);
     let body = json!({
-        "name": "Alton Towers",
         "country": "GB",
         "name_history": names,
         "status_history": statuses,
@@ -146,11 +234,17 @@ async fn stored_positions(db: &PgPool, id: &str) -> Vec<i32> {
 }
 
 #[sqlx::test]
-async fn name_history_can_be_emptied(db: PgPool) {
-    let id = create(&db, json!([{ "name": "Alton Park", "first_used": "1924" }])).await;
-    let (status, _) = update(&db, &id, json!({ "name_history": [] })).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(name_history(&db, &id).await, json!([]));
+async fn name_history_cannot_be_emptied(db: PgPool) {
+    let history = json!([{ "name": "Alton Park", "first_used": "1924" }]);
+    let id = create(&db, history.clone()).await;
+    let (status, error) = update(&db, &id, json!({ "name_history": [] })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        error,
+        json!({ "error": "name_history: A Park needs at least one name, the last being its current name" })
+    );
+    assert_eq!(name_history(&db, &id).await, history);
+    assert_eq!(revisions(&db).await.len(), 1);
 }
 
 #[sqlx::test]
@@ -211,17 +305,6 @@ async fn creating_records_every_entry_as_added(db: PgPool) {
 }
 
 #[sqlx::test]
-async fn creating_without_name_history_records_none(db: PgPool) {
-    create(&db, json!([])).await;
-    assert!(
-        revisions(&db).await[0]
-            .changes
-            .get("name_history")
-            .is_none()
-    );
-}
-
-#[sqlx::test]
 async fn the_revision_lists_added_removed_and_changed_entries(db: PgPool) {
     let id = create(
         &db,
@@ -264,7 +347,9 @@ async fn the_revision_lists_added_removed_and_changed_entries(db: PgPool) {
         [
             StoredRevision::accepted_system_park(
                 park,
-                json!({ "name_history": {
+                json!({
+                    "name": { "from": "Alton Towers Resort", "to": "Alton Towers Gardens" },
+                    "name_history": {
                     "removed": [{ "position": 2, "name": "Alton Towers Resort", "first_used": "1996" }],
                     "changed": [{
                         "position": 1,
@@ -275,7 +360,9 @@ async fn the_revision_lists_added_removed_and_changed_entries(db: PgPool) {
             ),
             StoredRevision::accepted_system_park(
                 park,
-                json!({ "name_history": {
+                json!({
+                    "name": { "from": "Alton Towers Gardens", "to": "The Alton Towers Resort" },
+                    "name_history": {
                     "added": [{ "position": 2, "name": "The Alton Towers Resort", "first_used": null }],
                 } })
             ),
@@ -302,12 +389,11 @@ async fn blank_names_are_refused(db: PgPool) {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{name:?}");
         assert_eq!(
             error,
-            json!({ "error": "name_history[0].name: A name in a Name History cannot be blank" }),
+            json!({ "error": "name_history[0].name: A Park needs a name" }),
             "{name:?}"
         );
     }
-    let body =
-        json!({ "name": "Alton Towers", "country": "GB", "name_history": [{ "name": " " }] });
+    let body = json!({ "country": "GB", "name_history": [{ "name": " " }] });
     let (status, _) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(name_history(&db, &id).await, history);
@@ -352,7 +438,7 @@ async fn nothing_is_written_when_the_name_history_fails(db: PgPool) {
     let (status, _) = update(
         &db,
         &id,
-        json!({ "name": "Tayto Park", "name_history": [{ "name": "Alton Towers Resort" }] }),
+        json!({ "name_history": [{ "name": "Alton Towers Resort" }] }),
     )
     .await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);

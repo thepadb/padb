@@ -62,7 +62,7 @@ export interface components {
         ErrorBody: {
             error: string;
         };
-        /** @description One former name in a Name History, with the Partial Date it was first used. */
+        /** @description One name in a Name History, with the Partial Date it was first used. */
         NameHistoryEntry: {
             /**
              * @description When the name was first used, as reduced-precision ISO 8601 (`2022`, `2022-11` or `2022-11-06`); null when unknown. See ADR 0010
@@ -86,9 +86,9 @@ export interface components {
              * @description UUIDv7. See ADR 0008
              */
             id: string;
-            /** @description Original Name */
+            /** @description Original Name, copied from the last entry of its Name History. See ADR 0018 */
             name: string;
-            /** @description Every former name of the Park, in the order saved. See ADR 0010 */
+            /** @description Every name the Park has had, in the order saved; the last is its current name. See ADR 0010 and ADR 0018 */
             name_history: components["schemas"]["NameHistoryEntry"][];
             /** @description The Resort this Park belongs to; always null until Resorts exist */
             resort: null;

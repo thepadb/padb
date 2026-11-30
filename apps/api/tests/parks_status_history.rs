@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 /// Creates Alton Towers in GB with `status_history`, returning its ID.
 async fn create(db: &PgPool, status_history: Value) -> String {
-    let body = json!({ "name": "Alton Towers", "country": "GB", "status_history": status_history });
+    let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB", "status_history": status_history });
     let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED, "{park}");
     park["id"].as_str().unwrap().to_owned()
@@ -71,7 +71,7 @@ async fn a_left_out_date_is_unknown(db: PgPool) {
 
 #[sqlx::test]
 async fn a_park_created_without_status_history_has_none(db: PgPool) {
-    let body = json!({ "name": "Alton Towers", "country": "GB" });
+    let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" });
     let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(park["status_history"], json!([]));
@@ -80,7 +80,7 @@ async fn a_park_created_without_status_history_has_none(db: PgPool) {
 #[sqlx::test]
 async fn creating_returns_the_status_history_as_read(db: PgPool) {
     let body = json!({
-        "name": "Alton Towers",
+        "name_history": [{ "name": "Alton Towers" }],
         "country": "GB",
         "status_history": [{ "status": "operating", "began": "1980" }],
     });
@@ -170,7 +170,7 @@ async fn status_history_can_be_emptied(db: PgPool) {
 async fn leaving_status_history_out_of_an_update_keeps_it(db: PgPool) {
     let history = json!([{ "status": "operating", "began": "1980" }]);
     let id = create(&db, history.clone()).await;
-    let (status, updated) = update(&db, &id, json!({ "name": "Alton Towers Resort" })).await;
+    let (status, updated) = update(&db, &id, json!({ "country": "IE" })).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(updated["status_history"], history);
     assert_eq!(status_history(&db, &id).await, history);
@@ -383,7 +383,7 @@ async fn nothing_is_written_when_the_status_history_fails(db: PgPool) {
     let (status, _) = update(
         &db,
         &id,
-        json!({ "name": "Tayto Park", "status_history": [{ "status": "closed" }] }),
+        json!({ "country": "IE", "status_history": [{ "status": "closed" }] }),
     )
     .await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
