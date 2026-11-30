@@ -1,6 +1,6 @@
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { BrowseTree, getTreeParks } from '@/components/browse-tree';
+import { BrowseTree, BrowseTreePages, getTreeParks } from '@/components/browse-tree';
 import { Shell } from '@/components/shell';
 import { pageHeading, textLink, touchTarget } from '@/components/text';
 import appCss from '@/styles.css?url';
@@ -29,9 +29,11 @@ function RootDocument() {
                 <HeadContent />
             </head>
             <body>
-                <Shell tree={<BrowseTree firstPage={treeParks} />}>
-                    <Outlet />
-                </Shell>
+                <BrowseTreePages firstPage={treeParks}>
+                    <Shell tree={<BrowseTree />}>
+                        <Outlet />
+                    </Shell>
+                </BrowseTreePages>
                 <Scripts />
             </body>
         </html>

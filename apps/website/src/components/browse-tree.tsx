@@ -5,7 +5,8 @@ import { Link, useMatch } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { cn } from 'cn';
 import { LoaderIcon } from 'lucide-react';
-import { useRef } from 'react';
+import type * as React from 'react';
+import { createContext, useContext, useRef } from 'react';
 import { api } from '@/lib/api';
 import { parkParam } from '@/lib/park';
 import { touchHeight } from '@/components/text';
@@ -40,27 +41,35 @@ function useViewedPark(): TreePark | undefined {
     return match?.loaderData ? { id: match.loaderData.id, name: match.loaderData.name } : undefined;
 }
 
-/** The tree, starting from the first page of Parks, which the server renders with the page. */
-export function BrowseTree({ firstPage }: { firstPage: TreePage | null }) {
-    const list = useRef<HTMLUListElement>(null);
-    const hydrated = useHydrated();
-    const viewed = useViewedPark();
-    const {
-        items: parks,
-        hasMore,
-        loading,
-        failed,
-        announcement,
-        load,
-    } = usePages({
+function useTreePages(firstPage: TreePage | null) {
+    return usePages({
         firstPage: firstPage && { items: firstPage.parks, next: firstPage.next },
         fetchPage: async after => {
             const page = await getTreeParks({ data: after });
             return page && { items: page.parks, next: page.next };
         },
-        list,
         announce: count => `${count} more Parks loaded.`,
     });
+}
+
+const TreePages = createContext<ReturnType<typeof useTreePages> | null>(null);
+
+/**
+ * The tree's Parks, starting from the first page, which the server renders with the page. Shared by every
+ * `BrowseTree` within, so the one beside the sheet and the one in Browse show the same Parks.
+ */
+export function BrowseTreePages({ firstPage, children }: { firstPage: TreePage | null; children: React.ReactNode }) {
+    return <TreePages.Provider value={useTreePages(firstPage)}>{children}</TreePages.Provider>;
+}
+
+/** The tree, showing the Parks of the `BrowseTreePages` it is within. */
+export function BrowseTree() {
+    const pages = useContext(TreePages);
+    if (!pages) throw new Error('BrowseTree must be within BrowseTreePages');
+    const list = useRef<HTMLUListElement>(null);
+    const hydrated = useHydrated();
+    const viewed = useViewedPark();
+    const { items: parks, hasMore, loading, failed, announcement, load } = pages;
     // Parks come oldest first, so one not loaded yet belongs after the gap "Load more" fills
     const pinned = viewed && !parks.some(park => park.id === viewed.id) ? viewed : undefined;
 
@@ -102,7 +111,7 @@ export function BrowseTree({ firstPage }: { firstPage: TreePage | null }) {
             {hydrated && hasMore && (
                 <button
                     type="button"
-                    onClick={load}
+                    onClick={() => load(list.current)}
                     // Not `disabled`, which would drop focus while the page loads
                     aria-disabled={loading}
                     className={cn(

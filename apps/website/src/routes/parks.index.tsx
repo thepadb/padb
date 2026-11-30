@@ -125,7 +125,6 @@ function ParkCards({ country, firstPage }: { country: string | undefined; firstP
     const { items, hasMore, loading, failed, announcement, load } = usePages({
         firstPage,
         fetchPage: after => getParks({ data: { after, country } }),
-        list,
         announce: count => `${count} more ${count === 1 ? 'Park' : 'Parks'} loaded.`,
     });
     return (
@@ -163,7 +162,7 @@ function ParkCards({ country, firstPage }: { country: string | undefined; firstP
                 {hydrated && hasMore && (
                     <button
                         type="button"
-                        onClick={load}
+                        onClick={() => load(list.current)}
                         // Not `disabled`, which would drop focus while the page loads
                         aria-disabled={loading}
                         className={cn(buttonClasses, 'aria-disabled:text-muted-foreground')}
