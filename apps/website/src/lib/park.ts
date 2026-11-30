@@ -17,10 +17,3 @@ export function parkParam(park: Pick<Park, 'id' | 'name'>): string {
         .replace(/^-|-$/g, '');
     return slug ? `${park.id}-${slug}` : park.id;
 }
-
-const countryNames = new Intl.DisplayNames(['en-GB'], { type: 'region' });
-
-/** A Park's country in English, or its code if the name is unknown. */
-export function countryName(park: Pick<Park, 'country'>): string {
-    return countryNames.of(park.country) ?? park.country;
-}

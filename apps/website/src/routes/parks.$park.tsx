@@ -1,7 +1,8 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { api } from '@/lib/api';
-import { countryName, parkId } from '@/lib/park';
+import { countryName } from '@/lib/country';
+import { parkId } from '@/lib/park';
 import { statusLine } from '@/lib/status';
 import {
     Breadcrumbs,
@@ -70,7 +71,7 @@ function ParkPage() {
             />
             <Section title="Details" className={firstColumn}>
                 {/* Coordinates join Country once Parks have them (#34) */}
-                <Facts facts={[{ label: 'Country', value: countryName(park) }]} />
+                <Facts facts={[{ label: 'Country', value: countryName(park.country) }]} />
             </Section>
             <Section title="Areas" count={park.areas.length} className={firstColumn}>
                 {park.areas.length === 0 ? (

@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest';
-import { countries, flag, isCountry } from './country';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { countries, countryName, flag, isCountry } from './country';
 
 describe('isCountry', () => {
     test('accepts an officially assigned code', () => {
@@ -24,6 +24,33 @@ describe('countries', () => {
         const names = countries.map(country => country.name);
         expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en-GB')));
         expect(countries.find(country => country.code === 'GB')?.name).toBe('United Kingdom');
+    });
+});
+
+describe('countryName', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.resetModules();
+    });
+
+    test("is the country's English name", () => {
+        expect(countryName('GB')).toBe('United Kingdom');
+        expect(countryName('CI')).toBe('Côte d’Ivoire');
+    });
+
+    // The server and each browser carry their own locale data, so names taken from it would differ between them
+    test("never depends on the runtime's locale data", async () => {
+        const ours = countries;
+        vi.stubGlobal('Intl', {
+            ...Intl,
+            DisplayNames: class {
+                of = () => 'Somewhere';
+            },
+        });
+        vi.resetModules();
+        const fresh = await import('./country');
+        expect(fresh.countries).toEqual(ours);
+        expect(fresh.countryName('FK')).toBe('Falkland Islands');
     });
 });
 

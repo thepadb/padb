@@ -1,5 +1,6 @@
 import type { Park } from '@padb/api-client';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './test';
 import { expectAccessible } from './expectations';
 import { addPark } from './seed';
 
