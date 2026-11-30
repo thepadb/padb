@@ -1,7 +1,10 @@
 import type { Area, NameHistoryEntry, Park, StatusHistoryEntry } from '@padb/api-client';
+import { createInternalApiClient } from '@padb/api-client/internal';
 import { internalApiUrl } from './servers';
 
-export type NewPark = {
+const internalApi = createInternalApiClient(internalApiUrl);
+
+export type SeedPark = {
     name: string;
     country: string;
     status_history?: Array<StatusHistoryEntry>;
@@ -11,12 +14,10 @@ export type NewPark = {
 };
 
 /** Adds a Park through the internal API, as Contributors' edits will. Names get a suffix so parallel tests never clash. */
-export async function addPark(park: NewPark): Promise<Park> {
-    const response = await fetch(`${internalApiUrl}/parks`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
+export async function addPark(park: SeedPark): Promise<Park> {
+    const { data, error, response } = await internalApi.POST('/parks', {
         // A Park's name is the last entry of its Name History. See ADR 0018
-        body: JSON.stringify({
+        body: {
             country: park.country,
             status_history: park.status_history,
             name_history: [
@@ -24,10 +25,11 @@ export async function addPark(park: NewPark): Promise<Park> {
                 { name: `${park.name} ${crypto.randomUUID().slice(0, 8)}`, first_used: null },
             ],
             areas: park.areas,
-        }),
+        },
     });
-    if (!response.ok) {
-        throw new Error(`The internal API answered ${response.status}: ${await response.text()}`);
+    if (!data) {
+        throw new Error(`The internal API answered ${response.status}: ${JSON.stringify(error)}`);
     }
-    return response.json();
+    // openapi-fetch drops keys typed only as null from responses, so `resort` is put back. See ADR 0009
+    return { ...data, resort: null };
 }

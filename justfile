@@ -29,10 +29,18 @@ api:
 website:
     pnpm --filter @padb/website dev
 
-# Regenerate the API client from the running API's OpenAPI spec (set API_URL if not localhost:3000)
+# Regenerate both API clients from the OpenAPI documents the API binary prints; neither port serves the internal one (ADR 0014)
 [group("Development")]
 generate:
-    pnpm --filter @padb/api-client generate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    specs=$(mktemp -d)
+    trap 'rm -rf "$specs"' EXIT
+    for doc in public internal; do
+        cargo run --quiet -p padb-api -- openapi "$doc" > "$specs/$doc.json"
+    done
+    pnpm --filter @padb/api-client exec openapi-typescript "$specs/public.json" --output src/schema.gen.ts
+    pnpm --filter @padb/api-client exec openapi-typescript "$specs/internal.json" --output src/internal.gen.ts
 
 # Delete issue 7's worktree, its containers and volumes, and its branch with `just cleanup 7`, once its commits are all on origin/main; its prototype stays
 [group("Development")]
@@ -138,6 +146,9 @@ lint:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets --locked -- -D warnings
     cargo sqlx prepare --workspace --check
+    # The generated clients match the API
+    just generate
+    git diff --exit-code -- packages/api-client/src
     pnpm lint
     pnpm -r --if-present typecheck
 

@@ -1,4 +1,6 @@
 //! Serves the public and internal routers on separate ports. See ADR 0014
+//!
+//! `padb-api openapi public` or `padb-api openapi internal` prints that OpenAPI document instead, for generating clients.
 
 use std::env;
 use std::net::SocketAddr;
@@ -16,6 +18,25 @@ fn socket_addr_from_env(variable: &str, default: &str) -> Result<SocketAddr, Str
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if let [command, which] = args.as_slice()
+        && command == "openapi"
+    {
+        // Printed, never served: the internal document stays off both ports. See ADR 0014
+        let spec = match which.as_str() {
+            "public" => padb_api::public_openapi(),
+            "internal" => padb_api::internal_openapi(),
+            _ => {
+                return Err(format!(
+                    "no OpenAPI document called {which:?}; use public or internal"
+                )
+                .into());
+            }
+        };
+        println!("{}", serde_json::to_string_pretty(&spec)?);
+        return Ok(());
+    }
+
     let database_url = env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is not set")?;
     let db = PgPool::connect(&database_url).await?;
     // See ADR 0017
