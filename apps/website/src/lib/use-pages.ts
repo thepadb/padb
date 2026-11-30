@@ -1,5 +1,5 @@
 // "Load more" paging over the API's forward cursors, shared by the browse tree and the Parks list
-import { type RefObject, useState } from 'react';
+import { useState } from 'react';
 
 /** One page of records and the cursor for the next; `next` is null on the last page. */
 export type Page<T> = { items: Array<T>; next: string | null };
@@ -7,17 +7,15 @@ export type Page<T> = { items: Array<T>; next: string | null };
 /**
  * Records from a first page the server rendered, with `load` to append the next. `fetchPage` gives null when a page
  * cannot be fetched, which leaves `failed` set until a try succeeds. When the last page arrives, focus moves to the
- * first link it brought in `list`, since the button that had it goes.
+ * first link it brought in the `list` given to `load`, since the button that had it goes.
  */
 export function usePages<T extends { id: string }>({
     firstPage,
     fetchPage,
-    list,
     announce,
 }: {
     firstPage: Page<T> | null;
     fetchPage: (after: string | undefined) => Promise<Page<T> | null>;
-    list: RefObject<HTMLElement | null>;
     announce: (count: number) => string;
 }) {
     const [items, setItems] = useState(firstPage?.items ?? []);
@@ -27,7 +25,7 @@ export function usePages<T extends { id: string }>({
     const [failed, setFailed] = useState(firstPage === null);
     const [announcement, setAnnouncement] = useState('');
 
-    async function load() {
+    async function load(list: HTMLElement | null) {
         if (cursor === null || loading) return;
         setLoading(true);
         const page = await fetchPage(cursor).catch(() => null);
@@ -39,7 +37,7 @@ export function usePages<T extends { id: string }>({
         setCursor(page.next);
         setAnnouncement(announce(page.items.length));
         if (!page.next) {
-            requestAnimationFrame(() => list.current?.querySelectorAll('a')[shown]?.focus());
+            requestAnimationFrame(() => list?.querySelectorAll('a')[shown]?.focus());
         }
     }
 

@@ -105,6 +105,34 @@ test('can be used with a keyboard', async ({ page }) => {
     await expect(page.getByRole('main').getByRole('heading', { level: 1, name: name ?? '' })).toBeVisible();
 });
 
+const browseLinks = (page: Page) =>
+    page.getByRole('dialog', { name: 'Browse' }).getByRole('list', { name: 'Parks' }).getByRole('link');
+
+async function openBrowse(page: Page) {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Browse' }).click();
+}
+
+test('keeps the Parks it has loaded when the screen narrows to Browse', async ({ page }) => {
+    await page.goto('/');
+    await tree(page).getByRole('button', { name: 'Load more' }).click();
+    await expect(parkLinks(page)).not.toHaveCount(pageSize);
+    const loaded = await parkLinks(page).allTextContents();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openBrowse(page);
+    await expect(browseLinks(page)).toHaveText(loaded);
+});
+
+test('keeps the Parks Browse has loaded when the screen widens to the tree', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await openBrowse(page);
+    await page.getByRole('dialog', { name: 'Browse' }).getByRole('button', { name: 'Load more' }).click();
+    await expect(browseLinks(page)).not.toHaveCount(pageSize);
+    const loaded = await browseLinks(page).allTextContents();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(parkLinks(page)).toHaveText(loaded);
+});
+
 test('is hidden on narrow screens, leaving the sheet the full width', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
