@@ -83,6 +83,7 @@ const pages = [
     { name: 'Park', path: () => `/parks/${park.id}` },
     { name: 'Parks list', path: () => '/parks' },
     { name: 'not found', path: () => '/no-such-page' },
+    { name: 'components', path: () => '/dev/components' },
 ];
 
 /** Every link, button and field a person can see under 44px a side; the skip link only shows once focused. */

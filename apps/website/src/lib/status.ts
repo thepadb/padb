@@ -85,3 +85,6 @@ export function statusLine(history: Array<StatusHistoryEntry>): string | null {
     );
     return joinPresent(', ', now, datePart(opened, 'opened'));
 }
+
+/** Every Status, in the order a record usually moves through them. */
+export const statuses = Object.keys(statusNames) as Array<Status>;

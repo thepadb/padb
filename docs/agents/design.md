@@ -107,9 +107,26 @@ One line under a record's name saying what it is now and since when, worked out 
 * An entry with no date drops its date part ("Demolished, opened 1971"; an undated first opening drops ", opened ..." altogether). No Status History, no line.
 * Dates are Partial Dates at their own precision, never padded (ADR 0010). The line is plain muted text; a Status's dot belongs to `StatusName`, not here.
 
+## Forms
+
+The form components live in `src/components/ui`, added with the shadcn CLI (see Stack) and fitted to F, and are shown together on the **components page** (`/dev/components`), which exists only in development: a production build answers 404 there and leaves its code out. Look there before building a form, and add a new component to it.
+
+| Component | Use it for |
+| --- | --- |
+| `Button` | Any action, at its `default` size. `default` (teal) for the one main action of a form, e.g. Save; `outline` for those beside it, e.g. Cancel; `ghost` for a quiet action in a row or toolbar, e.g. a pencil. shadcn's other variants and sizes are unused so far, and its smaller sizes are under 44px: use them only from `lg`. Never a link styled as a button, or a button for going somewhere. |
+| `Field`, with `FieldLabel`, `FieldDescription` and `FieldError` | Wrapping every control: its `name` matches the form's errors to it. A label always; a description for a hint the label can't give; an error for anything that can be wrong. Built on Base UI's `Field`, unlike shadcn's plain markup, so Base UI links the label, description and error to the control (`aria-describedby`) and marks it `aria-invalid`. Keep it that way when pulling in fixes from shadcn. |
+| `Input` | Free text, e.g. a name or a website. |
+| `Select`, with `SelectTrigger`, `SelectValue`, `SelectContent` and `SelectItem` | One of a short fixed list, about a dozen or fewer, e.g. a Status. Pass `alignItemWithTrigger={false}` to `SelectContent` so the list opens below the field. |
+| `Combobox`, with `ComboboxInput`, `ComboboxContent`, `ComboboxEmpty`, `ComboboxList` and `ComboboxItem` | One of a long fixed list, filtered as you type, e.g. a country. Its button stays out of the tab order, as in WAI-ARIA's combobox pattern; ↓ opens the list. `CountryCombobox` (`src/components/country-combobox.tsx`) lists every country the API accepts with its flag, and submits its code. Never for free text. |
+
+* Build forms with Base UI's `Form`, passing errors through its `errors` prop so each `FieldError` shows its own; `noValidate`, so the browser's own bubbles never appear.
+* Errors say how to fix the problem ("Enter the Park’s name."), under the field in `destructive`, the field's border with them. Never colour alone.
+* Fields are `h-11 lg:h-9` and buttons 44px tall below `lg`, like every touch target (see Mobile).
+* A submit button appears only once the page has hydrated, since pressed before then it would do nothing.
+
 ## Editing in place
 
-Not built yet; Accounts and Review build it to this pattern, rather than separate forms.
+Not built yet; Accounts and Review build it to this pattern, from the form components above, rather than separate forms.
 
 * Every fact on a sheet has a pencil. Editing it shows the current value struck through beside the suggestion, for a Moderator to review. Until Review exists, edits go live immediately.
 * **Name**: the pencil asks "It was renamed" (adds a Name History entry, prefilled with the current name) or "Fix a mistake" (corrects the last entry).
@@ -129,6 +146,7 @@ WCAG 2.2 AA, in light and dark.
 * `just test-e2e` runs Playwright with axe. It starts Postgres, empties a `padb_e2e` database, and runs an API and website of their own (ports 3197 to 3199), so it never touches dev data or tests another checkout's running site. Put specs in `apps/website/e2e`.
 * Add the data a page needs with `addPark` from `e2e/seed.ts`, through the internal API. Names get a random suffix, so tests can run in parallel; never rely on the database being empty.
 * Every page gets `expectShell` and an axe check in light and dark with `expectAccessible`, both from `e2e/expectations.ts`; set the theme with `page.emulateMedia({ colorScheme })`.
+* `e2e/components.spec.ts` tests the components page; test a new form component there, and through the pages that use it.
 * `e2e/mobile.spec.ts` checks pages at 320px with touch: no sideways scrolling, 44px touch targets, the bottom nav and Browse. Add a new page to its list.
 * `just test-unit` runs Vitest on `src/**/*.test.ts`, for pure functions.
 * Test what a person sees (roles, names, text), never markup or class names. No screenshot comparisons.
