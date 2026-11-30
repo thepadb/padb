@@ -22,6 +22,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Field and text input',
         'Select',
         'Country combobox',
+        'Partial Date picker',
     ]);
     await expectShell(page);
 });
@@ -65,6 +66,8 @@ test('the country combobox works with only a keyboard', async ({ page }) => {
     await page.keyboard.press('Enter');
     await expect(country(page)).toHaveValue('France');
     await expect(page.getByRole('listbox')).toBeHidden();
+    // Past the Partial Date picker to Check
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await expect(form(page).getByRole('button', { name: 'Check' })).toBeFocused();
     await page.keyboard.press('Enter');
@@ -94,7 +97,319 @@ test('errors show on their fields, linked for assistive technology', async ({ pa
     await expect(form(page).getByRole('status')).toBeEmpty();
 });
 
+test.describe('the Partial Date picker', () => {
+    const picker = (page: Page) => form(page).getByRole('button', { name: /^Opened/ });
+    const dialog = (page: Page) => page.getByRole('dialog');
+    const saved = (page: Page) => sheet(page).getByText('Partial Date:');
+
+    /** Opens the picker and reaches 1994 through the decades: the years open on this decade, in this century. */
+    async function chooseYear(page: Page) {
+        await picker(page).click();
+        await dialog(page)
+            .getByRole('button', { name: /s, choose a decade$/ })
+            .click();
+        await expect(dialog(page).getByRole('group', { name: /^Decades from/ })).toBeVisible();
+        // From this century, the 2000s
+        await dialog(page).getByRole('button', { name: 'Earlier century' }).click();
+        await dialog(page).getByRole('button', { name: '1990s', exact: true }).click();
+        await expect(dialog(page).getByRole('group', { name: 'Years in the 1990s' })).toBeVisible();
+        await dialog(page).getByRole('button', { name: '1994', exact: true }).click();
+    }
+
+    async function chooseDay(page: Page) {
+        await chooseYear(page);
+        await dialog(page).getByRole('button', { name: 'July' }).click();
+        await dialog(page).getByRole('button', { name: '4 July 1994', exact: true }).click();
+    }
+
+    const save = (page: Page) => dialog(page).getByRole('button', { name: 'Save' }).click();
+
+    test('is labelled and described by its field', async ({ page }) => {
+        await goHydrated(page);
+        await expect(picker(page)).toHaveAccessibleName('Opened Choose a date');
+        await expect(picker(page)).toHaveAccessibleDescription('Save at the year, month or day you know.');
+    });
+
+    test('saves a year', async ({ page }) => {
+        await goHydrated(page);
+        await chooseYear(page);
+        await expect(dialog(page).getByRole('heading', { name: 'Choose a month, or save' })).toBeVisible();
+        await save(page);
+        await expect(dialog(page)).toBeHidden();
+        await expect(picker(page)).toHaveAccessibleName('Opened 1994');
+        await expect(saved(page)).toHaveText('Partial Date: 1994');
+    });
+
+    test('saves a month', async ({ page }) => {
+        await goHydrated(page);
+        await chooseYear(page);
+        await dialog(page).getByRole('button', { name: 'July' }).click();
+        await expect(dialog(page).getByRole('heading', { name: 'Choose a day, or save' })).toBeVisible();
+        await save(page);
+        await expect(picker(page)).toHaveAccessibleName('Opened July 1994');
+        await expect(saved(page)).toHaveText('Partial Date: 1994-07');
+    });
+
+    test('saves a day, which the form submits', async ({ page }) => {
+        await goHydrated(page);
+        await chooseDay(page);
+        await expect(
+            dialog(page).getByRole('button', { name: '4 July 1994', exact: true, pressed: true }),
+        ).toBeVisible();
+        await save(page);
+        await expect(picker(page)).toHaveAccessibleName('Opened 4 July 1994');
+        await expect(saved(page)).toHaveText('Partial Date: 1994-07-04');
+        await form(page).getByRole('textbox', { name: 'Name', exact: true }).fill('Dated Park');
+        await form(page).getByRole('combobox', { name: 'Status' }).click();
+        await page.getByRole('option', { name: 'Operating' }).click();
+        await country(page).fill('fra');
+        await countryOptions(page).first().click();
+        await form(page).getByRole('button', { name: 'Check' }).click();
+        await expect(form(page).getByRole('status')).toHaveText(
+            'Looks good: Dated Park, operating, in FR, opened 1994-07-04. Nothing was saved.',
+        );
+    });
+
+    test('opens on the saved date, and keeps it when closed without saving', async ({ page }) => {
+        await goHydrated(page);
+        await chooseDay(page);
+        await save(page);
+        await picker(page).click();
+        await expect(
+            dialog(page).getByRole('button', { name: '4 July 1994', exact: true, pressed: true }),
+        ).toBeVisible();
+        await dialog(page).getByRole('button', { name: 'Clear' }).click();
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toBeHidden();
+        await expect(saved(page)).toHaveText('Partial Date: 1994-07-04');
+    });
+
+    test('clicking a trail part removes it and anything finer', async ({ page }) => {
+        await goHydrated(page);
+        await chooseDay(page);
+        await dialog(page).getByRole('button', { name: 'Remove July' }).click();
+        await expect(dialog(page).getByRole('button', { name: /^Remove/ })).toHaveText(['1994']);
+        await expect(dialog(page).getByRole('group', { name: 'Months' })).toBeVisible();
+        await dialog(page).getByRole('button', { name: 'Remove 1994' }).click();
+        await expect(dialog(page).getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+        await expect(dialog(page).getByText('No date yet')).toBeVisible();
+        // The years open where the removed one was
+        await expect(dialog(page).getByRole('group', { name: 'Years in the 1990s' })).toBeVisible();
+    });
+
+    test('Clear empties it, and saving that leaves no date', async ({ page }) => {
+        await goHydrated(page);
+        await chooseYear(page);
+        await save(page);
+        await picker(page).click();
+        await dialog(page).getByRole('button', { name: 'Clear' }).click();
+        await expect(dialog(page).getByText('No date yet')).toBeVisible();
+        await expect(dialog(page).getByRole('button', { name: 'Clear' })).toBeDisabled();
+        await save(page);
+        await expect(picker(page)).toHaveAccessibleName('Opened Choose a date');
+        await expect(saved(page)).toHaveText('Partial Date: none');
+    });
+
+    test('Undo steps back through every change, a Clear included', async ({ page }) => {
+        await goHydrated(page);
+        const undo = dialog(page).getByRole('button', { name: 'Undo' });
+        const trail = dialog(page).getByRole('button', { name: /^Remove/ });
+        await picker(page).click();
+        await expect(undo).toBeDisabled();
+        await page.keyboard.press('Escape');
+        await chooseYear(page);
+        await dialog(page).getByRole('button', { name: 'July' }).click();
+        await dialog(page).getByRole('button', { name: 'Clear' }).click();
+        await undo.click();
+        await expect(trail).toHaveText(['July', '1994']);
+        await undo.click();
+        await expect(trail).toHaveText(['1994']);
+        await undo.click();
+        await expect(trail).toHaveCount(0);
+        await expect(undo).toBeDisabled();
+    });
+
+    test('the year grid zooms out to decades and back', async ({ page }) => {
+        await goHydrated(page);
+        await picker(page).click();
+        await dialog(page)
+            .getByRole('button', { name: /s, choose a decade$/ })
+            .click();
+        const decades = dialog(page).getByRole('group', { name: /^Decades from/ });
+        await expect(decades.getByRole('button')).toHaveCount(12);
+        await expect(decades.getByRole('button').first()).toHaveText(/0s$/);
+        await dialog(page).getByRole('button', { name: 'Earlier century' }).click();
+        await expect(dialog(page).getByRole('group', { name: 'Decades from 1900 to 1999' })).toBeVisible();
+        await dialog(page).getByRole('button', { name: '1950s', exact: true }).click();
+        const years = dialog(page).getByRole('group', { name: 'Years in the 1950s' });
+        // A year either side fills the grid
+        await expect(years.getByRole('button')).toHaveText([
+            '1949',
+            '1950',
+            '1951',
+            '1952',
+            '1953',
+            '1954',
+            '1955',
+            '1956',
+            '1957',
+            '1958',
+            '1959',
+            '1960',
+        ]);
+        await dialog(page).getByRole('button', { name: 'Later decade' }).click();
+        await expect(dialog(page).getByRole('group', { name: 'Years in the 1960s' })).toBeVisible();
+    });
+
+    test('reaches back to year 1 and no further', async ({ page }) => {
+        await goHydrated(page);
+        await picker(page).click();
+        await dialog(page)
+            .getByRole('button', { name: /s, choose a decade$/ })
+            .click();
+        const earlier = dialog(page).getByRole('button', { name: 'Earlier century' });
+        // From this century back to the first, one at a time
+        // biome-ignore lint/performance/noAwaitInLoops: each click waits on the one before
+        for (let century = 2000; century > 0; century -= 100) await earlier.click();
+        await expect(dialog(page).getByRole('group', { name: 'Decades from 0 to 99' })).toBeVisible();
+        await expect(earlier).toBeDisabled();
+        await expect(dialog(page).getByRole('button', { name: '-10s', exact: true })).toBeDisabled();
+        await dialog(page).getByRole('button', { name: '0s', exact: true }).click();
+        await expect(dialog(page).getByRole('button', { name: '0', exact: true })).toBeDisabled();
+        await expect(dialog(page).getByRole('button', { name: 'Earlier decade' })).toBeDisabled();
+        await dialog(page).getByRole('button', { name: '1', exact: true }).click();
+        await save(page);
+        await expect(picker(page)).toHaveAccessibleName('Opened 1');
+        await expect(saved(page)).toHaveText('Partial Date: 0001');
+    });
+
+    // Its laid-out size, which the opening animation's scaling leaves alone
+    const size = (page: Page) =>
+        dialog(page).evaluate(element => ({
+            width: (element as HTMLElement).offsetWidth,
+            height: (element as HTMLElement).offsetHeight,
+        }));
+
+    test('stays the same size at every level', async ({ page }) => {
+        await goHydrated(page);
+        await picker(page).click();
+        const sizes = [await size(page)];
+        await dialog(page)
+            .getByRole('button', { name: /s, choose a decade$/ })
+            .click();
+        sizes.push(await size(page));
+        // Reopened at once, while still closing, it starts afresh on the years
+        await page.keyboard.press('Escape');
+        await chooseYear(page);
+        sizes.push(await size(page));
+        // February 1999 fills four weeks, August 1999 six
+        await dialog(page).getByRole('button', { name: 'Remove 1994' }).click();
+        await dialog(page).getByRole('button', { name: '1999', exact: true }).click();
+        await dialog(page).getByRole('button', { name: 'February' }).click();
+        sizes.push(await size(page));
+        await dialog(page).getByRole('button', { name: 'Remove February' }).click();
+        await dialog(page).getByRole('button', { name: 'August' }).click();
+        await dialog(page).getByRole('button', { name: '31 August 1999', exact: true }).click();
+        sizes.push(await size(page));
+        const [first, ...rest] = sizes;
+        expect(first.width).toBeGreaterThan(0);
+        for (const size of rest) expect(size).toEqual(first);
+    });
+
+    test('works with only a keyboard', async ({ page }) => {
+        await goHydrated(page);
+        await country(page).focus();
+        await page.keyboard.press('Tab');
+        await expect(picker(page)).toBeFocused();
+        await page.keyboard.press('Enter');
+        // Opens on this year, then back to the decade heading to zoom out
+        const thisYear = String(new Date().getFullYear());
+        await expect(dialog(page).getByRole('button', { name: thisYear, exact: true })).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(dialog(page).getByRole('button', { name: /s, choose a decade$/ })).toBeFocused();
+        await page.keyboard.press('Enter');
+        // This decade is picked out among the decades
+        const thisDecade = `${thisYear.slice(0, 3)}0s`;
+        await expect(dialog(page).getByRole('button', { name: thisDecade, exact: true })).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(dialog(page).getByRole('button', { name: 'Earlier century' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        // The 1890s to the 2000s: the last but one
+        await page.keyboard.press('End');
+        await page.keyboard.press('ArrowLeft');
+        await expect(dialog(page).getByRole('button', { name: '1990s', exact: true })).toBeFocused();
+        await page.keyboard.press('Enter');
+        // The decade's first year, after the one before it
+        await expect(dialog(page).getByRole('button', { name: '1989', exact: true })).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowRight');
+        await expect(dialog(page).getByRole('button', { name: '1994', exact: true })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(dialog(page).getByRole('button', { name: 'January' })).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowDown');
+        await expect(dialog(page).getByRole('button', { name: 'July' })).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(dialog(page).getByRole('button', { name: '1 July 1994', exact: true })).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Enter');
+        await expect(
+            dialog(page).getByRole('button', { name: '4 July 1994', exact: true, pressed: true }),
+        ).toBeVisible();
+        // Back up the trail by keyboard: removing July moves focus to the months
+        await dialog(page).getByRole('button', { name: 'Remove July' }).focus();
+        await page.keyboard.press('Enter');
+        await expect(dialog(page).getByRole('button', { name: 'January' })).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Enter');
+        await expect(dialog(page).getByRole('button', { name: '1 February 1994', exact: true })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(dialog(page).getByRole('button', { name: 'Clear' })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(dialog(page).getByRole('button', { name: 'Save' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(dialog(page)).toBeHidden();
+        await expect(picker(page)).toBeFocused();
+        await expect(saved(page)).toHaveText('Partial Date: 1994-02');
+    });
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
+    test(`passes axe with the Partial Date picker open in ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await goHydrated(page);
+        await form(page)
+            .getByRole('button', { name: /^Opened/ })
+            .click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await expectAccessible(page);
+        await page
+            .getByRole('dialog')
+            .getByRole('button', { name: /s, choose a decade$/ })
+            .click();
+        await expectAccessible(page);
+        await page.getByRole('dialog').getByRole('button', { name: /0s$/ }).first().click();
+        await page
+            .getByRole('dialog')
+            .getByRole('group', { name: /^Years/ })
+            .getByRole('button')
+            .nth(1)
+            .click();
+        await page.getByRole('dialog').getByRole('button', { name: 'July' }).click();
+        await page
+            .getByRole('dialog')
+            .getByRole('button', { name: /^4 July/ })
+            .click();
+        await expectAccessible(page);
+    });
+
     test(`passes axe in ${colorScheme}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme });
         await goHydrated(page);

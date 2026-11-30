@@ -72,7 +72,7 @@ Shared text styles live in `src/components/text.ts`; use them rather than copyin
 * Links in text: `textLink`, teal and underlined, so they don't rely on colour alone.
 * A link standing on its own: add `touchTarget`, 44px a side below `lg` (see Mobile).
 * Quiet notes for empty data (`No Areas yet.`): `quietNote`, or `EmptyNote` on a sheet.
-* Partial Dates are shown at their own precision, never padded (ADR 0010); use `PartialDate`, or `partialDateName` for plain text.
+* Partial Dates are shown at their own precision, never padded (ADR 0010); use the `PartialDate` component (`src/components/sheet.tsx`), or `partialDateName` for plain text. In code a Partial Date is the `PartialDate` type from `src/lib/partial-date.ts`, which also reads, writes and names its parts (`parsePartialDate`, `formatPartialDate`, `monthName`); never split or pad one by hand.
 
 ## A record's sheet
 
@@ -113,15 +113,30 @@ The form components live in `src/components/ui`, added with the shadcn CLI (see 
 
 | Component | Use it for |
 | --- | --- |
-| `Button` | Any action, at its `default` size. `default` (teal) for the one main action of a form, e.g. Save; `outline` for those beside it, e.g. Cancel; `ghost` for a quiet action in a row or toolbar, e.g. a pencil. shadcn's other variants and sizes are unused so far, and its smaller sizes are under 44px: use them only from `lg`. Never a link styled as a button, or a button for going somewhere. |
+| `Button` | Any action, at its `default` size. With `focusableWhenDisabled` it stays focusable and still looks disabled. `default` (teal) for the one main action of a form, e.g. Save; `outline` for those beside it, e.g. Cancel; `ghost` for a quiet action in a row or toolbar, e.g. a pencil. shadcn's other variants and sizes are unused so far, and its smaller sizes are under 44px: use them only from `lg`. Never a link styled as a button, or a button for going somewhere. |
 | `Field`, with `FieldLabel`, `FieldDescription` and `FieldError` | Wrapping every control: its `name` matches the form's errors to it. A label always; a description for a hint the label can't give; an error for anything that can be wrong. Built on Base UI's `Field`, unlike shadcn's plain markup, so Base UI links the label, description and error to the control (`aria-describedby`) and marks it `aria-invalid`. Keep it that way when pulling in fixes from shadcn. |
 | `Input` | Free text, e.g. a name or a website. |
 | `Select`, with `SelectTrigger`, `SelectValue`, `SelectContent` and `SelectItem` | One of a short fixed list, about a dozen or fewer, e.g. a Status. Pass `alignItemWithTrigger={false}` to `SelectContent` so the list opens below the field. |
+| `PartialDatePicker` (`src/components/partial-date-picker.tsx`) | A Partial Date, e.g. when a Status began. Never a text input or a native date input for one. See below. |
 | `Combobox`, with `ComboboxInput`, `ComboboxContent`, `ComboboxEmpty`, `ComboboxList` and `ComboboxItem` | One of a long fixed list, filtered as you type, e.g. a country. Its button stays out of the tab order, as in WAI-ARIA's combobox pattern; ↓ opens the list. `CountryCombobox` (`src/components/country-combobox.tsx`) lists every country the API accepts with its flag, and submits its code. Never for free text. |
+
+### The Partial Date picker
+
+`PartialDatePicker` picks a Partial Date without typing it, and saves it at the precision known (ADR 0010). Its value in and out is a Partial Date as the API takes it (`"1994"`, `"1994-07"`, `"1994-07-04"`), or null for none: controlled with `value` and `onValueChange`, or holding its own from `defaultValue`. Inside a `Field` it is that field's control, so the label names it (with the date after), the description and error are linked to it, and `Form` reads its value by `name`.
+
+* **Trigger**: a field-like button showing the saved date at its precision (through `partialDateName`), or "Choose a date". It opens a popover (`Popover` from `src/components/ui/popover.tsx`).
+* **Drill**: years, then months, then days, each a fixed grid. The title says what to do next ("Choose a month, or save").
+* **Trail**: the date so far, as en-GB writes it ("4 July 1994"), each part a button, 44px a side below `lg`; clicking one removes it and anything finer.
+* **Years**: a decade at a time, a year either side filling the 4 x 3 grid, this year in teal; ‹ and › step a decade. The decade heading zooms out to decades, a century at a time; choosing a decade zooms back to its years. After the year is removed, the years open where it was. Only years 1 to 9999 can be picked, as the API accepts; cells and steps beyond them are disabled.
+* **Days**: Monday first, always six weeks of rows; choosing the chosen day again removes it.
+* **Clear, Undo and Save**: Clear empties the draft; Undo steps back through every change, a Clear or a removal included; Save works at any level and is only enabled when the draft differs from what is saved. Nothing changes until Save: Escape or clicking away keeps the saved date, and each opening starts afresh from it.
+* **One size**: `19rem` wide, the same height at every level and month, so it never jumps about.
+* **Keyboard**: each grid is one Tab stop (the chosen cell, else this year, else the first); the arrow keys move within it, Home and End to its ends. When the focused cell, trail part or decade heading goes, focus moves to the new grid, never out of the picker. Clear, Undo and Save stay focusable when disabled, so focus never drops to the page.
+* **Touch**: its cells fill a fixed grid, so at 320px a day is about 40px a side, short of 44px but well over WCAG 2.2's 24px; the footer buttons keep 44px.
 
 * Build forms with Base UI's `Form`, passing errors through its `errors` prop so each `FieldError` shows its own; `noValidate`, so the browser's own bubbles never appear.
 * Errors say how to fix the problem ("Enter the Park’s name."), under the field in `destructive`, the field's border with them. Never colour alone.
-* Fields are `h-11 lg:h-9` and buttons 44px tall below `lg`, like every touch target (see Mobile).
+* Fields are `h-11 lg:h-9` and buttons 44px tall below `lg`, like every touch target (see Mobile). A control that looks like a field but isn't an `Input`, such as the Partial Date picker's trigger, takes `inputBox` from `src/components/ui/input.tsx`.
 * A submit button appears only once the page has hydrated, since pressed before then it would do nothing.
 
 ## Editing in place

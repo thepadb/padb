@@ -4,11 +4,13 @@ import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
 import { CountryCombobox } from '@/components/country-combobox';
+import { PartialDatePicker } from '@/components/partial-date-picker';
 import { pageHeading, quietNote, sectionHeading } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import type { PartialDate } from '@/lib/partial-date';
 import { statuses, statusName } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -71,6 +73,7 @@ function SampleForm() {
     const hydrated = useHydrated();
     const [errors, setErrors] = useState<Errors>({});
     const [result, setResult] = useState<string>('');
+    const [opened, setOpened] = useState<PartialDate | null>(null);
     return (
         <Form
             aria-label="Sample Park"
@@ -81,7 +84,7 @@ function SampleForm() {
                 setErrors(found);
                 setResult(
                     Object.keys(found).length === 0
-                        ? `Looks good: ${values.name}, ${values.status}, in ${values.country}. Nothing was saved.`
+                        ? `Looks good: ${values.name}, ${values.status}, in ${values.country}${values.opened ? `, opened ${values.opened}` : ''}. Nothing was saved.`
                         : '',
                 );
             }}
@@ -124,6 +127,17 @@ function SampleForm() {
                     <CountryCombobox name="country" />
                     <FieldError />
                 </Field>
+            </Example>
+            <Example title="Partial Date picker">
+                <Field name="opened">
+                    <FieldLabel>Opened</FieldLabel>
+                    <PartialDatePicker name="opened" value={opened} onValueChange={setOpened} />
+                    <FieldDescription>Save at the year, month or day you know.</FieldDescription>
+                </Field>
+                {/* The value as the API takes it, a Partial Date at its own precision (ADR 0010) */}
+                <p className={quietNote}>
+                    Partial Date: <code>{opened ?? 'none'}</code>
+                </p>
             </Example>
             <div className="flex flex-wrap items-center gap-3 border-t pt-4">
                 {/* Only once hydrated: pressed before then, it would do nothing */}
