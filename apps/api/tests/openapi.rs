@@ -4,12 +4,11 @@ mod common;
 
 use axum::http::StatusCode;
 use common::{get, get_json};
+use serde_json::Value;
 use sqlx::PgPool;
 
-#[sqlx::test]
-async fn spec_lists_only_public_routes(db: PgPool) {
-    let (status, spec) = get_json(padb_api::public_router(db), "/openapi.json").await;
-    assert_eq!(status, StatusCode::OK);
+/// Every operation in an OpenAPI document, as `METHOD /path`, sorted.
+fn operations(spec: &Value) -> Vec<String> {
     let mut operations: Vec<String> = spec["paths"]
         .as_object()
         .unwrap()
@@ -22,7 +21,52 @@ async fn spec_lists_only_public_routes(db: PgPool) {
         })
         .collect();
     operations.sort();
-    assert_eq!(operations, vec!["GET /v1/parks", "GET /v1/parks/{id}"]);
+    operations
+}
+
+#[sqlx::test]
+async fn spec_lists_only_public_routes(db: PgPool) {
+    let (status, spec) = get_json(padb_api::public_router(db), "/openapi.json").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        operations(&spec),
+        vec!["GET /v1/parks", "GET /v1/parks/{id}"]
+    );
+}
+
+#[test]
+fn internal_spec_lists_only_internal_routes() {
+    let spec = serde_json::to_value(padb_api::internal_openapi()).unwrap();
+    assert_eq!(operations(&spec), vec!["PATCH /parks/{id}", "POST /parks"]);
+}
+
+#[test]
+fn internal_spec_describes_what_a_save_sends() {
+    let spec = serde_json::to_value(padb_api::internal_openapi()).unwrap();
+    let schemas = &spec["components"]["schemas"];
+    assert_eq!(
+        schemas["NewPark"]["required"],
+        serde_json::json!(["country", "name_history"])
+    );
+    assert!(schemas["ParkUpdate"]["properties"]["name_history"].is_object());
+    assert!(schemas["Park"].is_object());
+}
+
+#[sqlx::test]
+async fn neither_port_serves_the_internal_spec(db: PgPool) {
+    for path in [
+        "/openapi.json",
+        "/internal/openapi.json",
+        "/internal-openapi.json",
+    ] {
+        let (_, spec) = get(padb_api::public_router(db.clone()), path).await;
+        assert!(
+            !spec.contains("\"/parks\""),
+            "public {path} documents internal routes"
+        );
+        let (status, _) = get(padb_api::internal_router(db.clone()), path).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "internal {path}");
+    }
 }
 
 #[sqlx::test]

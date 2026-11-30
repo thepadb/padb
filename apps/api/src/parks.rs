@@ -97,9 +97,11 @@ fn always_null() -> ObjectBuilder {
 }
 
 /// What a save of a new Park sends; names and countries are checked as they are read. Its name is the last entry of its Name History, never sent on its own. See ADR 0018
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewPark {
+    /// ISO 3166-1 alpha-2 country code
+    #[schema(value_type = String, example = "GB")]
     pub country: Country,
     /// Left out when nothing is known of it
     #[serde(default)]
@@ -111,20 +113,25 @@ pub struct NewPark {
 }
 
 /// What a save of an existing Park sends; fields left out keep their values, and fields sent as null are refused. A rename or a corrected name is a changed Name History. See ADR 0018
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 // A misspelt field would otherwise be dropped and the rest saved without it
 #[serde(deny_unknown_fields)]
 pub struct ParkUpdate {
+    /// ISO 3166-1 alpha-2 country code
     #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = String, required = false, example = "IE")]
     pub country: Option<Country>,
     /// Replaces the whole Status History. See ADR 0012
     #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Vec<StatusHistoryEntry>, required = false)]
     pub status_history: Option<Vec<StatusHistoryEntry>>,
     /// Replaces the whole Name History, and so sets the name. See ADR 0012 and ADR 0018
     #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = NameHistory, required = false)]
     pub name_history: Option<NameHistory>,
     /// Every Area the Park keeps: those with IDs are updated, those without added, and any left out removed. See ADR 0012
     #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Vec<AreaSave>, required = false)]
     pub areas: Option<Vec<AreaSave>>,
 }
 
@@ -284,7 +291,19 @@ pub async fn get_park(
     )))
 }
 
-/// Creates a Park, its first Revision and its Change Feed entry in one transaction. See ADR 0011 and ADR 0012
+/// Create a Park
+///
+/// Writes the Park, its first Revision and its Change Feed entry in one transaction. See ADR 0011 and ADR 0012
+#[utoipa::path(
+    post,
+    path = "/parks",
+    request_body = NewPark,
+    responses(
+        (status = 201, description = "The Park as saved", body = Park),
+        (status = 400, description = "The body is not JSON", body = ErrorBody),
+        (status = 422, description = "The Park cannot be saved as sent", body = ErrorBody),
+    ),
+)]
 pub async fn create_park(
     State(db): State<PgPool>,
     new: Result<Json<NewPark>, JsonRejection>,
@@ -365,7 +384,21 @@ async fn record_save(
     Ok(())
 }
 
-/// Updates a Park, writing a Revision of only the changed fields and a Change Feed entry in one transaction. See ADR 0011 and ADR 0012
+/// Update a Park
+///
+/// Writes a Revision of only the changed fields and a Change Feed entry in one transaction. See ADR 0011 and ADR 0012
+#[utoipa::path(
+    patch,
+    path = "/parks/{id}",
+    params(("id" = Uuid, Path, description = "The Park's ID")),
+    request_body = ParkUpdate,
+    responses(
+        (status = 200, description = "The Park as saved", body = Park),
+        (status = 400, description = "The body is not JSON", body = ErrorBody),
+        (status = 404, description = "No Park has this ID", body = ErrorBody),
+        (status = 422, description = "The save cannot be made as sent, or changes nothing", body = ErrorBody),
+    ),
+)]
 pub async fn update_park(
     State(db): State<PgPool>,
     Path(id): Path<ParkId>,

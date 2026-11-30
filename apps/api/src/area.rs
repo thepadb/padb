@@ -56,11 +56,14 @@ pub struct Area {
 }
 
 /// An Area as a save sends it: with the ID of one of the Park's Areas to update it, or without to add it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AreaSave {
+    /// One of the Park's Areas, to update it; left out to add a new one
     #[serde(default)]
+    #[schema(value_type = Option<Uuid>)]
     pub id: Option<AreaId>,
+    #[schema(value_type = String, example = "Forbidden Valley")]
     pub name: AreaName,
 }
 

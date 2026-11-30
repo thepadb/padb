@@ -20,8 +20,9 @@ pub struct NameHistoryEntry {
 }
 
 /// A Name History as a save sends it: never empty, so its last entry is always the current name. See ADR 0018
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(try_from = "Vec<NameHistoryEntry>")]
+#[schema(value_type = Vec<NameHistoryEntry>, min_items = 1)]
 pub struct NameHistory(Vec<NameHistoryEntry>);
 
 impl TryFrom<Vec<NameHistoryEntry>> for NameHistory {
