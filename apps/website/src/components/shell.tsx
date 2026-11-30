@@ -88,7 +88,7 @@ function BottomNav({ tree }: { tree: React.ReactNode }) {
     const [browsing, setBrowsing] = useState(false);
     const hydrated = useHydrated();
     const href = useRouterState({ select: state => state.location.href });
-    // Choosing a record moves to its page, which Browse would cover
+    // Moving to another page any other way, e.g. Back, which Browse would cover
     // biome-ignore lint/correctness/useExhaustiveDependencies: closes whenever the page changes
     useEffect(() => setBrowsing(false), [href]);
     // Past lg the bottom nav hides and the tree sits beside the sheet, so Browse has nothing to cover
@@ -125,7 +125,21 @@ function BottomNav({ tree }: { tree: React.ReactNode }) {
                                 <XIcon aria-hidden="true" className="size-5" />
                             </Dialog.Close>
                         </div>
-                        <div className="min-h-0 flex-1 overflow-y-auto">{tree}</div>
+                        {/* Choosing a record closes Browse, even the one already on the sheet, which leaves the address as it is */}
+                        {/* biome-ignore lint/a11y/noStaticElementInteractions: only listens for its links' clicks */}
+                        {/* biome-ignore lint/a11y/useKeyWithClickEvents: Enter on a link clicks it too */}
+                        <div
+                            className="min-h-0 flex-1 overflow-y-auto"
+                            onClick={event => {
+                                // Not when the link opens elsewhere, e.g. a new tab, leaving this page as it is
+                                const elsewhere = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+                                if (!elsewhere && event.target instanceof Element && event.target.closest('a')) {
+                                    setBrowsing(false);
+                                }
+                            }}
+                        >
+                            {tree}
+                        </div>
                     </Dialog.Popup>
                 </Dialog.Portal>
             </Dialog.Root>

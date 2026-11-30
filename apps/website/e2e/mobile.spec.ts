@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './test';
 import { expectAccessible } from './expectations';
 import { addPark } from './seed';
+import { parkParam } from '@/lib/park';
 
 // Phones: below the tree's breakpoint the tree hides, and a bottom nav offers Browse and Parks.
 
@@ -77,6 +78,15 @@ test('choosing a Park in Browse opens it and closes Browse', async ({ page }) =>
     await first.tap();
     await expect(browseDialog(page)).toBeHidden();
     await expect(page.getByRole('main').getByRole('heading', { level: 1, name })).toBeVisible();
+});
+
+test('choosing the Park being viewed in Browse closes Browse', async ({ page }) => {
+    // At the address its link has, so choosing it changes nothing
+    await page.goto(`/parks/${parkParam(park)}`);
+    await openBrowse(page);
+    await browseDialog(page).getByRole('link', { name: park.name }).tap();
+    await expect(browseDialog(page)).toBeHidden();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: park.name })).toBeVisible();
 });
 
 const pages = [
