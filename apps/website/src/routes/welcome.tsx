@@ -5,8 +5,8 @@ import { useId, useState } from 'react';
 import { pageHeading, textLink } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { UsernameField } from '@/components/username-field';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { onboard } from '@/lib/onboarding';
 import { pathOnThisSite } from '@/lib/redirect';
 import { termsVersion } from '@/lib/terms';
@@ -66,12 +66,7 @@ function WelcomePage() {
                     await router.navigate({ to: to ?? '/' });
                 }}
             >
-                <Field name="username">
-                    <FieldLabel>Username</FieldLabel>
-                    <Input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} />
-                    <FieldDescription>3 to 30 letters, numbers, _ and -. Everyone can see it.</FieldDescription>
-                    <FieldError />
-                </Field>
+                <UsernameField description="Everyone can see it." />
                 <Field name="terms">
                     <FieldLabel id={termsLabel} className="flex items-center gap-3 font-normal">
                         <Checkbox aria-labelledby={termsLabel} />I accept the contributor terms
