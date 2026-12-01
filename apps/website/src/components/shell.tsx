@@ -1,13 +1,13 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { cn } from 'cn';
 import { Link, useRouter, useRouterState } from '@tanstack/react-router';
-import { LayoutGridIcon, ListTreeIcon, XIcon } from 'lucide-react';
+import { LayoutGridIcon, ListTreeIcon, PlusIcon, XIcon } from 'lucide-react';
 import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
-import type { Viewer } from '@/lib/viewer';
+import { canEdit, type Viewer } from '@/lib/viewer';
 import { sourceCodeLink } from '@/lib/source-code';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -49,7 +49,7 @@ export function Shell({
                 </div>
             </div>
             <Footer />
-            <BottomNav tree={tree} />
+            <BottomNav tree={tree} viewer={viewer} />
         </div>
     );
 }
@@ -70,6 +70,14 @@ function Header({ viewer }: { viewer: Viewer }) {
                         >
                             Parks
                         </Link>
+                        {canEdit(viewer) && (
+                            <Link
+                                to="/parks/new"
+                                className="rounded-md px-2.5 py-1 hover:bg-muted [&.active]:bg-secondary [&.active]:text-secondary-foreground"
+                            >
+                                New Park
+                            </Link>
+                        )}
                     </nav>
                     <Account viewer={viewer} />
                 </div>
@@ -135,7 +143,8 @@ const bottomNavItem =
     'flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground [&.active]:text-primary [&_svg]:size-5';
 
 /** Below `lg`: the main nav at the bottom, with Browse opening the tree full-screen. */
-function BottomNav({ tree }: { tree: React.ReactNode }) {
+function BottomNav({ tree, viewer }: { tree: React.ReactNode; viewer: Viewer }) {
+    const editable = canEdit(viewer);
     const [browsing, setBrowsing] = useState(false);
     const hydrated = useHydrated();
     const href = useRouterState({ select: state => state.location.href });
@@ -154,7 +163,10 @@ function BottomNav({ tree }: { tree: React.ReactNode }) {
         <nav
             ref={nav}
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+            className={cn(
+                'fixed inset-x-0 bottom-0 z-30 grid border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden',
+                editable ? 'grid-cols-3' : 'grid-cols-2',
+            )}
         >
             <Dialog.Root open={browsing} onOpenChange={setBrowsing}>
                 {/* Only once hydrated: pressed before then, it would do nothing */}
@@ -199,6 +211,12 @@ function BottomNav({ tree }: { tree: React.ReactNode }) {
                 <LayoutGridIcon aria-hidden="true" />
                 Parks
             </Link>
+            {editable && (
+                <Link to="/parks/new" className={bottomNavItem}>
+                    <PlusIcon aria-hidden="true" />
+                    New Park
+                </Link>
+            )}
         </nav>
     );
 }

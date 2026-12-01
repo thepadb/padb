@@ -1,19 +1,11 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { api } from '@/lib/api';
-import { countryName } from '@/lib/country';
 import { parkId } from '@/lib/park';
 import { statusLine } from '@/lib/status';
-import {
-    Breadcrumbs,
-    EmptyNote,
-    Facts,
-    HistoryTable,
-    Placeholder,
-    RecordName,
-    Section,
-    StatusName,
-} from '@/components/sheet';
+import { canEdit } from '@/lib/viewer';
+import { ParkCountry, ParkName } from '@/components/park-editors';
+import { Breadcrumbs, EmptyNote, Facts, HistoryTable, Placeholder, Section, StatusName } from '@/components/sheet';
 import { compactText, textLink, touchTarget } from '@/components/text';
 import { cn } from 'cn';
 
@@ -50,6 +42,7 @@ const firstColumn = 'xl:col-start-1';
 
 function ParkPage() {
     const park = Route.useLoaderData();
+    const editable = canEdit(Route.useRouteContext().viewer);
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
             <Breadcrumbs className={firstColumn}>
@@ -64,14 +57,15 @@ function ParkPage() {
                 name={park.name}
                 className="mt-4 aspect-[3/1] w-full rounded-md xl:col-start-2 xl:row-span-5 xl:row-start-1 xl:mt-0 xl:aspect-square"
             />
-            <RecordName
-                name={park.name}
+            <ParkName
+                park={park}
                 line={statusLine(park.status_history)}
+                editable={editable}
                 className={cn(firstColumn, 'mt-4 mb-8')}
             />
             <Section title="Details" className={firstColumn}>
-                {/* Coordinates join Country once Parks have them (#34) */}
-                <Facts facts={[{ label: 'Country', value: countryName(park.country) }]} />
+                {/* Coordinates join Country once the API has them, in a spec of their own */}
+                <Facts facts={[{ label: 'Country', value: <ParkCountry park={park} editable={editable} /> }]} />
             </Section>
             <Section title="Areas" count={park.areas.length} className={firstColumn}>
                 {park.areas.length === 0 ? (

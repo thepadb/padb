@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { usernameFrom } from './viewer';
+import { canEdit, usernameFrom } from './viewer';
 
 describe('usernameFrom', () => {
     it('is the username once they have onboarded', () => {
@@ -14,5 +14,14 @@ describe('usernameFrom', () => {
         expect(usernameFrom({ status: 503 })).toBeUndefined();
         expect(usernameFrom({ status: 401 })).toBeUndefined();
         expect(usernameFrom('unreachable')).toBeUndefined();
+    });
+});
+
+describe('canEdit', () => {
+    it('lets only someone onboarded edit', () => {
+        expect(canEdit({ email: 'a@example.com', username: 'alice' })).toBe(true);
+        expect(canEdit({ email: 'a@example.com', username: null })).toBe(false);
+        expect(canEdit({ email: 'a@example.com', username: undefined })).toBe(false);
+        expect(canEdit(null)).toBe(false);
     });
 });

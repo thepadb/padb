@@ -15,3 +15,8 @@ export function usernameFrom(answer: MyContributorAnswer): string | null | undef
     if (answer.status === 404) return null;
     return answer.username;
 }
+
+/** Whether `viewer` has onboarded, so may create and edit records. See ADR 0013 */
+export function canEdit(viewer: Viewer): boolean {
+    return Boolean(viewer?.username);
+}

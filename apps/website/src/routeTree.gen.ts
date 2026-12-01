@@ -21,6 +21,7 @@ import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as DevComponentsRouteImport } from './routes/dev.components'
 import { Route as ParksIndexRouteImport } from './routes/parks.index'
 import { Route as ParksParkRouteImport } from './routes/parks.$park'
+import { Route as ParksNewRouteImport } from './routes/parks.new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -83,6 +84,11 @@ const ParksParkRoute = ParksParkRouteImport.update({
   path: '/parks/$park',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ParksNewRoute = ParksNewRouteImport.update({
+  id: '/parks/new',
+  path: '/parks/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
+  '/parks/new': typeof ParksNewRoute
   '/parks/': typeof ParksIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
+  '/parks/new': typeof ParksNewRoute
   '/parks': typeof ParksIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -132,6 +140,7 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
+  '/parks/new': typeof ParksNewRoute
   '/parks/': typeof ParksIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -149,6 +158,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/dev/components'
     | '/parks/$park'
+    | '/parks/new'
     | '/parks/'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
@@ -164,6 +174,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/dev/components'
     | '/parks/$park'
+    | '/parks/new'
     | '/parks'
     | '/api/auth/$'
   id:
@@ -179,6 +190,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/dev/components'
     | '/parks/$park'
+    | '/parks/new'
     | '/parks/'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
@@ -195,6 +207,7 @@ export interface RootRouteChildren {
   WelcomeRoute: typeof WelcomeRoute
   DevComponentsRoute: typeof DevComponentsRoute
   ParksParkRoute: typeof ParksParkRoute
+  ParksNewRoute: typeof ParksNewRoute
   ParksIndexRoute: typeof ParksIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -285,6 +298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParksParkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/parks/new': {
+      id: '/parks/new'
+      path: '/parks/new'
+      fullPath: '/parks/new'
+      preLoaderRoute: typeof ParksNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -307,6 +327,7 @@ const rootRouteChildren: RootRouteChildren = {
   WelcomeRoute: WelcomeRoute,
   DevComponentsRoute: DevComponentsRoute,
   ParksParkRoute: ParksParkRoute,
+  ParksNewRoute: ParksNewRoute,
   ParksIndexRoute: ParksIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
