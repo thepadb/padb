@@ -1,17 +1,29 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { cn } from 'cn';
 import { Link, useRouter, useRouterState } from '@tanstack/react-router';
-import { LayoutGridIcon, ListTreeIcon, PlusIcon, XIcon } from 'lucide-react';
+import { LayoutGridIcon, ListTreeIcon, LogOutIcon, PlusIcon, XIcon } from 'lucide-react';
 import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { touchTarget } from '@/components/text';
-import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { authClient } from '@/lib/auth-client';
-import { canEdit, type Viewer } from '@/lib/viewer';
+import { accountInitial, canEdit, type Viewer } from '@/lib/viewer';
 import { sourceCodeLink } from '@/lib/source-code';
 import { useHydrated } from '@/lib/use-hydrated';
 
 const sourceCode = sourceCodeLink(import.meta.env.VITE_COMMIT_SHA);
+
+/** A link in the header, in `secondary` while its page is open. */
+const headerLink = 'rounded-md px-2.5 hover:bg-muted [&.active]:bg-secondary [&.active]:text-secondary-foreground';
 
 /** The frame of every page: header, the browse tree beside the sheet the page fills, and the footer. Below `lg`, a bottom nav instead of the tree. */
 export function Shell({
@@ -64,17 +76,11 @@ function Header({ viewer }: { viewer: Viewer }) {
                 <div className="flex min-w-0 items-center gap-4">
                     {/* Below lg the bottom nav takes its place, in thumb reach */}
                     <nav aria-label="Main" className="hidden gap-1 text-sm lg:flex">
-                        <Link
-                            to="/parks"
-                            className="rounded-md px-2.5 py-1 hover:bg-muted [&.active]:bg-secondary [&.active]:text-secondary-foreground"
-                        >
+                        <Link to="/parks" className={cn(headerLink, 'py-1')}>
                             Parks
                         </Link>
                         {canEdit(viewer) && (
-                            <Link
-                                to="/parks/new"
-                                className="rounded-md px-2.5 py-1 hover:bg-muted [&.active]:bg-secondary [&.active]:text-secondary-foreground"
-                            >
+                            <Link to="/parks/new" className={cn(headerLink, 'py-1')}>
                                 New Park
                             </Link>
                         )}
@@ -86,7 +92,7 @@ function Header({ viewer }: { viewer: Viewer }) {
     );
 }
 
-/** Who is signed in, with signing out; or a way to sign in. */
+/** A way to sign in; or, signed in, an avatar opening a menu of who they are and signing out. */
 function Account({ viewer }: { viewer: Viewer }) {
     const router = useRouter();
     const hydrated = useHydrated();
@@ -100,25 +106,45 @@ function Account({ viewer }: { viewer: Viewer }) {
             </Link>
         );
     }
+    const avatar = (
+        <>
+            <Avatar>
+                <AvatarFallback aria-hidden="true">{accountInitial(viewer)}</AvatarFallback>
+            </Avatar>
+            <span className="sr-only">Signed in as {viewer.email}</span>
+        </>
+    );
+    // Only a button once hydrated: pressed before then, it would do nothing. The avatar shows from the start, so the
+    // header doesn't shift
+    if (!hydrated) return <span className="grid size-11 place-items-center lg:size-9">{avatar}</span>;
     return (
-        <div className="flex min-w-0 items-center gap-1 text-sm">
-            <span className="truncate text-muted-foreground">
-                <span className="sr-only">Signed in as </span>
-                {viewer.email}
-            </span>
-            {/* Only once hydrated: pressed before then, it would do nothing */}
-            {hydrated && (
-                <Button
-                    variant="ghost"
+        <DropdownMenu>
+            <DropdownMenuTrigger className="grid size-11 place-items-center rounded-full hover:bg-muted data-popup-open:bg-muted lg:size-9">
+                {avatar}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuGroup>
+                    <DropdownMenuLabel>
+                        {viewer.username && (
+                            <span className="block truncate text-sm font-medium text-foreground">
+                                {viewer.username}
+                            </span>
+                        )}
+                        <span className="block truncate">{viewer.email}</span>
+                    </DropdownMenuLabel>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
                     onClick={async () => {
                         await authClient.signOut();
                         await router.invalidate();
                     }}
                 >
+                    <LogOutIcon aria-hidden="true" />
                     Sign out
-                </Button>
-            )}
-        </div>
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 

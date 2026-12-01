@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canEdit, usernameFrom } from './viewer';
+import { accountInitial, canEdit, usernameFrom } from './viewer';
 
 describe('usernameFrom', () => {
     it('is the username once they have onboarded', () => {
@@ -23,5 +23,20 @@ describe('canEdit', () => {
         expect(canEdit({ email: 'a@example.com', username: null })).toBe(false);
         expect(canEdit({ email: 'a@example.com', username: undefined })).toBe(false);
         expect(canEdit(null)).toBe(false);
+    });
+});
+
+describe('accountInitial', () => {
+    it("is the username's first letter, capitalised", () => {
+        expect(accountInitial({ email: 'a@example.com', username: 'justcarty' })).toBe('J');
+    });
+
+    it('falls back to the email before onboarding, or when the API cannot say', () => {
+        expect(accountInitial({ email: 'bea@example.com', username: null })).toBe('B');
+        expect(accountInitial({ email: 'bea@example.com', username: undefined })).toBe('B');
+    });
+
+    it('keeps a character outside the BMP whole', () => {
+        expect(accountInitial({ email: '😀@example.com', username: null })).toBe('😀');
     });
 });
