@@ -8,15 +8,24 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input';
 import { useHydrated } from '@/lib/use-hydrated';
 
-type Errors = Partial<Record<'email' | 'password', string>>;
+type Errors = Partial<Record<'email' | 'currentPassword' | 'password', string>>;
 
 /** What the form asked for, each `''` if it didn't ask. */
-export type AccountValues = { email: string; password: string };
+export type AccountValues = { email: string; currentPassword: string; password: string };
 
 /** A failure on an account page, e.g. a wrong password, announced as it appears; hidden while empty. */
 export function AccountAlert({ className, children }: { className?: string; children: React.ReactNode }) {
     return (
         <p role="alert" className={cn('text-sm font-medium text-destructive empty:hidden', className)}>
+            {children}
+        </p>
+    );
+}
+
+/** A confirmation on an account page, e.g. a changed password, announced politely as it appears; hidden while empty. */
+export function AccountStatus({ className, children }: { className?: string; children: React.ReactNode }) {
+    return (
+        <p role="status" className={cn('text-sm empty:hidden', className)}>
             {children}
         </p>
     );
@@ -37,8 +46,11 @@ export function AccountForm({
     action: string;
     /** Whether it asks for an email; it does unless `false` */
     email?: boolean;
-    /** Whether it asks for a password, and whether one entered (`current`) or chosen (`new`); none if left out */
-    password?: 'current' | 'new';
+    /**
+     * Whether it asks for a password, and whether one entered (`current`), chosen (`new`), or both, the current one
+     * first (`change`); none if left out
+     */
+    password?: 'current' | 'new' | 'change';
     /** The password field's label, e.g. "New password" */
     passwordLabel?: string;
     submit: (values: AccountValues) => Promise<string | undefined>;
@@ -47,7 +59,8 @@ export function AccountForm({
     const [errors, setErrors] = useState<Errors>({});
     const [failure, setFailure] = useState('');
     const [busy, setBusy] = useState(false);
-    const newPassword = askPassword === 'new';
+    const askCurrent = askPassword === 'change';
+    const newPassword = askPassword === 'new' || askCurrent;
     return (
         <Form
             aria-label={action}
@@ -57,9 +70,11 @@ export function AccountForm({
             onFormSubmit={async (values: Record<string, unknown>) => {
                 const email = String(values.email ?? '').trim();
                 const password = String(values.password ?? '');
+                const currentPassword = String(values.currentPassword ?? '');
                 const found: Errors = {};
                 if (askEmail && !/^\S+@\S+\.\S+$/.test(email))
                     found.email = 'Enter an email address, like name@example.com.';
+                if (askCurrent && currentPassword === '') found.currentPassword = 'Enter your current password.';
                 if (askPassword && (newPassword ? password.length < 8 : password === '')) {
                     found.password = newPassword ? 'Use at least 8 characters.' : 'Enter your password.';
                 }
@@ -67,7 +82,7 @@ export function AccountForm({
                 setFailure('');
                 if (Object.keys(found).length > 0) return;
                 setBusy(true);
-                setFailure((await submit({ email, password })) ?? '');
+                setFailure((await submit({ email, currentPassword, password })) ?? '');
                 setBusy(false);
             }}
         >
@@ -76,6 +91,13 @@ export function AccountForm({
                     <FieldLabel>Email</FieldLabel>
                     {/* Text, so our message shows when it's wrong rather than the browser's */}
                     <Input type="text" inputMode="email" autoComplete="email" spellCheck={false} />
+                    <FieldError />
+                </Field>
+            )}
+            {askCurrent && (
+                <Field name="currentPassword">
+                    <FieldLabel>Current password</FieldLabel>
+                    <Input type="password" autoComplete="current-password" />
                     <FieldError />
                 </Field>
             )}
