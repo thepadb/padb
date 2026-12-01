@@ -8,19 +8,15 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { onboard } from '@/lib/onboarding';
+import { pathOnThisSite } from '@/lib/redirect';
 import { termsVersion } from '@/lib/terms';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usernameProblem } from '@/lib/username';
 
 type Search = { redirect?: string };
 
-/** Only a path on this site, so a link can't send someone elsewhere once they've onboarded. */
-function sitePath(path: unknown): string | undefined {
-    return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? path : undefined;
-}
-
 export const Route = createFileRoute('/welcome')({
-    validateSearch: (search: Record<string, unknown>): Search => ({ redirect: sitePath(search.redirect) }),
+    validateSearch: (search: Record<string, unknown>): Search => ({ redirect: pathOnThisSite(search.redirect) }),
     beforeLoad: ({ context: { viewer }, search }) => {
         if (!viewer) throw redirect({ to: '/sign-in', search: { redirect: '/welcome' } });
         // Onboarding happens once; later sign-ins skip it

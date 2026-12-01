@@ -3,17 +3,12 @@ import { cn } from 'cn';
 import { AccountForm } from '@/components/account-form';
 import { pageHeading, quietNote, textLink, touchTarget } from '@/components/text';
 import { authClient } from '@/lib/auth-client';
+import { pathOnThisSite } from '@/lib/redirect';
 
 type Search = { redirect?: string };
 
 export const Route = createFileRoute('/sign-in')({
-    // Only a path on this site, so a link can't send someone elsewhere after signing in
-    validateSearch: (search: Record<string, unknown>): Search => ({
-        redirect:
-            typeof search.redirect === 'string' && search.redirect.startsWith('/') && !search.redirect.startsWith('//')
-                ? search.redirect
-                : undefined,
-    }),
+    validateSearch: (search: Record<string, unknown>): Search => ({ redirect: pathOnThisSite(search.redirect) }),
     head: () => ({ meta: [{ title: 'Sign in - Parks & Attractions Database' }] }),
     component: SignInPage,
 });
