@@ -1,6 +1,7 @@
 //! The PADB API: a read-only public router and a private internal router. See ADR 0014
 
 mod area;
+mod auth;
 mod contributor;
 mod country;
 mod error;
@@ -11,11 +12,17 @@ mod partial_date;
 mod revision;
 mod status_history;
 
+use std::sync::Arc;
+
+use axum::extract::FromRef;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use sqlx::PgPool;
-use utoipa::OpenApi;
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
 use utoipa_scalar::{Scalar, Servable};
+
+pub use auth::{Keys, TokenCheck};
 
 /// Public routes, and only these, are documented. See ADR 0014
 #[derive(OpenApi)]
@@ -35,9 +42,77 @@ struct PublicApi;
         title = "Parks & Attractions Database internal API",
         license(name = "AGPL-3.0-only")
     ),
-    paths(parks::create_park, parks::update_park)
+    paths(
+        parks::create_park,
+        parks::update_park,
+        contributor::create_contributor,
+        contributor::get_my_contributor
+    ),
+    modifiers(&BearerToken)
 )]
 struct InternalApi;
+
+/// The website's short-lived JWT from Better Auth's JWT plugin. See ADR 0013
+struct BearerToken;
+
+impl Modify for BearerToken {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let components = openapi.components.get_or_insert_with(Default::default);
+        components.add_security_scheme(
+            "bearer",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .bearer_format("JWT")
+                    .build(),
+            ),
+        );
+    }
+}
+
+/// The version of the contributor terms in force, matching the website's terms page; onboarding must accept it.
+pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
+
+/// Who the website's tokens are for, matching `internalApiAudience` in the website. See ADR 0013
+pub const INTERNAL_API_AUDIENCE: &str = "padb-internal-api";
+
+/// What the internal router needs beyond the database.
+#[derive(Clone)]
+pub struct InternalConfig {
+    /// Checks the website's tokens. See ADR 0013
+    pub tokens: TokenCheck,
+    /// The version of the contributor terms onboarding must accept, e.g. `2026-12-01`
+    pub terms_version: String,
+}
+
+/// The version of the contributor terms in force.
+#[derive(Clone)]
+struct TermsVersion(Arc<str>);
+
+#[derive(Clone)]
+struct InternalState {
+    db: PgPool,
+    tokens: TokenCheck,
+    terms_version: TermsVersion,
+}
+
+impl FromRef<InternalState> for PgPool {
+    fn from_ref(state: &InternalState) -> Self {
+        state.db.clone()
+    }
+}
+
+impl FromRef<InternalState> for TokenCheck {
+    fn from_ref(state: &InternalState) -> Self {
+        state.tokens.clone()
+    }
+}
+
+impl FromRef<InternalState> for TermsVersion {
+    fn from_ref(state: &InternalState) -> Self {
+        state.terms_version.clone()
+    }
+}
 
 /// The public routes' OpenAPI document, as `/openapi.json` serves it.
 pub fn public_openapi() -> utoipa::openapi::OpenApi {
@@ -61,12 +136,18 @@ pub fn public_router(db: PgPool) -> Router {
 }
 
 /// Routes that write, served only on the private network. See ADR 0014
-pub fn internal_router(db: PgPool) -> Router {
+pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/parks", post(parks::create_park))
         .route("/parks/{id}", patch(parks::update_park))
-        .with_state(db)
+        .route("/contributors", post(contributor::create_contributor))
+        .route("/contributors/me", get(contributor::get_my_contributor))
+        .with_state(InternalState {
+            db,
+            tokens: config.tokens,
+            terms_version: TermsVersion(config.terms_version.into()),
+        })
 }
 
 /// Answers while the process can serve requests.

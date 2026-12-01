@@ -7,15 +7,21 @@ publish.workspace = true
 
 [dependencies]
 axum = "0.8.9"
+# Pure-Rust crypto, so the image builds with no C toolchain
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
+# No TLS: it only fetches the website's JWKS over the private network. See ADR 0013
+reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 serde_path_to_error = "0.1.20"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid", "json"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 utoipa = { version = "6.0.0", features = ["uuid"] }
 utoipa-scalar = { version = "0.4.0", features = ["axum"] }
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
 
 [dev-dependencies]
 http-body-util = "0.1.5"
+# PEM, to sign tests' tokens with a key kept as text
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto", "use_pem"] }
 tower = { version = "0.5.3", features = ["util"] }

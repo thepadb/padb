@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod tokens;
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
@@ -10,6 +12,11 @@ use serde_json::Value;
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
+
+/// The internal router, checking tokens against the test key and taking `tokens::TERMS_VERSION` as current.
+pub fn internal_router(db: PgPool) -> Router {
+    padb_api::internal_router(db, tokens::config())
+}
 
 pub async fn send(router: Router, request: Request<Body>) -> (StatusCode, String) {
     let response = router.oneshot(request).await.unwrap();
@@ -28,20 +35,48 @@ pub async fn get_json(router: Router, uri: &str) -> (StatusCode, Value) {
 }
 
 pub async fn post_json(router: Router, uri: &str, body: &Value) -> (StatusCode, Value) {
-    send_json(router, Method::POST, uri, body).await
+    send_json(router, Method::POST, uri, None, body).await
 }
 
 pub async fn patch_json(router: Router, uri: &str, body: &Value) -> (StatusCode, Value) {
-    send_json(router, Method::PATCH, uri, body).await
+    send_json(router, Method::PATCH, uri, None, body).await
 }
 
-async fn send_json(router: Router, method: Method, uri: &str, body: &Value) -> (StatusCode, Value) {
-    let request = Request::builder()
+/// A GET sent with `token` as its bearer token, when there is one.
+pub async fn get_json_as(router: Router, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
+    let mut request = Request::get(uri);
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let (status, body) = send(router, request.body(Body::empty()).unwrap()).await;
+    (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+}
+
+/// A POST sent with `token` as its bearer token, when there is one.
+pub async fn post_json_as(
+    router: Router,
+    uri: &str,
+    token: Option<&str>,
+    body: &Value,
+) -> (StatusCode, Value) {
+    send_json(router, Method::POST, uri, token, body).await
+}
+
+async fn send_json(
+    router: Router,
+    method: Method,
+    uri: &str,
+    token: Option<&str>,
+    body: &Value,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
         .method(method)
         .uri(uri)
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(body.to_string()))
-        .unwrap();
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let request = request.body(Body::from(body.to_string())).unwrap();
     let (status, body) = send(router, request).await;
     (status, serde_json::from_str(&body).unwrap_or(Value::Null))
 }

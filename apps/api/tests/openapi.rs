@@ -37,7 +37,31 @@ async fn spec_lists_only_public_routes(db: PgPool) {
 #[test]
 fn internal_spec_lists_only_internal_routes() {
     let spec = serde_json::to_value(padb_api::internal_openapi()).unwrap();
-    assert_eq!(operations(&spec), vec!["PATCH /parks/{id}", "POST /parks"]);
+    assert_eq!(
+        operations(&spec),
+        vec![
+            "GET /contributors/me",
+            "PATCH /parks/{id}",
+            "POST /contributors",
+            "POST /parks"
+        ]
+    );
+}
+
+#[test]
+fn internal_spec_says_contributor_routes_need_a_token() {
+    let spec = serde_json::to_value(padb_api::internal_openapi()).unwrap();
+    assert_eq!(
+        spec["components"]["securitySchemes"]["bearer"]["scheme"],
+        "bearer"
+    );
+    for (path, method) in [("/contributors", "post"), ("/contributors/me", "get")] {
+        assert_eq!(
+            spec["paths"][path][method]["security"],
+            serde_json::json!([{ "bearer": [] }]),
+            "{method} {path}"
+        );
+    }
 }
 
 #[test]
@@ -60,11 +84,13 @@ async fn neither_port_serves_the_internal_spec(db: PgPool) {
         "/internal-openapi.json",
     ] {
         let (_, spec) = get(padb_api::public_router(db.clone()), path).await;
-        assert!(
-            !spec.contains("\"/parks\""),
-            "public {path} documents internal routes"
-        );
-        let (status, _) = get(padb_api::internal_router(db.clone()), path).await;
+        for internal in ["\"/parks\"", "\"/contributors\"", "\"/contributors/me\""] {
+            assert!(
+                !spec.contains(internal),
+                "public {path} documents the internal {internal}"
+            );
+        }
+        let (status, _) = get(common::internal_router(db.clone()), path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "internal {path}");
     }
 }
@@ -78,6 +104,6 @@ async fn docs_page_is_served(db: PgPool) {
 
 #[sqlx::test]
 async fn internal_router_serves_no_docs(db: PgPool) {
-    let (status, _) = get(padb_api::internal_router(db), "/openapi.json").await;
+    let (status, _) = get(common::internal_router(db), "/openapi.json").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }

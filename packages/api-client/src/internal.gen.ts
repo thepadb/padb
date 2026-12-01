@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/contributors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create your Contributor
+         * @description Onboarding, once per signed-in person: choose a username and accept the current contributor terms. See ADR 0013
+         */
+        post: operations["create_contributor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contributors/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get your Contributor
+         * @description `404` until you have onboarded. See ADR 0013
+         */
+        get: operations["get_my_contributor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/parks": {
         parameters: {
             query?: never;
@@ -71,9 +111,22 @@ export interface components {
             /** @example Forbidden Valley */
             name: string;
         };
+        /** @description A signed-in person's public face on PADB. */
+        Contributor: {
+            /**
+             * Format: uuid
+             * @description UUIDv7. See ADR 0008
+             */
+            id: string;
+            /** @description The version of the contributor terms they last accepted, e.g. `2026-12-01` */
+            terms_version: string;
+            username: string;
+        };
         /** @description What went wrong, in words meant for a person. */
         ErrorBody: {
             error: string;
+            /** @description The request field at fault, when it is one field, so a form can show the error beside it */
+            field?: string | null;
         };
         /** @description A Name History as a save sends it: never empty, so its last entry is always the current name. See ADR 0018 */
         NameHistory: components["schemas"]["NameHistoryEntry"][];
@@ -86,6 +139,19 @@ export interface components {
             first_used: string | null;
             /** @example Alton Park */
             name: string;
+        };
+        /** @description What onboarding sends: a username, and the contributor terms accepted. */
+        NewContributor: {
+            /**
+             * @description The version of the contributor terms accepted; only the current one is
+             * @example 2026-12-01
+             */
+            terms_version: string;
+            /**
+             * @description 3 to 30 of `a-z 0-9 _ -`, not taken in any case and not reserved
+             * @example coaster_fan
+             */
+            username: string;
         };
         /** @description What a save of a new Park sends; names and countries are checked as they are read. Its name is the last entry of its Name History, never sent on its own. See ADR 0018 */
         NewPark: {
@@ -160,6 +226,104 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    create_contributor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewContributor"];
+            };
+        };
+        responses: {
+            /** @description Your Contributor, as saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contributor"];
+                };
+            };
+            /** @description The body is not JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You already have a Contributor, or the username is taken (`field` is `username`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The username breaks a rule, or the terms version is not current; `field` names which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_my_contributor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your Contributor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contributor"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You have not onboarded yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     create_park: {
         parameters: {
             query?: never;

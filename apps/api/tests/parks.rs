@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 async fn create(db: &PgPool, body: Value) -> (StatusCode, Value) {
-    post_json(padb_api::internal_router(db.clone()), "/parks", &body).await
+    post_json(common::internal_router(db.clone()), "/parks", &body).await
 }
 
 async fn assert_nothing_saved(db: &PgPool, after: &str) {

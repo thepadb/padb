@@ -1,13 +1,209 @@
-//! Contributors, who author every Revision. See ADR 0013
+//! Contributors, who author every Revision, created at onboarding. See ADR 0013
 
+use axum::Json;
+use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::TermsVersion;
+use crate::auth::Caller;
+use crate::error::{ApiError, ErrorBody};
+
 /// A Contributor's ID. See ADR 0008
-#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type)]
+#[serde(transparent)]
 #[sqlx(transparent)]
 pub struct ContributorId(Uuid);
 
 impl ContributorId {
     /// Seeded by the first migration; authors saves until Contributors sign in. See ADR 0013
     pub const SYSTEM: Self = Self(Uuid::from_u128(0x00000000_0000_7000_8000_000000000001));
+}
+
+/// Names no one may choose, since they would pass for PADB itself or a deleted account.
+pub const RESERVED_USERNAMES: [&str; 4] = ["system", "admin", "moderator", "padb"];
+pub const DELETED_USERNAME_PREFIX: &str = "deleted-";
+
+/// A Contributor's public username: 3 to 30 of `A-Z a-z 0-9 _ -`, and not reserved in any case.
+/// Kept in the case typed; unique ignoring case (`contributor_username_lower_key`).
+///
+/// Checked in the handler rather than as the body is read, so a broken one is answered as the `username` field's error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Username(String);
+
+impl TryFrom<String> for Username {
+    type Error = &'static str;
+
+    fn try_from(username: String) -> Result<Self, Self::Error> {
+        if !(3..=30).contains(&username.chars().count()) {
+            return Err("Use 3 to 30 characters.");
+        }
+        if !username
+            .bytes()
+            .all(|byte| matches!(byte, b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
+        {
+            return Err("Use only letters, numbers, _ and -.");
+        }
+        let lower = username.to_ascii_lowercase();
+        if RESERVED_USERNAMES.contains(&lower.as_str())
+            || lower.starts_with(DELETED_USERNAME_PREFIX)
+        {
+            return Err("That username is reserved. Choose another.");
+        }
+        Ok(Self(username))
+    }
+}
+
+/// A signed-in person's public face on PADB.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Contributor {
+    /// UUIDv7. See ADR 0008
+    #[schema(value_type = Uuid)]
+    pub id: ContributorId,
+    pub username: String,
+    /// The version of the contributor terms they last accepted, e.g. `2026-12-01`
+    pub terms_version: String,
+}
+
+/// What onboarding sends: a username, and the contributor terms accepted.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewContributor {
+    /// 3 to 30 of `a-z 0-9 _ -`, not taken in any case and not reserved
+    #[schema(example = "coaster_fan")]
+    pub username: String,
+    /// The version of the contributor terms accepted; only the current one is
+    #[schema(example = "2026-12-01")]
+    pub terms_version: String,
+}
+
+/// Create your Contributor
+///
+/// Onboarding, once per signed-in person: choose a username and accept the current contributor terms. See ADR 0013
+#[utoipa::path(
+    post,
+    path = "/contributors",
+    request_body = NewContributor,
+    security(("bearer" = [])),
+    responses(
+        (status = 201, description = "Your Contributor, as saved", body = Contributor),
+        (status = 400, description = "The body is not JSON", body = ErrorBody),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 409, description = "You already have a Contributor, or the username is taken (`field` is `username`)", body = ErrorBody),
+        (status = 422, description = "The username breaks a rule, or the terms version is not current; `field` names which", body = ErrorBody),
+    ),
+)]
+pub async fn create_contributor(
+    State(db): State<PgPool>,
+    State(TermsVersion(current)): State<TermsVersion>,
+    caller: Caller,
+    new: Result<Json<NewContributor>, JsonRejection>,
+) -> Result<(StatusCode, Json<Contributor>), ApiError> {
+    let Json(NewContributor {
+        username,
+        terms_version,
+    }) = new?;
+    if terms_version != *current {
+        return Err(ApiError::InvalidField(
+            "terms_version",
+            "These terms have changed. Reload the page to read the current ones.".to_owned(),
+        ));
+    }
+    let Username(username) = Username::try_from(username)
+        .map_err(|message| ApiError::InvalidField("username", message.to_owned()))?;
+
+    // A row of theirs with no terms accepted, made before onboarding existed, is completed rather than left in the way;
+    // one with terms accepted returns nothing, so they've onboarded already
+    let created = sqlx::query_as!(
+        Contributor,
+        r#"INSERT INTO contributor (auth_user_id, username, terms_accepted_at, terms_version)
+         VALUES ($1, $2, now(), $3)
+         ON CONFLICT (auth_user_id) DO UPDATE
+             SET username = excluded.username,
+                 terms_accepted_at = excluded.terms_accepted_at,
+                 terms_version = excluded.terms_version
+             WHERE contributor.terms_version IS NULL
+         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!""#,
+        caller.user_id,
+        username,
+        terms_version,
+    )
+    .fetch_optional(&db)
+    .await
+    .map_err(|error| match &error {
+        sqlx::Error::Database(database)
+            if database.constraint() == Some("contributor_username_lower_key") =>
+        {
+            ApiError::Conflict(
+                Some("username"),
+                "That username is taken. Choose another.".to_owned(),
+            )
+        }
+        _ => ApiError::Database(error),
+    })?
+    .ok_or_else(|| ApiError::Conflict(None, "You've already chosen a username.".to_owned()))?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+/// Get your Contributor
+///
+/// `404` until you have onboarded. See ADR 0013
+#[utoipa::path(
+    get,
+    path = "/contributors/me",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "Your Contributor", body = Contributor),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 404, description = "You have not onboarded yet", body = ErrorBody),
+    ),
+)]
+pub async fn get_my_contributor(
+    State(db): State<PgPool>,
+    caller: Caller,
+) -> Result<Json<Contributor>, ApiError> {
+    sqlx::query_as!(
+        Contributor,
+        r#"SELECT id AS "id: ContributorId", username, terms_version AS "terms_version!"
+         FROM contributor WHERE auth_user_id = $1 AND terms_version IS NOT NULL"#,
+        caller.user_id,
+    )
+    .fetch_optional(&db)
+    .await?
+    .map(Json)
+    .ok_or(ApiError::NotFound("Contributor"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Username;
+
+    #[test]
+    fn usernames_follow_the_rules() {
+        for ok in [
+            "abc",
+            "JustCarty",
+            "coaster_fan-99",
+            "deleted",
+            &"z".repeat(30),
+        ] {
+            assert!(Username::try_from(ok.to_owned()).is_ok(), "{ok}");
+        }
+        for bad in [
+            "ab",
+            "a b",
+            "äbc",
+            "padb",
+            "PADB",
+            "deleted-x",
+            "Deleted-x",
+            &"z".repeat(31),
+        ] {
+            assert!(Username::try_from(bad.to_owned()).is_err(), "{bad}");
+        }
+    }
 }
