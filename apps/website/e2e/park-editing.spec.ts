@@ -1,6 +1,6 @@
 import type { Park } from '@padb/api-client';
 import type { Page } from '@playwright/test';
-import { header, newClientAddress, onboard, password, signUp } from './accounts';
+import { header, newClientAddress, onboard, password, signOut, signUp } from './accounts';
 import { expectAccessible, expectShell } from './expectations';
 import { linkEmailedTo, newEmail } from './mail';
 import { addPark } from './seed';
@@ -159,8 +159,7 @@ test('signed-out visitors see no pencils or New Park, and /parks/new goes to sig
 
     const email = newEmail();
     await onboard(page, email);
-    await header(page).getByRole('button', { name: 'Sign out' }).click();
-    await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await signOut(page);
 
     await page.goto('/parks/new');
     await expect(page).toHaveURL('/sign-in?redirect=%2Fparks%2Fnew');

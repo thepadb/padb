@@ -20,3 +20,8 @@ export function usernameFrom(answer: MyContributorAnswer): string | null | undef
 export function canEdit(viewer: Viewer): boolean {
     return Boolean(viewer?.username);
 }
+
+/** The letter on a signed-in person's avatar: their username's first, or their email's until they have one. */
+export function accountInitial(viewer: NonNullable<Viewer>): string {
+    return ([...(viewer.username || viewer.email)][0] ?? '').toUpperCase();
+}

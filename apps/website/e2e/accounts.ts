@@ -13,6 +13,24 @@ export function newClientAddress(): string {
 
 export const header = (page: Page) => page.getByRole('banner');
 
+/** The header's account menu, named for who is signed in. */
+export const accountMenuButton = (page: Page) => header(page).getByRole('button', { name: /^Signed in as / });
+
+/** Opens the header's account menu, once hydrated, returning it once it has finished scaling in. */
+export async function openAccountMenu(page: Page) {
+    await accountMenuButton(page).click();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+    return menu;
+}
+
+/** Signs out from the account menu, ending signed out. */
+export async function signOut(page: Page) {
+    await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+}
+
 export async function signUp(page: Page, email: string) {
     await page.goto('/sign-up');
     const form = page.getByRole('form', { name: 'Sign up' });
@@ -57,6 +75,5 @@ export async function onboard(page: Page, email: string, username = newUsername(
 /** Onboards as `email`, then signs out, ending signed out with an account to sign in to and one email sent. */
 export async function haveAccount(page: Page, email: string) {
     await onboard(page, email);
-    await header(page).getByRole('button', { name: 'Sign out' }).click();
-    await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await signOut(page);
 }

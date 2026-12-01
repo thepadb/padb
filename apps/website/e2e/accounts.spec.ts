@@ -9,7 +9,9 @@ import {
     newUsername,
     onboard,
     password,
+    openAccountMenu,
     signIn,
+    signOut,
     signUp,
 } from './accounts';
 import { emailsTo, linkEmailedTo, newEmail } from './mail';
@@ -138,8 +140,7 @@ test('until you onboard, every page leads to the welcome page, which returns you
 test('the welcome page says what is wrong beside each field', async ({ page }) => {
     const taken = newUsername();
     await onboard(page, newEmail(), taken);
-    await header(page).getByRole('button', { name: 'Sign out' }).click();
-    await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await signOut(page);
 
     const email = newEmail();
     await signUp(page, email);
@@ -163,8 +164,7 @@ test('once onboarded, you can sign out and sign in again with your password, ski
 }) => {
     const email = newEmail();
     await onboard(page, email);
-    await header(page).getByRole('button', { name: 'Sign out' }).click();
-    await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await signOut(page);
     await expect(header(page)).not.toContainText(email);
 
     await signIn(page, email);
@@ -178,7 +178,7 @@ test('once onboarded, you can sign out and sign in again with your password, ski
 test('a wrong password is refused without saying which part was wrong', async ({ page }) => {
     const email = newEmail();
     await onboard(page, email);
-    await header(page).getByRole('button', { name: 'Sign out' }).click();
+    await signOut(page);
     await signIn(page, email, 'not the password');
     await expect(page.getByRole('alert')).toHaveText("That email and password don't match.");
 });
@@ -213,8 +213,7 @@ test.describe('signing in with an emailed link', () => {
         await askForSignInLink(page, email);
         const link = await linkEmailedTo(email, 2);
         await page.goto(link);
-        await header(page).getByRole('button', { name: 'Sign out' }).click();
-        await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+        await signOut(page);
         await page.goto(link);
         await expect(page.getByRole('alert')).toHaveText('That link has expired or been used. Ask for a new one.');
         await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
@@ -370,15 +369,17 @@ test.describe('signed in on a phone', () => {
         expect(overflow).toBe(0);
     });
 
-    test('a long email shortens to fit, keeping Sign out in reach', async ({ page }) => {
+    test('a long email shortens to fit the account menu, keeping Sign out in reach', async ({ page }) => {
         const email = `someone-with-a-very-long-address-${newEmail()}`;
         await signUp(page, email);
         await page.goto(await linkEmailedTo(email));
         await expect(header(page)).toContainText(`Signed in as ${email}`);
+        const menu = await openAccountMenu(page);
+        await expect(menu).toBeInViewport({ ratio: 1 });
         const overflow = await page.evaluate(
             () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
         expect(overflow).toBe(0);
-        await expect(header(page).getByRole('button', { name: 'Sign out' })).toBeInViewport({ ratio: 1 });
+        await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toBeInViewport({ ratio: 1 });
     });
 });
