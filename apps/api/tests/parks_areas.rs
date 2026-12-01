@@ -11,7 +11,7 @@ use uuid::Uuid;
 /// Creates a Park called `name` in GB with `areas`, returning the Park as saved.
 async fn create_named(db: &PgPool, name: &str, areas: Value) -> Value {
     let body = json!({ "name_history": [{ "name": name }], "country": "GB", "areas": areas });
-    let (status, park) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
+    let (status, park) = post_json(common::editor_router(db).await, "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED, "{park}");
     park
 }
@@ -24,7 +24,7 @@ async fn create(db: &PgPool, areas: Value) -> Value {
 async fn update(db: &PgPool, id: &Value, body: Value) -> (StatusCode, Value) {
     let id = id.as_str().unwrap();
     patch_json(
-        common::internal_router(db.clone()),
+        common::editor_router(db).await,
         &format!("/parks/{id}"),
         &body,
     )
@@ -69,7 +69,7 @@ async fn created_areas_get_uuidv7_ids_and_are_readable(db: PgPool) {
 #[sqlx::test]
 async fn a_park_saved_without_areas_has_none(db: PgPool) {
     let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" });
-    let (status, park) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
+    let (status, park) = post_json(common::editor_router(&db).await, "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(park["areas"], json!([]));
     assert_eq!(areas(&db, &park["id"]).await, json!([]));
@@ -163,7 +163,7 @@ async fn leaving_out_areas_keeps_them(db: PgPool) {
 async fn blank_area_names_are_refused(db: PgPool) {
     for name in ["", " ", "\t\n"] {
         let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB", "areas": [{ "name": name }] });
-        let (status, error) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
+        let (status, error) = post_json(common::editor_router(&db).await, "/parks", &body).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{name:?}");
         assert_eq!(
             error,
@@ -215,7 +215,7 @@ async fn an_unknown_area_id_is_refused(db: PgPool) {
         "country": "GB",
         "areas": [{ "id": unknown, "name": "Forbidden Valley" }],
     });
-    let (status, error) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
+    let (status, error) = post_json(common::editor_router(&db).await, "/parks", &body).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         error,
@@ -250,7 +250,7 @@ async fn the_creation_revision_lists_added_areas_by_id(db: PgPool) {
     let park_id = Uuid::parse_str(park["id"].as_str().unwrap()).unwrap();
     assert_eq!(
         revisions(&db).await,
-        vec![StoredRevision::accepted_system_park(
+        vec![StoredRevision::accepted_editor_park(
             park_id,
             json!({
                 "name": { "from": null, "to": "Alton Towers" },

@@ -1,8 +1,10 @@
 //! Serves the public and internal routers on separate ports. See ADR 0014
 //!
 //! `padb-api openapi public` or `padb-api openapi internal` prints that OpenAPI document instead, for generating clients.
+//! `padb-api system ...` saves the JSON on standard input as the system Contributor, for imports and seeding (`padb_api::system`).
 
 use std::env;
+use std::io::Read;
 use std::net::SocketAddr;
 
 use sqlx::PgPool;
@@ -42,6 +44,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
+    if let [command, rest @ ..] = args.as_slice()
+        && command == "system"
+    {
+        let mut input = String::new();
+        std::io::stdin().read_to_string(&mut input)?;
+        let db = connect().await?;
+        println!("{}", padb_api::system::run(&db, rest, &input).await?);
+        return Ok(());
+    }
+
     // Better Auth's JWT plugin, in the website. See ADR 0013
     let tokens = padb_api::TokenCheck::new(
         padb_api::Keys::Fetched(setting(
@@ -56,10 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         terms_version: padb_api::CURRENT_TERMS_VERSION.to_owned(),
     };
 
-    let database_url = env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is not set")?;
-    let db = PgPool::connect(&database_url).await?;
-    // See ADR 0017
-    sqlx::migrate!("./migrations").run(&db).await?;
+    let db = connect().await?;
 
     // Public listens everywhere; internal stays on this machine unless pointed at the private network.
     let public = TcpListener::bind(socket_addr_from_env("PUBLIC_ADDR", "0.0.0.0:3000")?).await?;
@@ -77,6 +86,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_graceful_shutdown(shutdown()),
     )?;
     Ok(())
+}
+
+/// The database at `DATABASE_URL`, migrated.
+async fn connect() -> Result<PgPool, Box<dyn std::error::Error>> {
+    let database_url = env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is not set")?;
+    let db = PgPool::connect(&database_url).await?;
+    // See ADR 0017
+    sqlx::migrate!("./migrations").run(&db).await?;
+    Ok(db)
 }
 
 /// Resolves on Ctrl+C, or on SIGTERM, which is how `docker stop` asks a container to finish.

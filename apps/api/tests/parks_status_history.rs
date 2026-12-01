@@ -11,14 +11,14 @@ use uuid::Uuid;
 /// Creates Alton Towers in GB with `status_history`, returning its ID.
 async fn create(db: &PgPool, status_history: Value) -> String {
     let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB", "status_history": status_history });
-    let (status, park) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
+    let (status, park) = post_json(common::editor_router(db).await, "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED, "{park}");
     park["id"].as_str().unwrap().to_owned()
 }
 
 async fn update(db: &PgPool, id: &str, body: Value) -> (StatusCode, Value) {
     patch_json(
-        common::internal_router(db.clone()),
+        common::editor_router(db).await,
         &format!("/parks/{id}"),
         &body,
     )
@@ -72,7 +72,7 @@ async fn a_left_out_date_is_unknown(db: PgPool) {
 #[sqlx::test]
 async fn a_park_created_without_status_history_has_none(db: PgPool) {
     let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" });
-    let (status, park) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
+    let (status, park) = post_json(common::editor_router(&db).await, "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(park["status_history"], json!([]));
 }
@@ -84,7 +84,7 @@ async fn creating_returns_the_status_history_as_read(db: PgPool) {
         "country": "GB",
         "status_history": [{ "status": "operating", "began": "1980" }],
     });
-    let (_, created) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
+    let (_, created) = post_json(common::editor_router(&db).await, "/parks", &body).await;
     let id = created["id"].as_str().unwrap();
     assert_eq!(created["status_history"], status_history(&db, id).await);
 }
@@ -270,7 +270,7 @@ async fn the_revision_lists_added_removed_and_changed_entries(db: PgPool) {
     assert_eq!(
         revisions(&db).await[1..],
         [
-            StoredRevision::accepted_system_park(
+            StoredRevision::accepted_editor_park(
                 park,
                 json!({ "status_history": {
                     "removed": [{ "position": 2, "status": "closed", "began": "2007" }],
@@ -281,7 +281,7 @@ async fn the_revision_lists_added_removed_and_changed_entries(db: PgPool) {
                     }],
                 } })
             ),
-            StoredRevision::accepted_system_park(
+            StoredRevision::accepted_editor_park(
                 park,
                 json!({ "status_history": {
                     "added": [{ "position": 2, "status": "sbno", "began": null }],

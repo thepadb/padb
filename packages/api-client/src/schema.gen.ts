@@ -60,10 +60,16 @@ export interface components {
         };
         /** @description What went wrong, in words meant for a person. */
         ErrorBody: {
+            code?: components["schemas"]["Forbidden"] | null;
             error: string;
             /** @description The request field at fault, when it is one field, so a form can show the error beside it */
             field?: string | null;
         };
+        /**
+         * @description Why a Contributor may not save. See ADR 0013
+         * @enum {string}
+         */
+        Forbidden: "no_contributor" | "terms_outdated" | "banned";
         /** @description One name in a Name History, with the Partial Date it was first used. */
         NameHistoryEntry: {
             /**

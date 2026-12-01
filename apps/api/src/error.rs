@@ -24,6 +24,8 @@ pub enum ApiError {
     NotFound(&'static str),
     /// No valid token was sent. See ADR 0013
     Unauthorized,
+    /// The caller may not do this, with why, for a client to act on.
+    Forbidden(Forbidden, String),
     /// Something the API depends on could not be reached; logged, never shown.
     Unavailable(String),
     Database(sqlx::Error),
@@ -37,6 +39,21 @@ pub struct ErrorBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<String>)]
     pub field: Option<&'static str>,
+    /// Why a `403` refused the request, for a client to act on
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<Forbidden>,
+}
+
+/// Why a Contributor may not save. See ADR 0013
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Forbidden {
+    /// They haven't onboarded
+    NoContributor,
+    /// They haven't accepted the current contributor terms
+    TermsOutdated,
+    /// They're banned
+    Banned,
 }
 
 impl From<sqlx::Error> for ApiError {
@@ -70,9 +87,16 @@ fn without_position(error: &serde_path_to_error::Error<serde_json::Error>) -> St
     }
 }
 
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
+impl ApiError {
+    /// What went wrong, in the words a response would give.
+    pub fn into_message(self) -> String {
+        self.answer().1.error
+    }
+
+    /// The status and body this error is answered with.
+    pub fn answer(self) -> (StatusCode, ErrorBody) {
         let mut field = None;
+        let mut code = None;
         let (status, error) = match self {
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
@@ -90,6 +114,10 @@ impl IntoResponse for ApiError {
                 StatusCode::UNAUTHORIZED,
                 "Sign in again: no valid token was sent".to_owned(),
             ),
+            Self::Forbidden(reason, message) => {
+                code = Some(reason);
+                (StatusCode::FORBIDDEN, message)
+            }
             Self::Unavailable(error) => {
                 eprintln!("unavailable: {error}");
                 (
@@ -105,6 +133,13 @@ impl IntoResponse for ApiError {
                 )
             }
         };
-        (status, Json(ErrorBody { error, field })).into_response()
+        (status, ErrorBody { error, field, code })
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, body) = self.answer();
+        (status, Json(body)).into_response()
     }
 }

@@ -14,14 +14,14 @@ use uuid::Uuid;
 /// Creates Alton Towers in GB, returning its ID.
 async fn create(db: &PgPool) -> String {
     let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" });
-    let (status, park) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
+    let (status, park) = post_json(common::editor_router(db).await, "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED);
     park["id"].as_str().unwrap().to_owned()
 }
 
 async fn update(db: &PgPool, id: &str, body: Value) -> (StatusCode, Value) {
     patch_json(
-        common::internal_router(db.clone()),
+        common::editor_router(db).await,
         &format!("/parks/{id}"),
         &body,
     )
@@ -91,7 +91,7 @@ async fn updating_writes_one_revision_of_only_the_changed_fields_and_one_change(
 
     assert_eq!(
         revisions_after_creation(&db).await,
-        vec![StoredRevision::accepted_system_park(
+        vec![StoredRevision::accepted_editor_park(
             Uuid::parse_str(&id).unwrap(),
             json!({
                 "name": { "from": "Alton Towers", "to": "Alton Towers Resort" },
@@ -123,7 +123,7 @@ async fn revision_holds_every_changed_field(db: PgPool) {
 
     assert_eq!(
         revisions_after_creation(&db).await,
-        vec![StoredRevision::accepted_system_park(
+        vec![StoredRevision::accepted_editor_park(
             Uuid::parse_str(&id).unwrap(),
             json!({
                 "name": { "from": "Alton Towers", "to": "Tayto Park" },

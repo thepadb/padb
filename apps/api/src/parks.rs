@@ -15,7 +15,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::area::{Area, AreaSave, load_areas, save_areas};
-use crate::contributor::ContributorId;
+use crate::contributor::{ContributorId, SavingContributor};
 use crate::country::Country;
 use crate::error::{ApiError, ErrorBody};
 use crate::name_history::{NameHistory, NameHistoryEntry};
@@ -29,6 +29,14 @@ use crate::status_history::{Status, StatusHistoryEntry};
 #[serde(transparent)]
 #[sqlx(transparent)]
 pub struct ParkId(Uuid);
+
+impl std::str::FromStr for ParkId {
+    type Err = uuid::Error;
+
+    fn from_str(id: &str) -> Result<Self, Self::Err> {
+        Uuid::parse_str(id).map(Self)
+    }
+}
 
 impl fmt::Display for ParkId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -298,22 +306,39 @@ pub async fn get_park(
     post,
     path = "/parks",
     request_body = NewPark,
+    security(("bearer" = [])),
     responses(
         (status = 201, description = "The Park as saved", body = Park),
         (status = 400, description = "The body is not JSON", body = ErrorBody),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 403, description = "You may not save: `code` is `no_contributor`, `terms_outdated` or `banned`", body = ErrorBody),
         (status = 422, description = "The Park cannot be saved as sent", body = ErrorBody),
     ),
 )]
 pub async fn create_park(
     State(db): State<PgPool>,
+    SavingContributor(contributor): SavingContributor,
     new: Result<Json<NewPark>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Park>), ApiError> {
-    let Json(NewPark {
+    let Json(new) = new?;
+    Ok((
+        StatusCode::CREATED,
+        Json(save_new_park(&db, contributor, new).await?),
+    ))
+}
+
+/// Saves the new Park `new` as `contributor`: the Park, its first Revision and its Change Feed entry, in one transaction.
+pub(crate) async fn save_new_park(
+    db: &PgPool,
+    contributor: ContributorId,
+    new: NewPark,
+) -> Result<Park, ApiError> {
+    let NewPark {
         country,
         status_history,
         name_history,
         areas,
-    }) = new?;
+    } = new;
     // See ADR 0018
     let (name, name_history) = name_history.into_parts();
     let mut tx = db.begin().await?;
@@ -337,38 +362,36 @@ pub async fn create_park(
         name_history: NameHistoryChange::between(&[], &name_history),
         areas: areas_change,
     };
-    record_save(&mut tx, id, changes).await?;
+    record_save(&mut tx, id, contributor, changes).await?;
 
     // Read back in the order they are listed
     let areas = load_park_areas(&mut tx, id).await?;
     tx.commit().await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(Park::new(
-            id,
-            name,
-            country,
-            Histories {
-                status: status_history,
-                name: name_history,
-            },
-            areas,
-        )),
+    Ok(Park::new(
+        id,
+        name,
+        country,
+        Histories {
+            status: status_history,
+            name: name_history,
+        },
+        areas,
     ))
 }
 
-/// Writes a save's Revision and Change Feed entry, inside the save's transaction. See ADR 0011 and ADR 0012
+/// Writes a save's Revision by `contributor` and its Change Feed entry, inside the save's transaction. See ADR 0011 and ADR 0012
 async fn record_save(
     tx: &mut Transaction<'_, Postgres>,
     id: ParkId,
+    contributor: ContributorId,
     changes: ParkChanges,
 ) -> Result<(), ApiError> {
-    // Accepted automatically (`accepted_by` null): only the system Contributor saves, and it is past review. See ADR 0012
+    // Accepted automatically (`accepted_by` null) whatever the Contributor's review state, until Review exists. See ADR 0012
     sqlx::query!(
         "INSERT INTO revision (record_type, record_id, contributor_id, schema_version, changes, accepted_at)
          VALUES ('park', $1, $2, $3, $4, now())",
         id as _,
-        ContributorId::SYSTEM as _,
+        contributor as _,
         ParkChanges::SCHEMA_VERSION,
         JsonColumn(changes) as _,
     )
@@ -392,24 +415,39 @@ async fn record_save(
     path = "/parks/{id}",
     params(("id" = Uuid, Path, description = "The Park's ID")),
     request_body = ParkUpdate,
+    security(("bearer" = [])),
     responses(
         (status = 200, description = "The Park as saved", body = Park),
         (status = 400, description = "The body is not JSON", body = ErrorBody),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 403, description = "You may not save: `code` is `no_contributor`, `terms_outdated` or `banned`", body = ErrorBody),
         (status = 404, description = "No Park has this ID", body = ErrorBody),
         (status = 422, description = "The save cannot be made as sent, or changes nothing", body = ErrorBody),
     ),
 )]
 pub async fn update_park(
     State(db): State<PgPool>,
+    SavingContributor(contributor): SavingContributor,
     Path(id): Path<ParkId>,
     update: Result<Json<ParkUpdate>, JsonRejection>,
 ) -> Result<Json<Park>, ApiError> {
-    let Json(ParkUpdate {
+    let Json(update) = update?;
+    Ok(Json(save_park_update(&db, contributor, id, update).await?))
+}
+
+/// Saves `update` to the Park `id` as `contributor`: a Revision of only the changed fields and a Change Feed entry, in one transaction.
+pub(crate) async fn save_park_update(
+    db: &PgPool,
+    contributor: ContributorId,
+    id: ParkId,
+    update: ParkUpdate,
+) -> Result<Park, ApiError> {
+    let ParkUpdate {
         country,
         status_history,
         name_history,
         areas,
-    }) = update?;
+    } = update;
     // See ADR 0018
     let (name, name_history) = name_history.map(NameHistory::into_parts).unzip();
     let mut tx = db.begin().await?;
@@ -465,7 +503,7 @@ pub async fn update_park(
         replace_name_history(&mut tx, id, history).await?;
     }
     let areas_changed = changes.areas.is_some();
-    record_save(&mut tx, id, changes).await?;
+    record_save(&mut tx, id, contributor, changes).await?;
     let areas = if areas_changed {
         load_park_areas(&mut tx, id).await?
     } else {
@@ -477,7 +515,7 @@ pub async fn update_park(
         status: status_history.unwrap_or(current_histories.status),
         name: name_history.unwrap_or(current_histories.name),
     };
-    Ok(Json(Park::new(id, name, country, histories, areas)))
+    Ok(Park::new(id, name, country, histories, areas))
 }
 
 /// The Status Histories of the Parks `ids`, each in order; Parks with none are left out.

@@ -1,17 +1,18 @@
 //! Contributors, who author every Revision, created at onboarding. See ADR 0013
 
 use axum::Json;
-use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
+use axum::extract::{FromRef, FromRequestParts, State};
 use axum::http::StatusCode;
+use axum::http::request::Parts;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::TermsVersion;
-use crate::auth::Caller;
-use crate::error::{ApiError, ErrorBody};
+use crate::auth::{Caller, TokenCheck};
+use crate::error::{ApiError, ErrorBody, Forbidden};
 
 /// A Contributor's ID. See ADR 0008
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type)]
@@ -22,6 +23,55 @@ pub struct ContributorId(Uuid);
 impl ContributorId {
     /// Seeded by the first migration; authors saves until Contributors sign in. See ADR 0013
     pub const SYSTEM: Self = Self(Uuid::from_u128(0x00000000_0000_7000_8000_000000000001));
+}
+
+/// The Contributor saving, from a valid bearer token: onboarded, on the current terms and not banned. Any route taking it
+/// answers `401` without a valid token, and `403` with a reason code when its Contributor may not save. See ADR 0013 and ADR 0014
+pub struct SavingContributor(pub ContributorId);
+
+impl<S> FromRequestParts<S> for SavingContributor
+where
+    PgPool: FromRef<S>,
+    TokenCheck: FromRef<S>,
+    TermsVersion: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let caller = Caller::from_request_parts(parts, state).await?;
+        let TermsVersion(current) = TermsVersion::from_ref(state);
+        // A row with no terms accepted was made before onboarding existed, so it hasn't onboarded
+        let contributor = sqlx::query!(
+            r#"SELECT id AS "id: ContributorId", terms_version, banned_at IS NOT NULL AS "banned!"
+             FROM contributor WHERE auth_user_id = $1"#,
+            caller.user_id,
+        )
+        .fetch_optional(&PgPool::from_ref(state))
+        .await?
+        .filter(|contributor| contributor.terms_version.is_some())
+        .ok_or_else(|| {
+            ApiError::Forbidden(
+                Forbidden::NoContributor,
+                "Choose a username before you edit.".to_owned(),
+            )
+        })?;
+        if contributor.banned {
+            return Err(ApiError::Forbidden(
+                Forbidden::Banned,
+                "Your account is banned from editing.".to_owned(),
+            ));
+        }
+        if contributor.terms_version.as_deref() != Some(&*current) {
+            return Err(ApiError::Forbidden(
+                Forbidden::TermsOutdated,
+                "The contributor terms have changed. Accept the current ones before you edit."
+                    .to_owned(),
+            ));
+        }
+        // Saved whatever their review state until Review exists. See ADR 0012
+        Ok(Self(contributor.id))
+    }
 }
 
 /// Names no one may choose, since they would pass for PADB itself or a deleted account.

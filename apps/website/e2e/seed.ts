@@ -1,8 +1,25 @@
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import type { Area, NameHistoryEntry, Park, StatusHistoryEntry } from '@padb/api-client';
-import { createInternalApiClient } from '@padb/api-client/internal';
-import { internalApiUrl } from './servers';
+import type { NewPark } from '@padb/api-client/internal';
+import { databaseUrl } from './servers';
 
-const internalApi = createInternalApiClient(internalApiUrl);
+/** The API binary, built by the Playwright config's `cargo run` before any test starts. */
+const apiBinary = fileURLToPath(new URL('../../../target/debug/padb-api', import.meta.url));
+
+/** Saves `body` as the system Contributor through `padb-api system`, never over HTTP. See ADR 0014 */
+function saveAsSystem(args: Array<string>, body: unknown): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const child = execFile(
+            apiBinary,
+            ['system', ...args],
+            { env: { ...process.env, DATABASE_URL: databaseUrl } },
+            (error, stdout, stderr) =>
+                error ? reject(new Error(`padb-api system failed: ${stderr}`)) : resolve(stdout),
+        );
+        child.stdin?.end(JSON.stringify(body));
+    });
+}
 
 export type SeedPark = {
     name: string;
@@ -13,23 +30,17 @@ export type SeedPark = {
     areas?: Array<Pick<Area, 'name'>>;
 };
 
-/** Adds a Park through the internal API, as Contributors' edits will. Names get a suffix so parallel tests never clash. */
+/** Adds a Park as the system Contributor, as imports will. Names get a suffix so parallel tests never clash. */
 export async function addPark(park: SeedPark): Promise<Park> {
-    const { data, error, response } = await internalApi.POST('/parks', {
-        // A Park's name is the last entry of its Name History. See ADR 0018
-        body: {
-            country: park.country,
-            status_history: park.status_history,
-            name_history: [
-                ...(park.name_history ?? []),
-                { name: `${park.name} ${crypto.randomUUID().slice(0, 8)}`, first_used: null },
-            ],
-            areas: park.areas,
-        },
-    });
-    if (!data) {
-        throw new Error(`The internal API answered ${response.status}: ${JSON.stringify(error)}`);
-    }
-    // openapi-fetch drops keys typed only as null from responses, so `resort` is put back. See ADR 0009
-    return { ...data, resort: null };
+    // A Park's name is the last entry of its Name History. See ADR 0018
+    const body: NewPark = {
+        country: park.country,
+        status_history: park.status_history,
+        name_history: [
+            ...(park.name_history ?? []),
+            { name: `${park.name} ${crypto.randomUUID().slice(0, 8)}`, first_used: null },
+        ],
+        areas: park.areas,
+    };
+    return JSON.parse(await saveAsSystem(['create-park'], body));
 }

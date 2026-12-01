@@ -124,10 +124,16 @@ export interface components {
         };
         /** @description What went wrong, in words meant for a person. */
         ErrorBody: {
+            code?: components["schemas"]["Forbidden"] | null;
             error: string;
             /** @description The request field at fault, when it is one field, so a form can show the error beside it */
             field?: string | null;
         };
+        /**
+         * @description Why a Contributor may not save. See ADR 0013
+         * @enum {string}
+         */
+        Forbidden: "no_contributor" | "terms_outdated" | "banned";
         /** @description A Name History as a save sends it: never empty, so its last entry is always the current name. See ADR 0018 */
         NameHistory: components["schemas"]["NameHistoryEntry"][];
         /** @description One name in a Name History, with the Partial Date it was first used. */
@@ -355,6 +361,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not save: `code` is `no_contributor`, `terms_outdated` or `banned` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description The Park cannot be saved as sent */
             422: {
                 headers: {
@@ -393,6 +417,24 @@ export interface operations {
             };
             /** @description The body is not JSON */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not save: `code` is `no_contributor`, `terms_outdated` or `banned` */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

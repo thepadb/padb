@@ -18,6 +18,39 @@ pub fn internal_router(db: PgPool) -> Router {
     padb_api::internal_router(db, tokens::config())
 }
 
+/// The Better Auth user that `post_json` and `patch_json` save as, and their Contributor's username.
+pub const EDITOR: &str = "park-editor";
+pub const EDITOR_USERNAME: &str = "park_editor";
+
+/// Makes the onboarded Contributor for the Better Auth user `user`, returning its ID.
+pub async fn add_contributor(db: &PgPool, user: &str, username: &str) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO contributor (auth_user_id, username, terms_accepted_at, terms_version)
+         VALUES ($1, $2, now(), $3) RETURNING id",
+    )
+    .bind(user)
+    .bind(username)
+    .bind(tokens::TERMS_VERSION)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// The internal router, with `EDITOR`'s Contributor made so `post_json` and `patch_json` can save.
+pub async fn editor_router(db: &PgPool) -> Router {
+    sqlx::query(
+        "INSERT INTO contributor (auth_user_id, username, terms_accepted_at, terms_version)
+         VALUES ($1, $2, now(), $3) ON CONFLICT DO NOTHING",
+    )
+    .bind(EDITOR)
+    .bind(EDITOR_USERNAME)
+    .bind(tokens::TERMS_VERSION)
+    .execute(db)
+    .await
+    .unwrap();
+    internal_router(db.clone())
+}
+
 pub async fn send(router: Router, request: Request<Body>) -> (StatusCode, String) {
     let response = router.oneshot(request).await.unwrap();
     let status = response.status();
@@ -34,12 +67,26 @@ pub async fn get_json(router: Router, uri: &str) -> (StatusCode, Value) {
     (status, serde_json::from_str(&body).unwrap_or(Value::Null))
 }
 
+/// A POST sent as `EDITOR`.
 pub async fn post_json(router: Router, uri: &str, body: &Value) -> (StatusCode, Value) {
-    send_json(router, Method::POST, uri, None, body).await
+    let token = tokens::token(EDITOR);
+    send_json(router, Method::POST, uri, Some(&token), body).await
 }
 
+/// A PATCH sent as `EDITOR`.
 pub async fn patch_json(router: Router, uri: &str, body: &Value) -> (StatusCode, Value) {
-    send_json(router, Method::PATCH, uri, None, body).await
+    let token = tokens::token(EDITOR);
+    send_json(router, Method::PATCH, uri, Some(&token), body).await
+}
+
+/// A PATCH sent with `token` as its bearer token, when there is one.
+pub async fn patch_json_as(
+    router: Router,
+    uri: &str,
+    token: Option<&str>,
+    body: &Value,
+) -> (StatusCode, Value) {
+    send_json(router, Method::PATCH, uri, token, body).await
 }
 
 /// A GET sent with `token` as its bearer token, when there is one.
@@ -122,6 +169,14 @@ pub struct StoredRevision {
 }
 
 impl StoredRevision {
+    /// A Revision of the Park `id` by `EDITOR`, accepted without review.
+    pub fn accepted_editor_park(id: Uuid, changes: Value) -> Self {
+        Self {
+            username: EDITOR_USERNAME.to_owned(),
+            ..Self::accepted_system_park(id, changes)
+        }
+    }
+
     /// A Revision of the Park `id` by the system Contributor, accepted without review.
     pub fn accepted_system_park(id: Uuid, changes: Value) -> Self {
         Self {
