@@ -1,7 +1,10 @@
 # Local development database; matches compose.yaml
 # Not 5432, so a Postgres installed on the host never answers in its place
 export DB_PORT := env("DB_PORT", "55432")
-export DATABASE_URL := env("DATABASE_URL", "postgres://padb:padb@localhost:" + DB_PORT + "/padb")
+# The API's role, never a superuser, so it can be refused the website's auth schema (db/roles.sql, ADR 0020)
+export DATABASE_URL := env("DATABASE_URL", "postgres://padb_api:padb@localhost:" + DB_PORT + "/padb")
+# Better Auth's tables in the same database, as the website's role, which may use only the auth schema
+export AUTH_DATABASE_URL := env("AUTH_DATABASE_URL", "postgres://padb_website:padb@localhost:" + DB_PORT + "/padb")
 
 # Pinned by digest: a moved tag cannot change what scans the images
 trivy := "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
@@ -27,7 +30,7 @@ api:
 # Run the website on localhost:3100
 [group("Development")]
 website:
-    pnpm --filter @padb/website dev
+    SIGNUPS_OPEN="${SIGNUPS_OPEN:-true}" pnpm --filter @padb/website dev
 
 # Regenerate both API clients from the OpenAPI documents the API binary prints; neither port serves the internal one (ADR 0014)
 [group("Development")]
@@ -95,6 +98,8 @@ serve:
         exit 1
     fi
     docker compose up -d --wait
+    # Every start, as it changes nothing once done
+    docker compose exec -T db psql --username padb --dbname padb --quiet -v ON_ERROR_STOP=1 < db/roles.sql
 
 # Stop local services
 [group("Database")]
@@ -121,7 +126,7 @@ docker-build:
 
 # Run both images against local Postgres: website on localhost:3100, API on localhost:3000
 [group("Docker")]
-docker-up:
+docker-up: serve
     docker compose --profile app up -d --wait
 
 # Stop the images and local Postgres
@@ -174,4 +179,5 @@ test-unit *args:
 test-e2e *args: serve
     docker compose exec -T db dropdb --username padb --if-exists --force padb_e2e
     docker compose exec -T db createdb --username padb padb_e2e
+    docker compose exec -T db psql --username padb --dbname padb_e2e --quiet -v ON_ERROR_STOP=1 < db/roles.sql
     pnpm --filter @padb/website test:e2e {{ args }}

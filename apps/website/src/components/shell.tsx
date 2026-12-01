@@ -1,27 +1,39 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { cn } from 'cn';
-import { Link, useRouterState } from '@tanstack/react-router';
+import { Link, useRouter, useRouterState } from '@tanstack/react-router';
 import { LayoutGridIcon, ListTreeIcon, XIcon } from 'lucide-react';
 import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { touchTarget } from '@/components/text';
+import { Button } from '@/components/ui/button';
+import { authClient } from '@/lib/auth-client';
+import type { Viewer } from '@/lib/session';
 import { sourceCodeLink } from '@/lib/source-code';
 import { useHydrated } from '@/lib/use-hydrated';
 
 const sourceCode = sourceCodeLink(import.meta.env.VITE_COMMIT_SHA);
 
 /** The frame of every page: header, the browse tree beside the sheet the page fills, and the footer. Below `lg`, a bottom nav instead of the tree. */
-export function Shell({ tree, children }: { tree: React.ReactNode; children: React.ReactNode }) {
+export function Shell({
+    tree,
+    viewer,
+    children,
+}: {
+    tree: React.ReactNode;
+    viewer: Viewer;
+    children: React.ReactNode;
+}) {
     return (
-        // Room below the footer for the bottom nav (its `min-h-14` items and top border), which is fixed over it
-        <div className="grid min-h-dvh grid-rows-[auto_1fr_auto] pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
+        // Room below the footer for the bottom nav (its `min-h-14` items and top border), which is fixed over it.
+        // One column no wider than the screen, so a long email in the header shortens rather than widening the page
+        <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
             <a
                 href="#content"
                 className="sr-only rounded-md bg-card px-3 py-2 font-medium text-primary focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center lg:focus:min-h-0"
             >
                 Skip to content
             </a>
-            <Header />
+            <Header viewer={viewer} />
             <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
                 {/* Below lg the sheet takes the full width, and the bottom nav's Browse opens the tree */}
                 {/* The tree is taken out of flow so only the sheet grows the page; it scrolls within the row instead */}
@@ -42,24 +54,63 @@ export function Shell({ tree, children }: { tree: React.ReactNode; children: Rea
     );
 }
 
-function Header() {
+function Header({ viewer }: { viewer: Viewer }) {
     return (
         <header className="border-b bg-card">
             <div className="flex h-12 items-center justify-between gap-6 px-4">
                 <Link to="/" className="-mx-1.5 flex h-11 items-center rounded-sm px-1.5 font-semibold">
                     PADB
                 </Link>
-                {/* Below lg the bottom nav takes its place, in thumb reach */}
-                <nav aria-label="Main" className="hidden gap-1 text-sm lg:flex">
-                    <Link
-                        to="/parks"
-                        className="rounded-md px-2.5 py-1 hover:bg-muted [&.active]:bg-secondary [&.active]:text-secondary-foreground"
-                    >
-                        Parks
-                    </Link>
-                </nav>
+                <div className="flex min-w-0 items-center gap-4">
+                    {/* Below lg the bottom nav takes its place, in thumb reach */}
+                    <nav aria-label="Main" className="hidden gap-1 text-sm lg:flex">
+                        <Link
+                            to="/parks"
+                            className="rounded-md px-2.5 py-1 hover:bg-muted [&.active]:bg-secondary [&.active]:text-secondary-foreground"
+                        >
+                            Parks
+                        </Link>
+                    </nav>
+                    <Account viewer={viewer} />
+                </div>
             </div>
         </header>
+    );
+}
+
+/** Who is signed in, with signing out; or a way to sign in. */
+function Account({ viewer }: { viewer: Viewer }) {
+    const router = useRouter();
+    const hydrated = useHydrated();
+    if (!viewer) {
+        return (
+            <Link
+                to="/sign-in"
+                className={cn(touchTarget, 'rounded-md px-2.5 text-sm font-medium text-primary hover:bg-muted lg:py-1')}
+            >
+                Sign in
+            </Link>
+        );
+    }
+    return (
+        <div className="flex min-w-0 items-center gap-1 text-sm">
+            <span className="truncate text-muted-foreground">
+                <span className="sr-only">Signed in as </span>
+                {viewer.email}
+            </span>
+            {/* Only once hydrated: pressed before then, it would do nothing */}
+            {hydrated && (
+                <Button
+                    variant="ghost"
+                    onClick={async () => {
+                        await authClient.signOut();
+                        await router.invalidate();
+                    }}
+                >
+                    Sign out
+                </Button>
+            )}
+        </div>
     );
 }
 

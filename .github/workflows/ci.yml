@@ -16,8 +16,10 @@ jobs:
     check:
         runs-on: ubuntu-latest
         env:
-            # sqlx checks queries against it at compile time, and tests create their databases on it
-            DATABASE_URL: postgres://padb:padb@localhost:5432/padb
+            # sqlx checks queries against it at compile time, and tests create their databases on it, as the API's role
+            DATABASE_URL: postgres://padb_api:padb@localhost:5432/padb
+            # The superuser, which sets up the roles and the auth schema the API's role is refused. See ADR 0020
+            ADMIN_DATABASE_URL: postgres://padb:padb@localhost:5432/padb
         services:
             # Matches compose.yaml. See ADR 0015
             db:
@@ -50,6 +52,7 @@ jobs:
                   cache: pnpm
             - uses: extractions/setup-just@v4
             - run: pnpm install --frozen-lockfile
+            - run: psql "$ADMIN_DATABASE_URL" --quiet -v ON_ERROR_STOP=1 -f db/roles.sql
             - run: just migrate
             - run: just lint
             - run: just test

@@ -10,13 +10,32 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CheckYourEmailRouteImport } from './routes/check-your-email'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as DevComponentsRouteImport } from './routes/dev.components'
 import { Route as ParksIndexRouteImport } from './routes/parks.index'
 import { Route as ParksParkRouteImport } from './routes/parks.$park'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CheckYourEmailRoute = CheckYourEmailRouteImport.update({
+  id: '/check-your-email',
+  path: '/check-your-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignUpRoute = SignUpRouteImport.update({
+  id: '/sign-up',
+  path: '/sign-up',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevComponentsRoute = DevComponentsRouteImport.update({
@@ -34,39 +53,85 @@ const ParksParkRoute = ParksParkRouteImport.update({
   path: '/parks/$park',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/check-your-email': typeof CheckYourEmailRoute
+  '/sign-in': typeof SignInRoute
+  '/sign-up': typeof SignUpRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/': typeof ParksIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/check-your-email': typeof CheckYourEmailRoute
+  '/sign-in': typeof SignInRoute
+  '/sign-up': typeof SignUpRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks': typeof ParksIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/check-your-email': typeof CheckYourEmailRoute
+  '/sign-in': typeof SignInRoute
+  '/sign-up': typeof SignUpRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/': typeof ParksIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dev/components' | '/parks/$park' | '/parks/'
+  fullPaths:
+    | '/'
+    | '/check-your-email'
+    | '/sign-in'
+    | '/sign-up'
+    | '/dev/components'
+    | '/parks/$park'
+    | '/parks/'
+    | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dev/components' | '/parks/$park' | '/parks'
-  id: '__root__' | '/' | '/dev/components' | '/parks/$park' | '/parks/'
+  to:
+    | '/'
+    | '/check-your-email'
+    | '/sign-in'
+    | '/sign-up'
+    | '/dev/components'
+    | '/parks/$park'
+    | '/parks'
+    | '/api/auth/$'
+  id:
+    | '__root__'
+    | '/'
+    | '/check-your-email'
+    | '/sign-in'
+    | '/sign-up'
+    | '/dev/components'
+    | '/parks/$park'
+    | '/parks/'
+    | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CheckYourEmailRoute: typeof CheckYourEmailRoute
+  SignInRoute: typeof SignInRoute
+  SignUpRoute: typeof SignUpRoute
   DevComponentsRoute: typeof DevComponentsRoute
   ParksParkRoute: typeof ParksParkRoute
   ParksIndexRoute: typeof ParksIndexRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -76,6 +141,27 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/check-your-email': {
+      id: '/check-your-email'
+      path: '/check-your-email'
+      fullPath: '/check-your-email'
+      preLoaderRoute: typeof CheckYourEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-up': {
+      id: '/sign-up'
+      path: '/sign-up'
+      fullPath: '/sign-up'
+      preLoaderRoute: typeof SignUpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/components': {
@@ -99,14 +185,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParksParkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CheckYourEmailRoute: CheckYourEmailRoute,
+  SignInRoute: SignInRoute,
+  SignUpRoute: SignUpRoute,
   DevComponentsRoute: DevComponentsRoute,
   ParksParkRoute: ParksParkRoute,
   ParksIndexRoute: ParksIndexRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

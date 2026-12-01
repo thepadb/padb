@@ -13,12 +13,12 @@ An open, community-edited database of parks, rides and attractions, with a publi
 
 ## Stack (planned)
 
-| Part | Tech |
-|---|---|
-| Website | [TanStack Start](https://tanstack.com/start) (TypeScript) |
-| API | Rust |
-| Database | PostgreSQL |
-| API docs | Generated from an OpenAPI spec, served by the API |
+| Part     | Tech                                                      |
+|----------|-----------------------------------------------------------|
+| Website  | [TanStack Start](https://tanstack.com/start) (TypeScript) |
+| API      | Rust                                                      |
+| Database | PostgreSQL                                                |
+| API docs | Generated from an OpenAPI spec, served by the API         |
 
 ## Repository layout (planned)
 
@@ -44,7 +44,7 @@ docs/         Project and agent docs
 
 ```sh
 just install      # install JS dependencies and Playwright's Chromium
-just serve        # start local Postgres (PostGIS image) on localhost:55432
+just serve        # start local Postgres (PostGIS image) on localhost:55432, and Mailpit on localhost:8025
 just migrate      # apply database migrations
 just prepare      # save the API's queries to .sqlx after changing any SQL
 just api          # run the API: public on port 3000, internal on localhost:3001
@@ -66,9 +66,36 @@ Both API ports answer `GET /health`. The public API serves its OpenAPI spec at `
 
 The API's SQL is checked at compile time against the database at `DATABASE_URL`, so run `just serve` and `just migrate` before building it. Tests (`just test`) create a fresh database per test from the same server. Set `PUBLIC_ADDR` (default `0.0.0.0:3000`) or `INTERNAL_ADDR` (default `127.0.0.1:3001`) to move them; keep the internal API off any public network (ADR 0014). `just` points `DATABASE_URL` at the local database from `compose.yaml`; set it yourself to use another. The database listens on 55432 rather than Postgres's usual 5432, so a Postgres installed on the host can't answer in its place; `just serve` refuses to start if one is already on that port. To use another port, set `DB_PORT` (e.g. `DB_PORT=55433 just serve`) and keep it set for later commands.
 
+### Accounts
+
+People sign up and sign in on the website with Better Auth, whose tables live in the database's `auth` schema (ADR 0013). The website applies their migrations when it starts, and won't start if they fail, as the API does its own. The API and the website connect as different Postgres roles (ADR 0020): `padb_api` owns everything but `auth` and is refused `auth`, and `padb_website` may use only `auth`. `db/roles.sql` creates both and hands `padb_api` anything the superuser made before, and `just serve` runs it every time, so an existing local database is converted on the next start. `just` sets `DATABASE_URL` to `padb_api` and `AUTH_DATABASE_URL` to `padb_website`.
+
+Every email the website sends locally lands in Mailpit, at http://localhost:8025. `just website` opens sign-ups; set `SIGNUPS_OPEN=false` to see them closed. The website reads these settings, each required in production:
+
+| Variable                                    | What it is                                                                    | Locally                                             |
+|---------------------------------------------|-------------------------------------------------------------------------------|-----------------------------------------------------|
+| `AUTH_DATABASE_URL`                         | Postgres, as the website's role                                               | `postgres://padb_website:padb@localhost:55432/padb` |
+| `BETTER_AUTH_URL`                           | The website's own URL, used in emailed links                                  | `http://localhost:3100`                             |
+| `BETTER_AUTH_SECRET`                        | A long random secret that signs sessions, e.g. from `openssl rand -base64 32` | a fixed local-only value                            |
+| `SMTP_HOST`, `SMTP_PORT`                    | The SMTP server emails go through                                             | Mailpit, `localhost:1025`                           |
+| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | Its credentials, and `true` for TLS from the start                            | unset                                               |
+| `EMAIL_FROM`                                | Who emails come from, e.g. `PADB <noreply@thepadb.org>`                       | `PADB <noreply@localhost>`                          |
+| `SIGNUPS_OPEN`                              | `true` to let new people sign up; anything else refuses them                  | `false`, or `true` under `just website`             |
+
+Sign-ups stay closed on staging until review of Revisions exists (#29). Repeated sign-ins from one address are rate limited, in memory, by the address in `X-Forwarded-For`. Better Auth trusts that header only when it holds a single address. Staging's DNS points straight at Dokploy's Traefik, which trusts no forwarded headers, so it replaces any `X-Forwarded-For` a client sent with the client's own address. Putting a CDN or another proxy in front would make it a list, and then needs Better Auth's `advanced.ipAddress.trustedProxies`.
+
+The API's tests set up the roles as the superuser at `ADMIN_DATABASE_URL` (default `postgres://padb:padb@localhost:55432/padb`). `SMTP_PORT` and `MAILPIT_PORT` move Mailpit's SMTP and inbox ports for `just serve` and `just test-e2e`.
+
 ### Images and staging
 
-`apps/api/Dockerfile` and `apps/website/Dockerfile` build from the repo root and take all settings from environment variables: the API needs `DATABASE_URL` and applies migrations on start; the website needs `API_URL`. `just docker-up` runs them with the website on localhost:3100 and the public API on localhost:3000 (`WEBSITE_PORT` and `API_PORT` move them); the internal API is left on the Compose network, so reach it with `docker run --rm --network <project>_default curlimages/curl http://api:3001/health`. The API image builds with `SQLX_OFFLINE`, checking queries against `.sqlx`, which `just lint` keeps in step.
+`apps/api/Dockerfile` and `apps/website/Dockerfile` build from the repo root and take all settings from environment variables: the API needs `DATABASE_URL` and applies migrations on start; the website needs `API_URL` and the account settings above. `just docker-up` runs them with the website on localhost:3100 and the public API on localhost:3000 (`WEBSITE_PORT` and `API_PORT` move them); the internal API is left on the Compose network, so reach it with `docker run --rm --network <project>_default curlimages/curl http://api:3001/health`. The API image builds with `SQLX_OFFLINE`, checking queries against `.sqlx`, which `just lint` keeps in step.
+
+Staging needs these one-off steps before the first deploy with accounts, run as its Postgres superuser on its database:
+
+1. Run `db/roles.sql` (`psql "<superuser URL>" -v ON_ERROR_STOP=1 -f db/roles.sql`). It creates `padb_api` and `padb_website`, gives `padb_api` the database and every existing table, and revokes everyone's access to `auth`, the API's included.
+2. Give both roles real passwords: `ALTER ROLE padb_api PASSWORD '…'` and `ALTER ROLE padb_website PASSWORD '…'`.
+3. Point the API's `DATABASE_URL` at `padb_api`.
+4. Give the website `AUTH_DATABASE_URL` (as `padb_website`), `BETTER_AUTH_URL` (https://staging.thepadb.org), a new `BETTER_AUTH_SECRET`, the SMTP settings and `EMAIL_FROM`, and leave `SIGNUPS_OPEN` unset.
 
 Each push to `main` runs CI, pushes both images to GHCR as `ghcr.io/thepadb/padb-{api,website}` tagged `staging` and the commit SHA, then calls the Dokploy deploy webhook in the `DOKPLOY_WEBHOOK_URL` repository secret to deploy https://staging.thepadb.org.
 

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { apiUrl, databaseUrl, internalApiUrl, websiteUrl } from './e2e/servers';
+import { apiUrl, authDatabaseUrl, closedWebsiteUrl, databaseUrl, internalApiUrl, websiteUrl } from './e2e/servers';
 
 const port = (url: string) => new URL(url).port;
 
@@ -25,11 +25,21 @@ export default defineConfig({
             timeout: 600_000,
             reuseExistingServer: false,
         },
-        {
-            command: `pnpm exec vite dev --host 127.0.0.1 --port ${port(websiteUrl)} --strictPort`,
-            url: websiteUrl,
-            env: { API_URL: apiUrl },
+        ...[
+            { url: websiteUrl, signupsOpen: 'true' },
+            { url: closedWebsiteUrl, signupsOpen: 'false' },
+        ].map(({ url, signupsOpen }) => ({
+            command: `pnpm exec vite dev --host 127.0.0.1 --port ${port(url)} --strictPort`,
+            url,
+            env: {
+                API_URL: apiUrl,
+                AUTH_DATABASE_URL: authDatabaseUrl,
+                BETTER_AUTH_URL: url,
+                SIGNUPS_OPEN: signupsOpen,
+                SMTP_HOST: '127.0.0.1',
+                SMTP_PORT: process.env.SMTP_PORT ?? '1025',
+            },
             reuseExistingServer: false,
-        },
+        })),
     ],
 });
