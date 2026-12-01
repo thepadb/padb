@@ -41,7 +41,13 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change your username
+         * @description The same rules as onboarding, and only by a Contributor who may save: onboarded, on the current terms and not banned,
+         *     since their username shows beside every edit of theirs. Writes no Revision and no Change Feed entry: Revisions link
+         *     to their Contributor by ID, so every one of yours shows the new username. See ADR 0013
+         */
+        patch: operations["update_my_contributor"];
         trace?: never;
     };
     "/parks": {
@@ -120,6 +126,14 @@ export interface components {
             id: string;
             /** @description The version of the contributor terms they last accepted, e.g. `2026-12-01` */
             terms_version: string;
+            username: string;
+        };
+        /** @description What a username change sends. */
+        ContributorUpdate: {
+            /**
+             * @description 3 to 30 of `a-z 0-9 _ -`, not taken in any case and not reserved
+             * @example coaster_fan
+             */
             username: string;
         };
         /** @description What went wrong, in words meant for a person. */
@@ -321,6 +335,75 @@ export interface operations {
             };
             /** @description You have not onboarded yet */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_my_contributor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContributorUpdate"];
+            };
+        };
+        responses: {
+            /** @description Your Contributor, as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contributor"];
+                };
+            };
+            /** @description The body is not JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not change it: `code` is `no_contributor`, `terms_outdated` or `banned` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The username is taken (`field` is `username`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The username breaks a rule (`field` is `username`) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

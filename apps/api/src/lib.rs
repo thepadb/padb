@@ -47,7 +47,8 @@ struct PublicApi;
         parks::create_park,
         parks::update_park,
         contributor::create_contributor,
-        contributor::get_my_contributor
+        contributor::get_my_contributor,
+        contributor::update_my_contributor
     ),
     modifiers(&BearerToken)
 )]
@@ -174,7 +175,10 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
         .route("/parks", post(parks::create_park))
         .route("/parks/{id}", patch(parks::update_park))
         .route("/contributors", post(contributor::create_contributor))
-        .route("/contributors/me", get(contributor::get_my_contributor))
+        .route(
+            "/contributors/me",
+            get(contributor::get_my_contributor).patch(contributor::update_my_contributor),
+        )
         .with_state(InternalState {
             db,
             tokens: config.tokens,
