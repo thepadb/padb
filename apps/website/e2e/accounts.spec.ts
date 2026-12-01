@@ -21,6 +21,16 @@ test.beforeEach(async ({ page }) => {
     await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClientAddress() });
 });
 
+/** Asks Better Auth's `path` `times` times at once, each from a client address of its own, so only per-email limits apply. */
+async function askFromEverywhere(page: Page, path: string, data: object, times: number) {
+    const responses = await Promise.all(
+        Array.from({ length: times }, () =>
+            page.request.post(path, { data, headers: { 'x-forwarded-for': newClientAddress() } }),
+        ),
+    );
+    expect(responses.map(response => response.status())).toEqual(Array(times).fill(200));
+}
+
 const header = (page: Page) => page.getByRole('banner');
 
 async function signUp(page: Page, email: string) {
@@ -269,6 +279,14 @@ test.describe('signing in with an emailed link', () => {
     test('asking for links is rate limited', async ({ page }) => {
         await expectRateLimited(page, '/sign-in-link', 'Email me a link', newEmail());
     });
+
+    test('an address is sent at most 5 links an hour, however many places ask', async ({ page }) => {
+        const email = newEmail();
+        await haveAccount(page, email);
+        await askFromEverywhere(page, '/api/auth/sign-in/magic-link', { email, callbackURL: '/' }, 6);
+        // The verification email, then 5 links
+        await expect.poll(() => emailsTo(email)).toBe(6);
+    });
 });
 
 test.describe('resetting a forgotten password', () => {
@@ -307,6 +325,14 @@ test.describe('resetting a forgotten password', () => {
 
     test('asking for resets is rate limited', async ({ page }) => {
         await expectRateLimited(page, '/forgot-password', 'Reset my password', newEmail());
+    });
+
+    test('an address is sent at most 3 resets an hour, however many places ask', async ({ page }) => {
+        const email = newEmail();
+        await haveAccount(page, email);
+        await askFromEverywhere(page, '/api/auth/request-password-reset', { email, redirectTo: '/reset-password' }, 4);
+        // The verification email, then 3 resets
+        await expect.poll(() => emailsTo(email)).toBe(4);
     });
 });
 

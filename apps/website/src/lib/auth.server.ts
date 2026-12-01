@@ -8,6 +8,7 @@ import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import { createTransport } from 'nodemailer';
 import { Pool } from 'pg';
 import { resetLinkLifetime, signInLinkLifetime } from '@/lib/account-messages';
+import { emailLimit } from '@/lib/email-limit';
 
 const production = process.env.NODE_ENV === 'production';
 
@@ -43,6 +44,11 @@ function sendEmailInBackground(to: string, subject: string, text: string) {
     sendEmail(to, subject, text).catch(error => console.error(`Could not email ${subject}:`, error));
 }
 
+// However many places ask; past these, the page answers as usual and nothing is sent
+const hour = 60 * 60 * 1000;
+const signInLinksAllowed = emailLimit({ max: 5, windowMs: hour });
+const resetsAllowed = emailLimit({ max: 3, windowMs: hour });
+
 const baseURL = setting('BETTER_AUTH_URL', 'http://localhost:3100');
 
 /** Who the internal API takes tokens for; it refuses tokens meant for anyone else. See ADR 0013 */
@@ -62,6 +68,7 @@ export const auth = betterAuth({
         // Unverified accounts can't edit, so they can't sign in either
         requireEmailVerification: true,
         sendResetPassword: async ({ user, url }) => {
+            if (!resetsAllowed(user.email)) return;
             sendEmailInBackground(
                 user.email,
                 'Reset your PADB password',
@@ -122,6 +129,7 @@ export const auth = betterAuth({
                 // Nothing sent to an address with no account; the page says the same either way, so it never tells
                 // anyone which emails have accounts
                 if (!(await ctx?.context.internalAdapter.findUserByEmail(email))) return;
+                if (!signInLinksAllowed(email)) return;
                 sendEmailInBackground(
                     email,
                     'Sign in to PADB',
