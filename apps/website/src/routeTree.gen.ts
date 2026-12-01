@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CheckYourEmailRouteImport } from './routes/check-your-email'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as DevComponentsRouteImport } from './routes/dev.components'
 import { Route as ParksIndexRouteImport } from './routes/parks.index'
 import { Route as ParksParkRouteImport } from './routes/parks.$park'
@@ -36,6 +38,16 @@ const SignInRoute = SignInRouteImport.update({
 const SignUpRoute = SignUpRouteImport.update({
   id: '/sign-up',
   path: '/sign-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevComponentsRoute = DevComponentsRouteImport.update({
@@ -64,6 +76,8 @@ export interface FileRoutesByFullPath {
   '/check-your-email': typeof CheckYourEmailRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
+  '/welcome': typeof WelcomeRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/': typeof ParksIndexRoute
@@ -74,6 +88,8 @@ export interface FileRoutesByTo {
   '/check-your-email': typeof CheckYourEmailRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
+  '/welcome': typeof WelcomeRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks': typeof ParksIndexRoute
@@ -85,6 +101,8 @@ export interface FileRoutesById {
   '/check-your-email': typeof CheckYourEmailRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
+  '/welcome': typeof WelcomeRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/': typeof ParksIndexRoute
@@ -97,6 +115,8 @@ export interface FileRouteTypes {
     | '/check-your-email'
     | '/sign-in'
     | '/sign-up'
+    | '/terms'
+    | '/welcome'
     | '/dev/components'
     | '/parks/$park'
     | '/parks/'
@@ -107,6 +127,8 @@ export interface FileRouteTypes {
     | '/check-your-email'
     | '/sign-in'
     | '/sign-up'
+    | '/terms'
+    | '/welcome'
     | '/dev/components'
     | '/parks/$park'
     | '/parks'
@@ -117,6 +139,8 @@ export interface FileRouteTypes {
     | '/check-your-email'
     | '/sign-in'
     | '/sign-up'
+    | '/terms'
+    | '/welcome'
     | '/dev/components'
     | '/parks/$park'
     | '/parks/'
@@ -128,6 +152,8 @@ export interface RootRouteChildren {
   CheckYourEmailRoute: typeof CheckYourEmailRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
+  TermsRoute: typeof TermsRoute
+  WelcomeRoute: typeof WelcomeRoute
   DevComponentsRoute: typeof DevComponentsRoute
   ParksParkRoute: typeof ParksParkRoute
   ParksIndexRoute: typeof ParksIndexRoute
@@ -162,6 +188,20 @@ declare module '@tanstack/react-router' {
       path: '/sign-up'
       fullPath: '/sign-up'
       preLoaderRoute: typeof SignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/components': {
@@ -200,6 +240,8 @@ const rootRouteChildren: RootRouteChildren = {
   CheckYourEmailRoute: CheckYourEmailRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
+  TermsRoute: TermsRoute,
+  WelcomeRoute: WelcomeRoute,
   DevComponentsRoute: DevComponentsRoute,
   ParksParkRoute: ParksParkRoute,
   ParksIndexRoute: ParksIndexRoute,

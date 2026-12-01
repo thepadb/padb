@@ -180,7 +180,7 @@ pub async fn get_my_contributor(
 
 #[cfg(test)]
 mod tests {
-    use super::Username;
+    use super::{DELETED_USERNAME_PREFIX, RESERVED_USERNAMES, Username};
 
     #[test]
     fn usernames_follow_the_rules() {
@@ -204,6 +204,18 @@ mod tests {
             &"z".repeat(31),
         ] {
             assert!(Username::try_from(bad.to_owned()).is_err(), "{bad}");
+        }
+    }
+
+    /// The website's form checks usernames before sending them (`apps/website/src/lib/username.ts`); it must refuse what the API refuses.
+    #[test]
+    fn the_websites_check_reserves_the_same_names() {
+        let website = include_str!("../../website/src/lib/username.ts");
+        for name in RESERVED_USERNAMES.iter().chain([&DELETED_USERNAME_PREFIX]) {
+            assert!(
+                website.contains(&format!("'{name}'")),
+                "the website's check doesn't reserve {name:?}"
+            );
         }
     }
 }

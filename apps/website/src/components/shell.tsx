@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
-import type { Viewer } from '@/lib/session';
+import type { Viewer } from '@/lib/viewer';
 import { sourceCodeLink } from '@/lib/source-code';
 import { useHydrated } from '@/lib/use-hydrated';
 

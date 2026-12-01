@@ -1,7 +1,11 @@
 // Typed client for the internal PADB API, for the website's server and tests only; regenerate with `just generate`.
 import createClient from 'openapi-fetch';
-import type { paths } from './internal.gen';
+import type { components, paths } from './internal.gen';
 
-export function createInternalApiClient(baseUrl: string) {
-    return createClient<paths>({ baseUrl });
+export type Contributor = components['schemas']['Contributor'];
+export type ErrorBody = components['schemas']['ErrorBody'];
+
+/** A client sending `token`, a Better Auth JWT, with every request, when one is given. See ADR 0013 */
+export function createInternalApiClient(baseUrl: string, token?: string) {
+    return createClient<paths>({ baseUrl, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
 }
