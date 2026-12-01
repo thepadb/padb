@@ -1,20 +1,23 @@
 import type { Page } from '@playwright/test';
 import { Client } from 'pg';
 import { expectAccessible, expectShell } from './expectations';
+import {
+    chooseUsername,
+    haveAccount,
+    header,
+    newClientAddress,
+    newUsername,
+    onboard,
+    password,
+    signIn,
+    signUp,
+} from './accounts';
 import { emailsTo, linkEmailedTo, newEmail } from './mail';
 import { authDatabaseUrl, closedWebsiteUrl } from './servers';
 import { expect, test } from './test';
 
 // Signing up with an email and password, verifying it, onboarding, signing in and out, by password or an emailed
 // link, and resetting a forgotten password. See ADR 0013
-
-const password = 'correct horse battery';
-
-/** A client address no other test uses, as the deployed proxy sets it. */
-function newClientAddress(): string {
-    const octet = () => Math.floor(Math.random() * 254) + 1;
-    return `10.${octet()}.${octet()}.${octet()}`;
-}
 
 // Rate limits count per client address, so each test comes from its own
 test.beforeEach(async ({ page }) => {
@@ -29,56 +32,6 @@ async function askFromEverywhere(page: Page, path: string, data: object, times: 
         ),
     );
     expect(responses.map(response => response.status())).toEqual(Array(times).fill(200));
-}
-
-const header = (page: Page) => page.getByRole('banner');
-
-async function signUp(page: Page, email: string) {
-    await page.goto('/sign-up');
-    const form = page.getByRole('form', { name: 'Sign up' });
-    await form.getByLabel('Email').fill(email);
-    await form.getByLabel('Password').fill(password);
-    await form.getByRole('button', { name: 'Sign up' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeVisible();
-}
-
-async function signIn(page: Page, email: string, withPassword = password) {
-    await page.goto('/sign-in');
-    const form = page.getByRole('form', { name: 'Sign in' });
-    await form.getByLabel('Email').fill(email);
-    await form.getByLabel('Password').fill(withPassword);
-    await form.getByRole('button', { name: 'Sign in' }).click();
-}
-
-/** A username no other test uses. */
-function newUsername(): string {
-    return `someone_${crypto.randomUUID().slice(0, 8)}`;
-}
-
-/** Fills in the welcome page and sends it. */
-async function chooseUsername(page: Page, username: string, acceptTerms = true) {
-    const form = page.getByRole('form', { name: 'Welcome' });
-    const start = form.getByRole('button', { name: 'Start editing' });
-    // Shown once hydrated, before which the checkbox can't be ticked
-    await expect(start).toBeVisible();
-    await form.getByLabel('Username').fill(username);
-    if (acceptTerms) await form.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
-    await start.click();
-}
-
-/** Signs up as `email`, follows the emailed link and onboards as `username`, ending on the home page. */
-async function onboard(page: Page, email: string, username = newUsername()) {
-    await signUp(page, email);
-    await page.goto(await linkEmailedTo(email));
-    await chooseUsername(page, username);
-    await expect(page).toHaveURL('/');
-}
-
-/** Onboards as `email`, then signs out, ending signed out with an account to sign in to and one email sent. */
-async function haveAccount(page: Page, email: string) {
-    await onboard(page, email);
-    await header(page).getByRole('button', { name: 'Sign out' }).click();
-    await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
 }
 
 /** Asks for a sign-in link for `email`, starting from the sign-in page at `from`. */
