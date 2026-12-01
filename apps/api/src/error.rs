@@ -17,7 +17,15 @@ pub enum ApiError {
     BadRequest(String),
     /// A request body that could not be read, answered with the status axum chose for it.
     UnreadableBody(StatusCode, String),
+    /// One field of the request is refused, e.g. `username`.
+    InvalidField(&'static str, String),
+    /// The request clashes with what is already saved, naming the field at fault when one is.
+    Conflict(Option<&'static str>, String),
     NotFound(&'static str),
+    /// No valid token was sent. See ADR 0013
+    Unauthorized,
+    /// Something the API depends on could not be reached; logged, never shown.
+    Unavailable(String),
     Database(sqlx::Error),
 }
 
@@ -25,6 +33,10 @@ pub enum ApiError {
 #[derive(Serialize, ToSchema)]
 pub struct ErrorBody {
     pub error: String,
+    /// The request field at fault, when it is one field, so a form can show the error beside it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    pub field: Option<&'static str>,
 }
 
 impl From<sqlx::Error> for ApiError {
@@ -60,11 +72,31 @@ fn without_position(error: &serde_path_to_error::Error<serde_json::Error>) -> St
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let mut field = None;
         let (status, error) = match self {
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
             Self::UnreadableBody(status, message) => (status, message),
+            Self::InvalidField(name, message) => {
+                field = Some(name);
+                (StatusCode::UNPROCESSABLE_ENTITY, message)
+            }
+            Self::Conflict(name, message) => {
+                field = name;
+                (StatusCode::CONFLICT, message)
+            }
             Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{what} not found")),
+            Self::Unauthorized => (
+                StatusCode::UNAUTHORIZED,
+                "Sign in again: no valid token was sent".to_owned(),
+            ),
+            Self::Unavailable(error) => {
+                eprintln!("unavailable: {error}");
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Something went wrong; try again soon".to_owned(),
+                )
+            }
             Self::Database(error) => {
                 eprintln!("database error: {error}");
                 (
@@ -73,6 +105,6 @@ impl IntoResponse for ApiError {
                 )
             }
         };
-        (status, Json(ErrorBody { error })).into_response()
+        (status, Json(ErrorBody { error, field })).into_response()
     }
 }

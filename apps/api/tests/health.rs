@@ -17,7 +17,7 @@ async fn public_router_answers_health_check(db: PgPool) {
 #[sqlx::test]
 async fn internal_router_answers_health_check(db: PgPool) {
     assert_eq!(
-        get(padb_api::internal_router(db), "/health").await,
+        get(common::internal_router(db), "/health").await,
         (StatusCode::OK, "ok".to_owned())
     );
 }

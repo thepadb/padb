@@ -61,6 +61,8 @@ export interface components {
         /** @description What went wrong, in words meant for a person. */
         ErrorBody: {
             error: string;
+            /** @description The request field at fault, when it is one field, so a form can show the error beside it */
+            field?: string | null;
         };
         /** @description One name in a Name History, with the Partial Date it was first used. */
         NameHistoryEntry: {

@@ -14,14 +14,14 @@ use uuid::Uuid;
 /// Creates Alton Towers in GB, returning its ID.
 async fn create(db: &PgPool) -> String {
     let body = json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" });
-    let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+    let (status, park) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED);
     park["id"].as_str().unwrap().to_owned()
 }
 
 async fn update(db: &PgPool, id: &str, body: Value) -> (StatusCode, Value) {
     patch_json(
-        padb_api::internal_router(db.clone()),
+        common::internal_router(db.clone()),
         &format!("/parks/{id}"),
         &body,
     )

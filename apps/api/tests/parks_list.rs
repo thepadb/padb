@@ -11,7 +11,7 @@ use sqlx::PgPool;
 
 async fn create(db: &PgPool, name: &str, country: &str) -> String {
     let (status, park) = post_json(
-        padb_api::internal_router(db.clone()),
+        common::internal_router(db.clone()),
         "/parks",
         &json!({ "name_history": [{ "name": name }], "country": country }),
     )

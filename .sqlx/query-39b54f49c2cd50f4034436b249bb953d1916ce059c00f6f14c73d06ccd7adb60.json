@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO contributor (auth_user_id, username, terms_accepted_at, terms_version)\n         VALUES ($1, $2, now(), $3)\n         ON CONFLICT (auth_user_id) DO UPDATE\n             SET username = excluded.username,\n                 terms_accepted_at = excluded.terms_accepted_at,\n                 terms_version = excluded.terms_version\n             WHERE contributor.terms_version IS NULL\n         RETURNING id AS \"id: ContributorId\", username, terms_version AS \"terms_version!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: ContributorId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "terms_version!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "terms_version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "39b54f49c2cd50f4034436b249bb953d1916ce059c00f6f14c73d06ccd7adb60"
+}

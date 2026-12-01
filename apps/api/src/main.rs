@@ -16,6 +16,11 @@ fn socket_addr_from_env(variable: &str, default: &str) -> Result<SocketAddr, Str
         .map_err(|error| format!("{variable} is not a socket address ({value}): {error}"))
 }
 
+/// Reads `variable`, falling back to `default`, the local development value, when it is unset.
+fn setting(variable: &str, default: &str) -> String {
+    env::var(variable).unwrap_or_else(|_| default.to_owned())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -37,6 +42,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
+    // Better Auth's JWT plugin, in the website. See ADR 0013
+    let tokens = padb_api::TokenCheck::new(
+        padb_api::Keys::Fetched(setting(
+            "AUTH_JWKS_URL",
+            "http://localhost:3100/api/auth/jwks",
+        )),
+        &setting("AUTH_ISSUER", "http://localhost:3100"),
+        &setting("AUTH_AUDIENCE", padb_api::INTERNAL_API_AUDIENCE),
+    );
+    let config = padb_api::InternalConfig {
+        tokens,
+        terms_version: padb_api::CURRENT_TERMS_VERSION.to_owned(),
+    };
+
     let database_url = env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is not set")?;
     let db = PgPool::connect(&database_url).await?;
     // See ADR 0017
@@ -54,7 +73,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tokio::try_join!(
         axum::serve(public, padb_api::public_router(db.clone())).with_graceful_shutdown(shutdown()),
-        axum::serve(internal, padb_api::internal_router(db)).with_graceful_shutdown(shutdown()),
+        axum::serve(internal, padb_api::internal_router(db, config))
+            .with_graceful_shutdown(shutdown()),
     )?;
     Ok(())
 }

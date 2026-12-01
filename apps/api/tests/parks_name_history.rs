@@ -11,14 +11,14 @@ use uuid::Uuid;
 /// Creates a Park in GB with `name_history`, whose last name is its current name, returning its ID.
 async fn create(db: &PgPool, name_history: Value) -> String {
     let body = json!({ "country": "GB", "name_history": name_history });
-    let (status, park) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+    let (status, park) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED, "{park}");
     park["id"].as_str().unwrap().to_owned()
 }
 
 async fn update(db: &PgPool, id: &str, body: Value) -> (StatusCode, Value) {
     patch_json(
-        padb_api::internal_router(db.clone()),
+        common::internal_router(db.clone()),
         &format!("/parks/{id}"),
         &body,
     )
@@ -137,13 +137,12 @@ async fn an_empty_or_missing_name_history_is_refused_on_create(db: PgPool) {
         json!({ "country": "GB", "name_history": [] }),
         json!({ "country": "GB" }),
     ] {
-        let (status, error) =
-            post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+        let (status, error) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
         assert!(error["error"].is_string(), "{body}");
     }
     let (status, error) = post_json(
-        padb_api::internal_router(db.clone()),
+        common::internal_router(db.clone()),
         "/parks",
         &json!({ "country": "GB", "name_history": [] }),
     )
@@ -158,7 +157,7 @@ async fn an_empty_or_missing_name_history_is_refused_on_create(db: PgPool) {
 #[sqlx::test]
 async fn a_name_sent_on_its_own_is_refused(db: PgPool) {
     let body = json!({ "name": "Alton Towers", "country": "GB", "name_history": [{ "name": "Alton Towers" }] });
-    let (status, _) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+    let (status, _) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let id = create(&db, json!([{ "name": "Alton Towers" }])).await;
     let (status, _) = update(&db, &id, json!({ "name": "Thorpe Park" })).await;
@@ -172,7 +171,7 @@ async fn creating_returns_the_name_history_as_read(db: PgPool) {
         "country": "GB",
         "name_history": [{ "name": "Alton Park", "first_used": "1924" }],
     });
-    let (_, created) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+    let (_, created) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
     let id = created["id"].as_str().unwrap();
     assert_eq!(created["name_history"], name_history(&db, id).await);
 }
@@ -186,7 +185,7 @@ async fn name_history_and_status_history_are_saved_together(db: PgPool) {
         "name_history": names,
         "status_history": statuses,
     });
-    let (status, created) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+    let (status, created) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(created["name_history"], names);
     assert_eq!(created["status_history"], statuses);
@@ -394,7 +393,7 @@ async fn blank_names_are_refused(db: PgPool) {
         );
     }
     let body = json!({ "country": "GB", "name_history": [{ "name": " " }] });
-    let (status, _) = post_json(padb_api::internal_router(db.clone()), "/parks", &body).await;
+    let (status, _) = post_json(common::internal_router(db.clone()), "/parks", &body).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(name_history(&db, &id).await, history);
     assert_eq!(revisions(&db).await.len(), 1);
