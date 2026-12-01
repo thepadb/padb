@@ -41,6 +41,7 @@ fn internal_spec_lists_only_internal_routes() {
         operations(&spec),
         vec![
             "GET /contributors/me",
+            "PATCH /contributors/me",
             "PATCH /parks/{id}",
             "POST /contributors",
             "POST /parks"
@@ -55,7 +56,11 @@ fn internal_spec_says_contributor_routes_need_a_token() {
         spec["components"]["securitySchemes"]["bearer"]["scheme"],
         "bearer"
     );
-    for (path, method) in [("/contributors", "post"), ("/contributors/me", "get")] {
+    for (path, method) in [
+        ("/contributors", "post"),
+        ("/contributors/me", "get"),
+        ("/contributors/me", "patch"),
+    ] {
         assert_eq!(
             spec["paths"][path][method]["security"],
             serde_json::json!([{ "bearer": [] }]),

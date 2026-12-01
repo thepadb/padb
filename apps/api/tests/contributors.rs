@@ -4,7 +4,10 @@ mod common;
 
 use axum::http::StatusCode;
 use common::tokens::{TERMS_VERSION, Token, token};
-use common::{get_json_as, internal_router, post_json_as};
+use common::{
+    add_contributor, feed_entries, get_json_as, internal_router, patch_json_as, post_json_as,
+    revisions,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -164,6 +167,166 @@ async fn terms_that_are_not_current_are_refused(db: PgPool) {
     }
     let (status, _) = me(&db, "user-1").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+async fn rename(db: &PgPool, user: &str, username: &str) -> (StatusCode, Value) {
+    patch_json_as(
+        internal_router(db.clone()),
+        "/contributors/me",
+        Some(&token(user)),
+        &json!({ "username": username }),
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn a_contributor_can_change_their_username(db: PgPool) {
+    let (_, created) = onboard(&db, "user-1", &onboarding("alice")).await;
+    let (status, renamed) = rename(&db, "user-1", "Alice_B").await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["id"], created["id"]);
+    assert_eq!(renamed["username"], "Alice_B");
+    assert_eq!(renamed["terms_version"], TERMS_VERSION);
+    let (_, found) = me(&db, "user-1").await;
+    assert_eq!(found, renamed);
+}
+
+#[sqlx::test]
+async fn a_contributor_can_change_only_the_case_of_their_username(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    let (status, renamed) = rename(&db, "user-1", "ALICE").await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["username"], "ALICE");
+}
+
+#[sqlx::test]
+async fn a_rename_refuses_broken_and_reserved_usernames(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    for username in [
+        "ab",
+        &"a".repeat(31),
+        "ali ce",
+        "alicé",
+        "",
+        "system",
+        "PADB",
+        "Deleted-Alice",
+    ] {
+        let (status, body) = rename(&db, "user-1", username).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{username}: {body}"
+        );
+        assert_eq!(body["field"], "username", "{username}");
+    }
+    let (_, found) = me(&db, "user-1").await;
+    assert_eq!(found["username"], "alice");
+}
+
+#[sqlx::test]
+async fn a_rename_refuses_a_username_taken_in_any_case(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    onboard(&db, "user-2", &onboarding("JustCarty")).await;
+    for username in ["JustCarty", "justcarty"] {
+        let (status, body) = rename(&db, "user-1", username).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{username}: {body}");
+        assert_eq!(body["field"], "username");
+    }
+    let (_, found) = me(&db, "user-1").await;
+    assert_eq!(found["username"], "alice");
+}
+
+#[sqlx::test]
+async fn a_rename_needs_an_onboarded_contributor(db: PgPool) {
+    let (status, body) = rename(&db, "user-1", "alice").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "no_contributor");
+    // Made before onboarding existed, so with no terms accepted
+    sqlx::query("INSERT INTO contributor (auth_user_id, username) VALUES ('user-2', 'old_name')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (status, body) = rename(&db, "user-2", "alice").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "no_contributor");
+}
+
+/// Like a save, a rename waits until they've accepted the current terms.
+#[sqlx::test]
+async fn a_contributor_on_old_terms_cannot_rename(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    sqlx::query(
+        "UPDATE contributor SET terms_version = '2000-01-01' WHERE auth_user_id = 'user-1'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let (status, body) = rename(&db, "user-1", "alice_b").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "terms_outdated");
+    let username: String =
+        sqlx::query_scalar("SELECT username FROM contributor WHERE auth_user_id = 'user-1'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(username, "alice");
+}
+
+/// A ban stops renames too, so a banned Contributor can't put abuse beside their old edits.
+#[sqlx::test]
+async fn a_banned_contributor_cannot_rename(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    sqlx::query("UPDATE contributor SET banned_at = now() WHERE auth_user_id = 'user-1'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (status, body) = rename(&db, "user-1", "alice_b").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "banned");
+    let (_, found) = me(&db, "user-1").await;
+    assert_eq!(found["username"], "alice");
+}
+
+#[sqlx::test]
+async fn a_rename_without_a_token_is_refused(db: PgPool) {
+    let (status, _) = patch_json_as(
+        internal_router(db.clone()),
+        "/contributors/me",
+        None,
+        &json!({ "username": "alice" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// Revisions link to their Contributor by ID, so a rename shows on every one, and is itself no Revision or Change Feed entry.
+#[sqlx::test]
+async fn a_rename_shows_on_old_revisions_and_writes_none(db: PgPool) {
+    add_contributor(&db, "user-1", "alice").await;
+    let (status, park) = post_json_as(
+        internal_router(db.clone()),
+        "/parks",
+        Some(&token("user-1")),
+        &json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{park}");
+    let before = revisions(&db).await;
+    let feed = feed_entries(&db).await;
+    assert_eq!(before.len(), 1);
+
+    let (status, body) = rename(&db, "user-1", "alice_b").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let after = revisions(&db).await;
+    assert_eq!(after.len(), 1, "a rename wrote a Revision");
+    assert_eq!(after[0].username, "alice_b");
+    assert_eq!(
+        feed_entries(&db).await,
+        feed,
+        "a rename wrote a Change Feed entry"
+    );
 }
 
 /// Both routes, each answering `token` with the status it gives.

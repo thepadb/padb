@@ -108,6 +108,29 @@ impl TryFrom<String> for Username {
     }
 }
 
+impl Username {
+    /// `username`, or why not, as the `username` field's error.
+    fn checked(username: String) -> Result<Self, ApiError> {
+        Self::try_from(username)
+            .map_err(|message| ApiError::InvalidField("username", message.to_owned()))
+    }
+}
+
+/// `error` as a taken username when another Contributor has it in any case; otherwise as it is.
+fn map_username_conflict(error: sqlx::Error) -> ApiError {
+    match &error {
+        sqlx::Error::Database(database)
+            if database.constraint() == Some("contributor_username_lower_key") =>
+        {
+            ApiError::Conflict(
+                Some("username"),
+                "That username is taken. Choose another.".to_owned(),
+            )
+        }
+        _ => ApiError::Database(error),
+    }
+}
+
 /// A signed-in person's public face on PADB.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Contributor {
@@ -163,8 +186,7 @@ pub async fn create_contributor(
             "These terms have changed. Reload the page to read the current ones.".to_owned(),
         ));
     }
-    let Username(username) = Username::try_from(username)
-        .map_err(|message| ApiError::InvalidField("username", message.to_owned()))?;
+    let Username(username) = Username::checked(username)?;
 
     // A row of theirs with no terms accepted, made before onboarding existed, is completed rather than left in the way;
     // one with terms accepted returns nothing, so they've onboarded already
@@ -184,17 +206,7 @@ pub async fn create_contributor(
     )
     .fetch_optional(&db)
     .await
-    .map_err(|error| match &error {
-        sqlx::Error::Database(database)
-            if database.constraint() == Some("contributor_username_lower_key") =>
-        {
-            ApiError::Conflict(
-                Some("username"),
-                "That username is taken. Choose another.".to_owned(),
-            )
-        }
-        _ => ApiError::Database(error),
-    })?
+    .map_err(map_username_conflict)?
     .ok_or_else(|| ApiError::Conflict(None, "You've already chosen a username.".to_owned()))?;
     Ok((StatusCode::CREATED, Json(created)))
 }
@@ -226,6 +238,55 @@ pub async fn get_my_contributor(
     .await?
     .map(Json)
     .ok_or(ApiError::NotFound("Contributor"))
+}
+
+/// What a username change sends.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ContributorUpdate {
+    /// 3 to 30 of `a-z 0-9 _ -`, not taken in any case and not reserved
+    #[schema(example = "coaster_fan")]
+    pub username: String,
+}
+
+/// Change your username
+///
+/// The same rules as onboarding, and only by a Contributor who may save: onboarded, on the current terms and not banned,
+/// since their username shows beside every edit of theirs. Writes no Revision and no Change Feed entry: Revisions link
+/// to their Contributor by ID, so every one of yours shows the new username. See ADR 0013
+#[utoipa::path(
+    patch,
+    path = "/contributors/me",
+    request_body = ContributorUpdate,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "Your Contributor, as saved", body = Contributor),
+        (status = 400, description = "The body is not JSON", body = ErrorBody),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 403, description = "You may not change it: `code` is `no_contributor`, `terms_outdated` or `banned`", body = ErrorBody),
+        (status = 409, description = "The username is taken (`field` is `username`)", body = ErrorBody),
+        (status = 422, description = "The username breaks a rule (`field` is `username`)", body = ErrorBody),
+    ),
+)]
+pub async fn update_my_contributor(
+    State(db): State<PgPool>,
+    SavingContributor(id): SavingContributor,
+    update: Result<Json<ContributorUpdate>, JsonRejection>,
+) -> Result<Json<Contributor>, ApiError> {
+    let Json(ContributorUpdate { username }) = update?;
+    let Username(username) = Username::checked(username)?;
+    let renamed = sqlx::query_as!(
+        Contributor,
+        r#"UPDATE contributor SET username = $2
+         WHERE id = $1
+         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!""#,
+        id as ContributorId,
+        username,
+    )
+    .fetch_one(&db)
+    .await
+    .map_err(map_username_conflict)?;
+    Ok(Json(renamed))
 }
 
 #[cfg(test)]
