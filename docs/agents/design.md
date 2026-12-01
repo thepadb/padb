@@ -35,7 +35,7 @@ A new colour is a new token, light and dark, added to `styles.css`, never a one-
 
 Every page renders inside `Shell` (`src/components/shell.tsx`), applied once in `__root.tsx`:
 
-* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"): Parks, then New Park for onboarded Contributors only (`canEdit`). The active item uses `secondary`. At the right, a Sign in link, or once signed in, the account menu: an `Avatar` with the username's initial (the email's before onboarding), named "Signed in as" the email, opening a `DropdownMenu` of the username and email (truncated to fit), and Sign out. The avatar shows from the server's render; it becomes a button once hydrated.
+* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"): Parks, then New Park for onboarded Contributors only (`canEdit`). The active item uses `secondary`. At the right, a Sign in link, or once signed in, the account menu: an `Avatar` with the username's initial (the email's before onboarding), named "Signed in as" the email, opening a `DropdownMenu` of the username and email (truncated to fit), Settings for onboarded Contributors only, and Sign out. The avatar shows from the server's render; it becomes a button once hydrated.
 * **Browse tree**: on the left from `lg`, beside the sheet (below). Below `lg` it is hidden, and the bottom nav's Browse opens it (see Mobile).
 * **Sheet**: the `main` landmark, a white card on the grey pane. A page renders its content straight into it and never adds its own `main`. Its `h1` is the page's name.
 * **Footer**: licences and the link to the running commit (ADR 0011).
@@ -134,7 +134,8 @@ The form components live in `src/components/ui`, added with the shadcn CLI (see 
 | `Checkbox` | A yes or no, e.g. accepting the contributor terms. Inside its `FieldLabel` (`flex items-center gap-3 font-normal`) before the label's words, so clicking either ticks it, and with `aria-labelledby` set to the label's `id`, since Base UI links them only once hydrated; its tappable area reaches 44px below `lg`. |
 | `PartialDatePicker` (`src/components/partial-date-picker.tsx`) | A Partial Date, e.g. when a Status began. Never a text input or a native date input for one. See below. |
 | `Combobox`, with `ComboboxInput`, `ComboboxContent`, `ComboboxEmpty`, `ComboboxList` and `ComboboxItem` | One of a long fixed list, filtered as you type, e.g. a country. Its button stays out of the tab order, as in WAI-ARIA's combobox pattern; ↓ opens the list. `CountryCombobox` (`src/components/country-combobox.tsx`) lists every country the API accepts with its flag, and submits its code. Never for free text. |
-| `AccountForm` (`src/components/account-form.tsx`) | An email, a password or both, for every account page: signing up and in, asking for a sign-in link or a password reset, and choosing a new password. Email is a text input with `inputMode="email"`, not `type="email"`, so our message shows when it's wrong rather than the browser's. A failure the server reports, e.g. a wrong password, shows above the button as a `role="alert"`, never beside a field it can't pin on. A page's own failure, e.g. a used-up emailed link, uses its `AccountAlert`. |
+| `AccountForm` (`src/components/account-form.tsx`), with `AccountAlert` and `AccountStatus` | An email, a password or both, for every account page: signing up and in, asking for a sign-in link or a password reset, choosing a new password, and changing one in settings (`password="change"`, asking for the current one first). Email is a text input with `inputMode="email"`, not `type="email"`, so our message shows when it's wrong rather than the browser's. A failure the server reports, e.g. a wrong password, shows above the button as a `role="alert"`, never beside a field it can't pin on. A page's own failure, e.g. a used-up emailed link, uses its `AccountAlert`; a confirmation, e.g. a changed password, an `AccountStatus` (`role="status"`). |
+| `UsernameField` (`src/components/username-field.tsx`) | A Contributor's username, on the welcome page and in settings, checked first with `usernameProblem` (`src/lib/username.ts`). |
 
 ### The Partial Date picker
 
@@ -169,6 +170,10 @@ A record's facts are edited on its sheet, never on a separate edit page, from th
 ### Creating a record
 
 `/parks/new` is an empty sheet in edit mode: breadcrumbs, the `h1` "New Park", then the name, country, and the first Status with its Partial Date, in the sheet's own order. Saving lands on the new Park's page; errors show beside their facts as above. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page.
+
+## Settings
+
+`/settings` is where a Contributor changes their account, one `Section` each: their username (the same rules and messages as the welcome page), their password (an `AccountForm`, which signs them out everywhere else), and Sign out everywhere, an `outline` `Button` ending every session, this one too. A change that saves says so under its form through a polite `role="status"`. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page.
 
 ## Accessibility bar
 

@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { cn } from 'cn';
 import { Link, useRouter, useRouterState } from '@tanstack/react-router';
-import { LayoutGridIcon, ListTreeIcon, LogOutIcon, PlusIcon, XIcon } from 'lucide-react';
+import { LayoutGridIcon, ListTreeIcon, LogOutIcon, PlusIcon, SettingsIcon, XIcon } from 'lucide-react';
 import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { touchTarget } from '@/components/text';
@@ -92,7 +92,7 @@ function Header({ viewer }: { viewer: Viewer }) {
     );
 }
 
-/** A way to sign in; or, signed in, an avatar opening a menu of who they are and signing out. */
+/** A way to sign in; or, signed in, an avatar opening a menu of who they are, their settings once onboarded, and signing out. */
 function Account({ viewer }: { viewer: Viewer }) {
     const router = useRouter();
     const hydrated = useHydrated();
@@ -134,6 +134,12 @@ function Account({ viewer }: { viewer: Viewer }) {
                     </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
+                {canEdit(viewer) && (
+                    <DropdownMenuItem render={<Link to="/settings" />}>
+                        <SettingsIcon aria-hidden="true" />
+                        Settings
+                    </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                     onClick={async () => {
                         await authClient.signOut();
