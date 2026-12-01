@@ -12,14 +12,18 @@ async function emailIdsTo(to: string): Promise<Array<string>> {
     return ((await search.json()) as { messages: Array<{ ID: string }> }).messages.map(message => message.ID);
 }
 
-/** The first link in the latest email Mailpit caught for `to`, waiting for it to arrive. */
-export async function linkEmailedTo(to: string): Promise<string> {
+/**
+ * The first link in the latest email Mailpit caught for `to`, waiting for it to arrive: the `nth` they were sent, where
+ * an earlier one could otherwise be read as the latest before it comes.
+ */
+export async function linkEmailedTo(to: string, nth = 1): Promise<string> {
     let text = '';
     await expect
         .poll(
             async () => {
-                const [latest] = await emailIdsTo(to);
-                if (!latest) return false;
+                const ids = await emailIdsTo(to);
+                if (ids.length < nth) return false;
+                const [latest] = ids;
                 const message = await fetch(`${mailpitUrl}/api/v1/message/${latest}`);
                 text = ((await message.json()) as { Text: string }).Text;
                 return true;

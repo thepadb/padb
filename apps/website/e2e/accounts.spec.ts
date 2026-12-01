@@ -1,17 +1,24 @@
 import type { Page } from '@playwright/test';
+import { Client } from 'pg';
 import { expectAccessible, expectShell } from './expectations';
 import { emailsTo, linkEmailedTo, newEmail } from './mail';
-import { closedWebsiteUrl } from './servers';
+import { authDatabaseUrl, closedWebsiteUrl } from './servers';
 import { expect, test } from './test';
 
-// Signing up with an email and password, verifying it, onboarding, signing in and out. See ADR 0013
+// Signing up with an email and password, verifying it, onboarding, signing in and out, by password or an emailed
+// link, and resetting a forgotten password. See ADR 0013
 
 const password = 'correct horse battery';
 
-// Rate limits count per address, so each test comes from its own, as people behind the deployed proxy do
-test.beforeEach(async ({ page }) => {
+/** A client address no other test uses, as the deployed proxy sets it. */
+function newClientAddress(): string {
     const octet = () => Math.floor(Math.random() * 254) + 1;
-    await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` });
+    return `10.${octet()}.${octet()}.${octet()}`;
+}
+
+// Rate limits count per client address, so each test comes from its own
+test.beforeEach(async ({ page }) => {
+    await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClientAddress() });
 });
 
 const header = (page: Page) => page.getByRole('banner');
@@ -55,6 +62,66 @@ async function onboard(page: Page, email: string, username = newUsername()) {
     await page.goto(await linkEmailedTo(email));
     await chooseUsername(page, username);
     await expect(page).toHaveURL('/');
+}
+
+/** Onboards as `email`, then signs out, ending signed out with an account to sign in to and one email sent. */
+async function haveAccount(page: Page, email: string) {
+    await onboard(page, email);
+    await header(page).getByRole('button', { name: 'Sign out' }).click();
+    await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+}
+
+/** Asks for a sign-in link for `email`, starting from the sign-in page at `from`. */
+async function askForSignInLink(page: Page, email: string, from = '/sign-in') {
+    await page.goto(from);
+    await page.getByRole('link', { name: 'Email me a sign-in link' }).click();
+    const form = page.getByRole('form', { name: 'Email me a link' });
+    await form.getByLabel('Email').fill(email);
+    await form.getByRole('button', { name: 'Email me a link' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeVisible();
+}
+
+/** Asks for a password reset for `email`, starting from the sign-in page. */
+async function askForPasswordReset(page: Page, email: string) {
+    await page.goto('/sign-in');
+    await page.getByRole('link', { name: 'Forgot your password?' }).click();
+    const form = page.getByRole('form', { name: 'Reset my password' });
+    await form.getByLabel('Email').fill(email);
+    await form.getByRole('button', { name: 'Reset my password' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeVisible();
+}
+
+/** Chooses `newPassword` on the page an emailed reset link opens. */
+async function chooseNewPassword(page: Page, newPassword: string) {
+    const form = page.getByRole('form', { name: 'Choose a new password' });
+    await form.getByLabel('New password').fill(newPassword);
+    await form.getByRole('button', { name: 'Choose a new password' }).click();
+    await expect(page.getByRole('main')).toContainText('Your password has changed.');
+}
+
+/** Whether Better Auth has a user for `email`, read from its own table as the website's role. See ADR 0020 */
+async function userExists(email: string): Promise<boolean> {
+    const client = new Client({ connectionString: authDatabaseUrl });
+    await client.connect();
+    try {
+        const { rowCount } = await client.query('select 1 from auth."user" where email = $1', [email]);
+        return rowCount === 1;
+    } finally {
+        await client.end();
+    }
+}
+
+/** Sends the email-only form at `path` for `email` until it says to wait, as it should within a minute. */
+async function expectRateLimited(page: Page, path: string, formName: string, email: string) {
+    await expect(async () => {
+        await page.goto(path);
+        const form = page.getByRole('form', { name: formName });
+        await form.getByLabel('Email').fill(email);
+        await form.getByRole('button', { name: formName }).click();
+        await expect(page.getByRole('alert')).toHaveText('Too many tries. Wait a minute, then try again.', {
+            timeout: 1000,
+        });
+    }).toPass({ timeout: 20_000 });
 }
 
 test('signing up sends a verification email, whose link signs you in', async ({ page }) => {
@@ -166,6 +233,83 @@ test('repeated failed sign-ins are rate limited', async ({ page }) => {
     }).toPass({ timeout: 15_000 });
 });
 
+test.describe('signing in with an emailed link', () => {
+    test('the link signs you in, returning you where you started', async ({ page }) => {
+        const email = newEmail();
+        await haveAccount(page, email);
+        await askForSignInLink(page, email, '/sign-in?redirect=%2Fparks');
+        await expect(page.getByRole('main')).toContainText(email);
+        await page.goto(await linkEmailedTo(email, 2));
+        await expect(page).toHaveURL('/parks');
+        await expect(header(page)).toContainText(`Signed in as ${email}`);
+    });
+
+    test('a link works once', async ({ page }) => {
+        const email = newEmail();
+        await haveAccount(page, email);
+        await askForSignInLink(page, email);
+        const link = await linkEmailedTo(email, 2);
+        await page.goto(link);
+        await header(page).getByRole('button', { name: 'Sign out' }).click();
+        await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+        await page.goto(link);
+        await expect(page.getByRole('alert')).toHaveText('That link has expired or been used. Ask for a new one.');
+        await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+    });
+
+    test('an address with no account gets no email, and no account is made', async ({ page }) => {
+        const email = newEmail();
+        // Answered as for anyone, so it never tells anyone which emails have accounts
+        await askForSignInLink(page, email);
+        await expect(page.getByRole('main')).toContainText(email);
+        expect(await emailsTo(email)).toBe(0);
+        expect(await userExists(email)).toBe(false);
+    });
+
+    test('asking for links is rate limited', async ({ page }) => {
+        await expectRateLimited(page, '/sign-in-link', 'Email me a link', newEmail());
+    });
+});
+
+test.describe('resetting a forgotten password', () => {
+    test('the emailed link lets you choose a new password; the old one stops working', async ({ page }) => {
+        const email = newEmail();
+        await haveAccount(page, email);
+        await askForPasswordReset(page, email);
+        await expect(page.getByRole('main')).toContainText(email);
+        await page.goto(await linkEmailedTo(email, 2));
+        await chooseNewPassword(page, 'a brand new password');
+
+        await signIn(page, email);
+        await expect(page.getByRole('alert')).toHaveText("That email and password don't match.");
+        await signIn(page, email, 'a brand new password');
+        await expect(page).toHaveURL('/');
+        await expect(header(page)).toContainText(`Signed in as ${email}`);
+    });
+
+    test('a reset link works once', async ({ page }) => {
+        const email = newEmail();
+        await haveAccount(page, email);
+        await askForPasswordReset(page, email);
+        const link = await linkEmailedTo(email, 2);
+        await page.goto(link);
+        await chooseNewPassword(page, 'a brand new password');
+        await page.goto(link);
+        await expect(page.getByRole('alert')).toHaveText('That link has expired or been used. Ask for a new one.');
+        await expect(page.getByRole('form', { name: 'Choose a new password' })).toHaveCount(0);
+    });
+
+    test('an address with no account gets no email', async ({ page }) => {
+        const email = newEmail();
+        await askForPasswordReset(page, email);
+        expect(await emailsTo(email)).toBe(0);
+    });
+
+    test('asking for resets is rate limited', async ({ page }) => {
+        await expectRateLimited(page, '/forgot-password', 'Reset my password', newEmail());
+    });
+});
+
 test('the form says what is wrong beside each field', async ({ page }) => {
     await page.goto('/sign-up');
     const form = page.getByRole('form', { name: 'Sign up' });
@@ -203,7 +347,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(`in ${colorScheme}`, () => {
         test.use({ colorScheme });
 
-        for (const path of ['/sign-up', '/sign-in', '/check-your-email?email=someone@example.com', '/terms']) {
+        for (const path of [
+            '/sign-up',
+            '/sign-in',
+            '/sign-in-link',
+            '/sign-in-link?error=INVALID_TOKEN',
+            '/forgot-password',
+            '/reset-password?token=not-a-real-token',
+            '/reset-password?error=INVALID_TOKEN',
+            '/check-your-email?email=someone@example.com',
+            '/check-your-email?email=someone@example.com&for=sign-in',
+            '/check-your-email?email=someone@example.com&for=reset',
+            '/terms',
+        ]) {
             test(`${path} passes axe`, async ({ page }) => {
                 await page.goto(path);
                 await expectAccessible(page);
