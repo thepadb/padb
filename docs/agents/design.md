@@ -35,7 +35,7 @@ A new colour is a new token, light and dark, added to `styles.css`, never a one-
 
 Every page renders inside `Shell` (`src/components/shell.tsx`), applied once in `__root.tsx`:
 
-* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"). The active item uses `secondary`. At the right, a Sign in link, or once signed in, the account's email (truncated to fit) and a `ghost` Sign out `Button`.
+* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"): Parks, then New Park for onboarded Contributors only (`canEdit`). The active item uses `secondary`. At the right, a Sign in link, or once signed in, the account's email (truncated to fit) and a `ghost` Sign out `Button`.
 * **Browse tree**: on the left from `lg`, beside the sheet (below). Below `lg` it is hidden, and the bottom nav's Browse opens it (see Mobile).
 * **Sheet**: the `main` landmark, a white card on the grey pane. A page renders its content straight into it and never adds its own `main`. Its `h1` is the page's name.
 * **Footer**: licences and the link to the running commit (ADR 0011).
@@ -47,7 +47,7 @@ The not found page renders inside the shell with a link home, so a bad link neve
 
 Below `lg`, the tree's breakpoint, the shell changes for phones. Every page works from 320px wide without scrolling sideways.
 
-* **Bottom nav**: the "Main" `nav` moves to the bottom of the screen, in thumb reach, fixed over the page, which keeps room below the footer for it. Its items stack an icon over a label: **Browse** and **Parks** (active in `primary`). Search and New Park join with their own specs.
+* **Bottom nav**: the "Main" `nav` moves to the bottom of the screen, in thumb reach, fixed over the page, which keeps room below the footer for it. Its items stack an icon over a label: **Browse**, **Parks** (active in `primary`) and, for onboarded Contributors only, **New Park**. Search joins with its own spec.
 * **Browse**: a dialog titled "Browse" that fills the screen with the tree. It closes with Escape or its Close button, giving focus back to Browse, and by itself when a record is chosen or the screen widens past `lg`. It stays mounted once opened, so Parks it has loaded stay. The button appears only once the page has hydrated, since pressed before then it would do nothing.
 * **Touch targets**: every link, button and field is at least 44px a side, stepping down to the desktop's denser sizes from `lg`: `touchHeight` for rows and buttons that grow, `h-11 lg:h-9` for fields. A link standing on its own, such as a breadcrumb, adds `touchTarget` to `textLink`; links within a sentence need not.
 * Respect the safe areas: the bottom nav and Browse pad by `env(safe-area-inset-*)`.
@@ -81,8 +81,8 @@ A record's page (the Park page first; Rides and Resorts later) fills the sheet i
 
 1. **Breadcrumbs** (`Breadcrumbs`): the trail from the top-level list, e.g. Parks → the Park, the last item the page itself.
 2. **Placeholder** (`Placeholder`): a tinted block with the record's initials where its photo will go, decorative and hidden from screen readers. A full-width 3:1 strip; from `xl` a square beside the sections, so nothing shifts when photos arrive.
-3. **Name** (`RecordName`): the `h1`, with the status line under it (below), when the record has a Status History.
-4. **Details** (`Section` with `Facts`): the record's own facts, one labelled row each. For a Park, its country (coordinates join it with #34).
+3. **Name** (`RecordName`): the `h1`, with the status line under it (below), when the record has a Status History. Its `action` slot holds the pencil beside the name, and its children the name's editor.
+4. **Details** (`Section` with `Facts`): the record's own facts, one labelled row each. For a Park, its country (coordinates join it with their own spec).
 5. **Lists and histories**, each a `Section` ruled off from the one above with its count beside the title (none when empty, where the quiet note says so). For a Park: Areas as chips, then Status History and Name History side by side from `md`, as compact tables (`HistoryTable`) in the order saved (ADR 0010).
 
 * Dates go through `PartialDate`, which shows a Partial Date at its precision and an unknown one as "Unknown"; a Status through `StatusName`, its dot beside its name.
@@ -155,11 +155,18 @@ The form components live in `src/components/ui`, added with the shadcn CLI (see 
 
 ## Editing in place
 
-Not built yet; Accounts and Review build it to this pattern, from the form components above, rather than separate forms.
+A record's facts are edited on its sheet, never on a separate edit page, from the form components above. Only onboarded Contributors (`canEdit` in `src/lib/viewer.ts`) see a pencil or "New Park"; signed out, the sheet is read-only. Built for a Park's name and country (`src/components/park-editors.tsx`); its Status, histories and Areas follow.
 
-* Every fact on a sheet has a pencil. Editing it shows the current value struck through beside the suggestion, for a Moderator to review. Until Review exists, edits go live immediately.
-* **Name**: the pencil asks "It was renamed" (adds a Name History entry, prefilled with the current name) or "Fix a mistake" (corrects the last entry).
-* **Status**: "The Status changed" (adds a Status History entry, with the new Status left empty) or "Fix the current one" (replaces the last entry).
+* **Pencil**: a `ghost` icon `Button` beside the fact, labelled "Edit" and the fact ("Edit name", "Edit country"), 44px a side below `lg`, shown only once hydrated. Cancel or a save gives focus back to it.
+* **Editing** opens the fact's form in place, its field focused, with the current value struck through (`del`, read as "Currently ...") beside the new one, then Save and Cancel. Until Review exists a save goes live straight away: the page's data reloads and the sheet shows the change without leaving the page. Later, a save becomes a suggestion for a Moderator to review.
+* **Errors**: the API's refusals appear beside the fact being edited, through the form's `errors`, worded to say how to fix them ("Enter the Park’s name.", "Choose the Park’s country."); `saveErrors` in `src/lib/park-save.ts` matches each to its fact. A refusal of the whole save, such as "This save changes nothing" or a ban, shows above Save as a `role="alert"`, through `SaveButtons` (`src/components/save-buttons.tsx`), which `/parks/new` shares.
+* **Name**: the pencil asks "How did the name change?": "It was renamed" adds a Name History entry, its name prefilled with the current one and its First used date empty; "Fix a mistake" corrects the last entry, name and date. See ADR 0018.
+* **Country**: the `CountryCombobox`, starting on the current country.
+* **Status** (not built yet): "The Status changed" (adds a Status History entry, with the new Status left empty) or "Fix the current one" (replaces the last entry).
+
+### Creating a record
+
+`/parks/new` is an empty sheet in edit mode: breadcrumbs, the `h1` "New Park", then the name, country, and the first Status with its Partial Date, in the sheet's own order. Saving lands on the new Park's page; errors show beside their facts as above. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page.
 
 ## Accessibility bar
 
@@ -174,9 +181,10 @@ WCAG 2.2 AA, in light and dark.
 
 * `just test-e2e` runs Playwright with axe. It starts Postgres, empties a `padb_e2e` database, and runs an API and website of their own (ports 3197 to 3199), so it never touches dev data or tests another checkout's running site. Put specs in `apps/website/e2e`.
 * Import `test` and `expect` from `e2e/test.ts`, not `@playwright/test`: it fails any test whose page hydrates differently from how the server rendered it.
-* Add the data a page needs with `addPark` from `e2e/seed.ts`, through the internal API. Names get a random suffix, so tests can run in parallel; never rely on the database being empty.
+* Add the data a page needs with `addPark` from `e2e/seed.ts`, which saves as the system Contributor through `padb-api system` (ADR 0014). Names get a random suffix, so tests can run in parallel; never rely on the database being empty.
 * Every page gets `expectShell` and an axe check in light and dark with `expectAccessible`, both from `e2e/expectations.ts`; set the theme with `page.emulateMedia({ colorScheme })`.
 * `e2e/components.spec.ts` tests the components page; test a new component there, and through the pages that use it.
+* Sign up, verify and onboard through the pages with the helpers in `e2e/accounts.ts`, e.g. `onboard`.
 * `e2e/mobile.spec.ts` checks pages at 320px with touch: no sideways scrolling, 44px touch targets, the bottom nav and Browse. Add a new page to its list.
 * `just test-unit` runs Vitest on `src/**/*.test.ts`, for pure functions.
 * Test what a person sees (roles, names, text), never markup or class names. No screenshot comparisons.

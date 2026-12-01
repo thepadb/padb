@@ -43,12 +43,31 @@ export function Placeholder({ name, className }: { name: string; className?: str
     );
 }
 
-/** A record's name as the page's `h1`, with its status line under it when it has one. */
-export function RecordName({ name, line, className }: { name: string; line: string | null; className?: string }) {
+/**
+ * A record's name as the page's `h1`, with its status line under it when it has one. `action`, e.g. a pencil, sits
+ * beside the name, and `children`, e.g. its editor, below.
+ */
+export function RecordName({
+    name,
+    line,
+    action,
+    className,
+    children,
+}: {
+    name: string;
+    line: string | null;
+    action?: React.ReactNode;
+    className?: string;
+    children?: React.ReactNode;
+}) {
     return (
         <div className={className}>
-            <h1 className={cn(pageHeading, 'text-balance break-words')}>{name}</h1>
+            <div className="flex items-start gap-2">
+                <h1 className={cn(pageHeading, 'min-w-0 text-balance break-words')}>{name}</h1>
+                {action}
+            </div>
             {line && <p className="mt-1.5 text-muted-foreground">{line}</p>}
+            {children}
         </div>
     );
 }
