@@ -1,10 +1,13 @@
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router';
+import { createRootRoute, HeadContent, Link, Outlet, redirect, Scripts } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { BrowseTree, BrowseTreePages, getTreeParks } from '@/components/browse-tree';
 import { Shell } from '@/components/shell';
 import { pageHeading, textLink, touchTarget } from '@/components/text';
 import { getViewer } from '@/lib/session';
 import appCss from '@/styles.css?url';
+
+/** Pages someone signed in can see before onboarding: onboarding itself, and the terms it asks them to accept. */
+const pathsBeforeOnboarding = ['/welcome', '/terms'];
 
 export const Route = createRootRoute({
     head: () => ({
@@ -16,7 +19,14 @@ export const Route = createRootRoute({
         links: [{ rel: 'stylesheet', href: appCss }],
     }),
     // On every navigation, so signing in or out shows at once
-    beforeLoad: async () => ({ viewer: await getViewer() }),
+    beforeLoad: async ({ location }) => {
+        const viewer = await getViewer();
+        // Signed in but not yet onboarded: choose a username first, then come back. See ADR 0013
+        if (viewer && viewer.username === null && !pathsBeforeOnboarding.includes(location.pathname)) {
+            throw redirect({ to: '/welcome', search: { redirect: location.href } });
+        }
+        return { viewer };
+    },
     // The tree's open levels arrive with the page, fetched once; the tree keeps what it loads after that itself
     loader: async () => ({ treeParks: await getTreeParks({ data: undefined }) }),
     staleTime: Number.POSITIVE_INFINITY,

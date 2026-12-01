@@ -3,6 +3,7 @@
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { getMigrations } from 'better-auth/db/migration';
+import { jwt } from 'better-auth/plugins';
 import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import { createTransport } from 'nodemailer';
 import { Pool } from 'pg';
@@ -33,9 +34,14 @@ async function sendEmail(to: string, subject: string, text: string) {
     await mail.sendMail({ from, to, subject, text });
 }
 
+const baseURL = setting('BETTER_AUTH_URL', 'http://localhost:3100');
+
+/** Who the internal API takes tokens for; it refuses tokens meant for anyone else. See ADR 0013 */
+export const internalApiAudience = 'padb-internal-api';
+
 export const auth = betterAuth({
     appName: 'Parks & Attractions Database',
-    baseURL: setting('BETTER_AUTH_URL', 'http://localhost:3100'),
+    baseURL,
     secret: setting('BETTER_AUTH_SECRET', 'local-only-secret-not-for-any-deployed-site'),
     // Only the auth schema, which is all the website's role may use
     database: new Pool({
@@ -59,6 +65,8 @@ export const auth = betterAuth({
             );
         },
     },
+    // Tokens are made only on the server, so the browser is never handed one. See ADR 0013
+    disabledPaths: ['/token'],
     // In memory: there is one website container (#29)
     rateLimit: { enabled: true, storage: 'memory' },
     databaseHooks: {
@@ -72,8 +80,30 @@ export const auth = betterAuth({
             },
         },
     },
-    plugins: [tanstackStartCookies()],
+    plugins: [
+        // Short-lived tokens for the internal API, made only by server functions, and its keys published at /api/auth/jwks.
+        // See ADR 0013
+        jwt({
+            jwt: {
+                issuer: baseURL,
+                audience: internalApiAudience,
+                // Only the user ID, as `sub`: the API needs nothing else, and the email stays out of every token
+                definePayload: () => ({}),
+            },
+            // Never handed to the browser
+            disableSettingJwtHeader: true,
+        }),
+        tanstackStartCookies(),
+    ],
 });
 
-/** Better Auth's tables, brought up to date once per start; `server.ts` waits for it before serving. See ADR 0020 */
-export const migrated = getMigrations(auth.options).then(({ runMigrations }) => runMigrations());
+/**
+ * Better Auth's tables, brought up to date once per start; `server.ts` waits for it before serving. See ADR 0020
+ *
+ * Then the key tokens are signed with is made, if there is none yet, before anyone signs in: made on first use instead,
+ * requests arriving together could each make one, and the API, having fetched the keys after the first, would refuse
+ * the others' tokens until it fetched them again. See ADR 0013
+ */
+export const migrated = getMigrations(auth.options)
+    .then(({ runMigrations }) => runMigrations())
+    .then(() => auth.api.getJwks());

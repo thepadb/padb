@@ -25,8 +25,19 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Select',
         'Country combobox',
         'Partial Date picker',
+        'Checkbox',
     ]);
     await expectShell(page);
+});
+
+test('a checkbox is named by its label, and ticked by clicking either', async ({ page }) => {
+    await goHydrated(page);
+    const seasonal = form(page).getByRole('checkbox', { name: 'Seasonal' });
+    await expect(seasonal).toHaveAccessibleDescription('Runs during only part of the year.');
+    await form(page).getByText('Seasonal', { exact: true }).click();
+    await expect(seasonal).toBeChecked();
+    await seasonal.click();
+    await expect(seasonal).not.toBeChecked();
 });
 
 test('a field is described by its description', async ({ page }) => {
@@ -68,7 +79,8 @@ test('the country combobox works with only a keyboard', async ({ page }) => {
     await page.keyboard.press('Enter');
     await expect(country(page)).toHaveValue('France');
     await expect(page.getByRole('listbox')).toBeHidden();
-    // Past the Partial Date picker to Check
+    // Past the Partial Date picker and the checkbox to Check
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await expect(form(page).getByRole('button', { name: 'Check' })).toBeFocused();

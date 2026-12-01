@@ -98,6 +98,7 @@ const pages = [
     { name: 'sign-up', path: () => '/sign-up' },
     { name: 'sign-in', path: () => '/sign-in' },
     { name: 'check your email', path: () => '/check-your-email?email=someone@example.com' },
+    { name: 'contributor terms', path: () => '/terms' },
 ];
 
 /** Every link, button and field a person can see under 44px a side; the skip link only shows once focused. */

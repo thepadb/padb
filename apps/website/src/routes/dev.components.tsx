@@ -9,6 +9,7 @@ import { type Preview, PreviewLink } from '@/components/preview-card';
 import { Facts } from '@/components/sheet';
 import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -205,6 +206,16 @@ function SampleForm() {
                 <p className={quietNote}>
                     Partial Date: <code>{opened ?? 'none'}</code>
                 </p>
+            </Example>
+            <Example title="Checkbox">
+                <Field name="seasonal">
+                    <FieldLabel id="seasonal-label" className="flex items-center gap-3 font-normal">
+                        {/* Named from the server's HTML too: Base UI links it to its label only once hydrated */}
+                        <Checkbox aria-labelledby="seasonal-label" />
+                        Seasonal
+                    </FieldLabel>
+                    <FieldDescription>Runs during only part of the year.</FieldDescription>
+                </Field>
             </Example>
             <div className="flex flex-wrap items-center gap-3 border-t pt-4">
                 {/* Only once hydrated: pressed before then, it would do nothing */}

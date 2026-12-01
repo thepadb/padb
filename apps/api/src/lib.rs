@@ -76,6 +76,37 @@ pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
 /// Who the website's tokens are for, matching `internalApiAudience` in the website. See ADR 0013
 pub const INTERNAL_API_AUDIENCE: &str = "padb-internal-api";
 
+#[cfg(test)]
+mod tests {
+    /// The website sends the version its terms page shows (`apps/website/src/lib/terms.ts`); any other is refused.
+    #[test]
+    fn the_website_shows_the_current_terms() {
+        let website = include_str!("../../website/src/lib/terms.ts");
+        assert!(
+            website.contains(&format!(
+                "termsVersion = '{}'",
+                super::CURRENT_TERMS_VERSION
+            )),
+            "apps/website/src/lib/terms.ts doesn't have version {}",
+            super::CURRENT_TERMS_VERSION
+        );
+    }
+
+    /// The website asks Better Auth for tokens with the audience the API checks by default.
+    #[test]
+    fn the_website_asks_for_the_internal_api_audience() {
+        let website = include_str!("../../website/src/lib/auth.server.ts");
+        assert!(
+            website.contains(&format!(
+                "internalApiAudience = '{}'",
+                super::INTERNAL_API_AUDIENCE
+            )),
+            "apps/website/src/lib/auth.server.ts doesn't ask for audience {}",
+            super::INTERNAL_API_AUDIENCE
+        );
+    }
+}
+
 /// What the internal router needs beyond the database.
 #[derive(Clone)]
 pub struct InternalConfig {

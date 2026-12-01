@@ -20,6 +20,9 @@ export default defineConfig({
                 DATABASE_URL: databaseUrl,
                 PUBLIC_ADDR: `127.0.0.1:${port(apiUrl)}`,
                 INTERNAL_ADDR: `127.0.0.1:${port(internalApiUrl)}`,
+                // Tokens from the website with sign-ups open; the closed one never signs anyone in. See ADR 0013
+                AUTH_JWKS_URL: `${websiteUrl}/api/auth/jwks`,
+                AUTH_ISSUER: websiteUrl,
             },
             // The first run compiles the API
             timeout: 600_000,
@@ -33,6 +36,7 @@ export default defineConfig({
             url,
             env: {
                 API_URL: apiUrl,
+                INTERNAL_API_URL: internalApiUrl,
                 AUTH_DATABASE_URL: authDatabaseUrl,
                 BETTER_AUTH_URL: url,
                 SIGNUPS_OPEN: signupsOpen,

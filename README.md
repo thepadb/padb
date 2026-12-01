@@ -83,13 +83,23 @@ Every email the website sends locally lands in Mailpit, at http://localhost:8025
 | `EMAIL_FROM`                                | Who emails come from, e.g. `PADB <noreply@thepadb.org>`                       | `PADB <noreply@localhost>`                          |
 | `SIGNUPS_OPEN`                              | `true` to let new people sign up; anything else refuses them                  | `false`, or `true` under `just website`             |
 
+After their first sign-in, a person lands on the welcome page (`/welcome`) to choose a public username and accept the contributor terms (`/terms`), which creates their Contributor through the internal API; until then, every page leads there. The website reaches the internal API at `INTERNAL_API_URL` (default `http://localhost:3001`), only from server functions, sending a short-lived JWT from Better Auth's JWT plugin, whose keys it publishes at `/api/auth/jwks` (ADR 0013). The API checks each token against those keys, which it fetches and keeps for an hour, and reads these settings:
+
+| Variable        | What it is                                                                   | Locally                                |
+|-----------------|------------------------------------------------------------------------------|----------------------------------------|
+| `AUTH_JWKS_URL` | The website's JWKS, over the private network; plain HTTP only                | `http://localhost:3100/api/auth/jwks`  |
+| `AUTH_ISSUER`   | Who tokens must be issued by: the website's `BETTER_AUTH_URL`, exactly       | `http://localhost:3100`                |
+| `AUTH_AUDIENCE` | Who tokens must be issued for; the website always uses `padb-internal-api`   | `padb-internal-api`                    |
+
+The terms' version is in `apps/website/src/lib/terms.ts` and the API's `CURRENT_TERMS_VERSION`; changing the terms' words means changing both, or onboarding is refused.
+
 Sign-ups stay closed on staging until review of Revisions exists (#29). Repeated sign-ins from one address are rate limited, in memory, by the address in `X-Forwarded-For`. Better Auth trusts that header only when it holds a single address. Staging's DNS points straight at Dokploy's Traefik, which trusts no forwarded headers, so it replaces any `X-Forwarded-For` a client sent with the client's own address. Putting a CDN or another proxy in front would make it a list, and then needs Better Auth's `advanced.ipAddress.trustedProxies`.
 
 The API's tests set up the roles as the superuser at `ADMIN_DATABASE_URL` (default `postgres://padb:padb@localhost:55432/padb`). `SMTP_PORT` and `MAILPIT_PORT` move Mailpit's SMTP and inbox ports for `just serve` and `just test-e2e`.
 
 ### Images and staging
 
-`apps/api/Dockerfile` and `apps/website/Dockerfile` build from the repo root and take all settings from environment variables: the API needs `DATABASE_URL` and applies migrations on start; the website needs `API_URL` and the account settings above. `just docker-up` runs them with the website on localhost:3100 and the public API on localhost:3000 (`WEBSITE_PORT` and `API_PORT` move them); the internal API is left on the Compose network, so reach it with `docker run --rm --network <project>_default curlimages/curl http://api:3001/health`. The API image builds with `SQLX_OFFLINE`, checking queries against `.sqlx`, which `just lint` keeps in step.
+`apps/api/Dockerfile` and `apps/website/Dockerfile` build from the repo root and take all settings from environment variables: the API needs `DATABASE_URL` and applies migrations on start; the website needs `API_URL`, `INTERNAL_API_URL` and the account settings above, and the API the token settings. `just docker-up` runs them with the website on localhost:3100 and the public API on localhost:3000 (`WEBSITE_PORT` and `API_PORT` move them); the internal API is left on the Compose network, so reach it with `docker run --rm --network <project>_default curlimages/curl http://api:3001/health`. The API image builds with `SQLX_OFFLINE`, checking queries against `.sqlx`, which `just lint` keeps in step.
 
 Staging needs these one-off steps before the first deploy with accounts, run as its Postgres superuser on its database:
 
@@ -97,6 +107,8 @@ Staging needs these one-off steps before the first deploy with accounts, run as 
 2. Give both roles real passwords: `ALTER ROLE padb_api PASSWORD '…'` and `ALTER ROLE padb_website PASSWORD '…'`.
 3. Point the API's `DATABASE_URL` at `padb_api`.
 4. Give the website `AUTH_DATABASE_URL` (as `padb_website`), `BETTER_AUTH_URL` (https://staging.thepadb.org), a new `BETTER_AUTH_SECRET`, the SMTP settings and `EMAIL_FROM`, and leave `SIGNUPS_OPEN` unset.
+5. Give the website `INTERNAL_API_URL`, the API's internal port on the private network (e.g. `http://api:3001`, using the API service's name there).
+6. Give the API `AUTH_JWKS_URL`, the website on the private network (e.g. `http://website:3100/api/auth/jwks`), and `AUTH_ISSUER` (https://staging.thepadb.org, exactly as `BETTER_AUTH_URL`); leave `AUTH_AUDIENCE` unset.
 
 Each push to `main` runs CI, pushes both images to GHCR as `ghcr.io/thepadb/padb-{api,website}` tagged `staging` and the commit SHA, then calls the Dokploy deploy webhook in the `DOKPLOY_WEBHOOK_URL` repository secret to deploy https://staging.thepadb.org.
 

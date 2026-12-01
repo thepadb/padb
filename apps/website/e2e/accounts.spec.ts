@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
-import { expectAccessible } from './expectations';
+import { expectAccessible, expectShell } from './expectations';
 import { emailsTo, linkEmailedTo, newEmail } from './mail';
 import { closedWebsiteUrl } from './servers';
 import { expect, test } from './test';
 
-// Signing up with an email and password, verifying it, signing in and out. See ADR 0013
+// Signing up with an email and password, verifying it, onboarding, signing in and out. See ADR 0013
 
 const password = 'correct horse battery';
 
@@ -33,6 +33,30 @@ async function signIn(page: Page, email: string, withPassword = password) {
     await form.getByRole('button', { name: 'Sign in' }).click();
 }
 
+/** A username no other test uses. */
+function newUsername(): string {
+    return `someone_${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** Fills in the welcome page and sends it. */
+async function chooseUsername(page: Page, username: string, acceptTerms = true) {
+    const form = page.getByRole('form', { name: 'Welcome' });
+    const start = form.getByRole('button', { name: 'Start editing' });
+    // Shown once hydrated, before which the checkbox can't be ticked
+    await expect(start).toBeVisible();
+    await form.getByLabel('Username').fill(username);
+    if (acceptTerms) await form.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
+    await start.click();
+}
+
+/** Signs up as `email`, follows the emailed link and onboards as `username`, ending on the home page. */
+async function onboard(page: Page, email: string, username = newUsername()) {
+    await signUp(page, email);
+    await page.goto(await linkEmailedTo(email));
+    await chooseUsername(page, username);
+    await expect(page).toHaveURL('/');
+}
+
 test('signing up sends a verification email, whose link signs you in', async ({ page }) => {
     const email = newEmail();
     await signUp(page, email);
@@ -50,10 +74,65 @@ test("you can't sign in until you've verified your email", async ({ page }) => {
     await expect.poll(() => emailsTo(email)).toBe(2);
 });
 
-test('once verified, you can sign out and sign in again with your password', async ({ page }) => {
+test('your first sign-in leads to the welcome page, where choosing a username finishes onboarding', async ({
+    page,
+}) => {
     const email = newEmail();
     await signUp(page, email);
     await page.goto(await linkEmailedTo(email));
+    await expect(page).toHaveURL('/welcome?redirect=%2F');
+    await expect(page.getByRole('heading', { level: 1, name: 'Welcome to PADB' })).toBeVisible();
+    await expectShell(page);
+    await chooseUsername(page, newUsername());
+    await expect(page).toHaveURL('/');
+    // Done once: the welcome page sends you on
+    await page.goto('/welcome');
+    await expect(page).toHaveURL('/');
+});
+
+test('until you onboard, every page leads to the welcome page, which returns you there', async ({ page }) => {
+    const email = newEmail();
+    await signUp(page, email);
+    await page.goto(await linkEmailedTo(email));
+    await page.goto('/parks?country=GB');
+    await expect(page).toHaveURL('/welcome?redirect=%2Fparks%3Fcountry%3DGB');
+    // The terms it asks you to accept can be read first
+    await page.goto('/terms');
+    await expect(page.getByRole('heading', { level: 1, name: 'Contributor terms' })).toBeVisible();
+    await expectShell(page);
+    await page.goto('/parks?country=GB');
+    await chooseUsername(page, newUsername());
+    await expect(page).toHaveURL('/parks?country=GB');
+});
+
+test('the welcome page says what is wrong beside each field', async ({ page }) => {
+    const taken = newUsername();
+    await onboard(page, newEmail(), taken);
+    await header(page).getByRole('button', { name: 'Sign out' }).click();
+    await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
+
+    const email = newEmail();
+    await signUp(page, email);
+    await page.goto(await linkEmailedTo(email));
+    const form = page.getByRole('form', { name: 'Welcome' });
+    const username = form.getByLabel('Username');
+    const terms = form.getByRole('checkbox', { name: 'I accept the contributor terms' });
+
+    await chooseUsername(page, 'has spaces', false);
+    await expect(username).toHaveAccessibleDescription(/ Use only letters, numbers, _ and -\.$/);
+    await expect(terms).toHaveAccessibleDescription(/ Accept the contributor terms to continue\.$/);
+
+    // Taken is known only to the API, so this one comes back from it; in another case it is still taken
+    await chooseUsername(page, taken.toUpperCase());
+    await expect(username).toHaveAccessibleDescription(/ That username is taken\. Choose another\.$/);
+    await expect(page).toHaveURL(/\/welcome/);
+});
+
+test('once onboarded, you can sign out and sign in again with your password, skipping the welcome page', async ({
+    page,
+}) => {
+    const email = newEmail();
+    await onboard(page, email);
     await header(page).getByRole('button', { name: 'Sign out' }).click();
     await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(header(page)).not.toContainText(email);
@@ -68,8 +147,7 @@ test('once verified, you can sign out and sign in again with your password', asy
 
 test('a wrong password is refused without saying which part was wrong', async ({ page }) => {
     const email = newEmail();
-    await signUp(page, email);
-    await page.goto(await linkEmailedTo(email));
+    await onboard(page, email);
     await header(page).getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, email, 'not the password');
     await expect(page.getByRole('alert')).toHaveText("That email and password don't match.");
@@ -125,17 +203,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(`in ${colorScheme}`, () => {
         test.use({ colorScheme });
 
-        for (const path of ['/sign-up', '/sign-in', '/check-your-email?email=someone@example.com']) {
+        for (const path of ['/sign-up', '/sign-in', '/check-your-email?email=someone@example.com', '/terms']) {
             test(`${path} passes axe`, async ({ page }) => {
                 await page.goto(path);
                 await expectAccessible(page);
             });
         }
 
-        test('the header passes axe when signed in', async ({ page }) => {
+        test('the header and the welcome page pass axe when signed in', async ({ page }) => {
             const email = newEmail();
             await signUp(page, email);
             await page.goto(await linkEmailedTo(email));
+            await expect(page.getByRole('heading', { level: 1, name: 'Welcome to PADB' })).toBeVisible();
             await expect(header(page)).toContainText(email);
             await expectAccessible(page);
         });
@@ -144,6 +223,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 test.describe('signed in on a phone', () => {
     test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
+
+    test('the welcome page never scrolls sideways', async ({ page }) => {
+        const email = newEmail();
+        await signUp(page, email);
+        await page.goto(await linkEmailedTo(email));
+        await expect(page.getByRole('heading', { level: 1, name: 'Welcome to PADB' })).toBeVisible();
+        const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow).toBe(0);
+    });
 
     test('a long email shortens to fit, keeping Sign out in reach', async ({ page }) => {
         const email = `someone-with-a-very-long-address-${newEmail()}`;
