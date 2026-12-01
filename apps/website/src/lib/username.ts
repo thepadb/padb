@@ -11,3 +11,6 @@ export function usernameProblem(username: string): string | undefined {
     }
     return undefined;
 }
+
+/** Nothing once a username is saved, or what went wrong: beside the username when it's at fault, otherwise above the button. */
+export type UsernameFailure = { username: string } | { failure: string } | undefined;
