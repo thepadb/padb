@@ -97,6 +97,10 @@ const pages = [
     { name: 'components', path: () => '/dev/components' },
     { name: 'sign-up', path: () => '/sign-up' },
     { name: 'sign-in', path: () => '/sign-in' },
+    { name: 'sign-in link', path: () => '/sign-in-link?error=INVALID_TOKEN' },
+    { name: 'forgot password', path: () => '/forgot-password' },
+    { name: 'reset password', path: () => '/reset-password?token=not-a-real-token' },
+    { name: 'used-up reset link', path: () => '/reset-password?error=INVALID_TOKEN' },
     { name: 'check your email', path: () => '/check-your-email?email=someone@example.com' },
     { name: 'contributor terms', path: () => '/terms' },
 ];

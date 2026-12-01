@@ -69,7 +69,7 @@ The API's SQL is checked at compile time against the database at `DATABASE_URL`,
 
 ### Accounts
 
-People sign up and sign in on the website with Better Auth, whose tables live in the database's `auth` schema (ADR 0013). The website applies their migrations when it starts, and won't start if they fail, as the API does its own. The API and the website connect as different Postgres roles (ADR 0020): `padb_api` owns everything but `auth` and is refused `auth`, and `padb_website` may use only `auth`. `db/roles.sql` creates both and hands `padb_api` anything the superuser made before, and `just serve` runs it every time, so an existing local database is converted on the next start. `just` sets `DATABASE_URL` to `padb_api` and `AUTH_DATABASE_URL` to `padb_website`.
+People sign up and sign in on the website with Better Auth, by password or a link emailed to them (`/sign-in-link`), and reset a forgotten password by email (`/forgot-password`), whose tables live in the database's `auth` schema (ADR 0013). The website applies their migrations when it starts, and won't start if they fail, as the API does its own. The API and the website connect as different Postgres roles (ADR 0020): `padb_api` owns everything but `auth` and is refused `auth`, and `padb_website` may use only `auth`. `db/roles.sql` creates both and hands `padb_api` anything the superuser made before, and `just serve` runs it every time, so an existing local database is converted on the next start. `just` sets `DATABASE_URL` to `padb_api` and `AUTH_DATABASE_URL` to `padb_website`.
 
 Every email the website sends locally lands in Mailpit, at http://localhost:8025. `just website` opens sign-ups; set `SIGNUPS_OPEN=false` to see them closed. The website reads these settings, each required in production:
 
@@ -93,7 +93,7 @@ After their first sign-in, a person lands on the welcome page (`/welcome`) to ch
 
 The terms' version is in `apps/website/src/lib/terms.ts` and the API's `CURRENT_TERMS_VERSION`; changing the terms' words means changing both, or onboarding is refused.
 
-Sign-ups stay closed on staging until review of Revisions exists (#29). Repeated sign-ins from one address are rate limited, in memory, by the address in `X-Forwarded-For`. Better Auth trusts that header only when it holds a single address. Staging's DNS points straight at Dokploy's Traefik, which trusts no forwarded headers, so it replaces any `X-Forwarded-For` a client sent with the client's own address. Putting a CDN or another proxy in front would make it a list, and then needs Better Auth's `advanced.ipAddress.trustedProxies`.
+Sign-ups stay closed on staging until review of Revisions exists (#29). A sign-in link signs in only an existing account, and an address with no account is sent nothing. Only the hash of each emailed link's token is stored. Repeated sign-ins, sign-in links and password resets from one address are rate limited, in memory, by the address in `X-Forwarded-For`. Better Auth trusts that header only when it holds a single address. Staging's DNS points straight at Dokploy's Traefik, which trusts no forwarded headers, so it replaces any `X-Forwarded-For` a client sent with the client's own address. Putting a CDN or another proxy in front would make it a list, and then needs Better Auth's `advanced.ipAddress.trustedProxies`.
 
 The API's tests set up the roles as the superuser at `ADMIN_DATABASE_URL` (default `postgres://padb:padb@localhost:55432/padb`). `SMTP_PORT` and `MAILPIT_PORT` move Mailpit's SMTP and inbox ports for `just serve` and `just test-e2e`.
 

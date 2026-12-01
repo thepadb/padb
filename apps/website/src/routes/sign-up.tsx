@@ -24,8 +24,8 @@ function SignUpPage() {
                     </p>
                     <AccountForm
                         action="Sign up"
-                        newPassword
-                        submit={async (email, password) => {
+                        password="new"
+                        submit={async ({ email, password }) => {
                             const { error } = await authClient.signUp.email({
                                 email,
                                 password,

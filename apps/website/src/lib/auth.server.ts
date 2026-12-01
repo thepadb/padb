@@ -3,10 +3,11 @@
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { getMigrations } from 'better-auth/db/migration';
-import { jwt } from 'better-auth/plugins';
+import { jwt, magicLink } from 'better-auth/plugins';
 import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import { createTransport } from 'nodemailer';
 import { Pool } from 'pg';
+import { resetLinkLifetime, signInLinkLifetime } from '@/lib/account-messages';
 
 const production = process.env.NODE_ENV === 'production';
 
@@ -34,6 +35,14 @@ async function sendEmail(to: string, subject: string, text: string) {
     await mail.sendMail({ from, to, subject, text });
 }
 
+/**
+ * Sends without making the request wait, for emails only an account gets: awaited, a known address would be answered
+ * more slowly than an unknown one, telling anyone which emails have accounts.
+ */
+function sendEmailInBackground(to: string, subject: string, text: string) {
+    sendEmail(to, subject, text).catch(error => console.error(`Could not email ${subject}:`, error));
+}
+
 const baseURL = setting('BETTER_AUTH_URL', 'http://localhost:3100');
 
 /** Who the internal API takes tokens for; it refuses tokens meant for anyone else. See ADR 0013 */
@@ -52,6 +61,16 @@ export const auth = betterAuth({
         enabled: true,
         // Unverified accounts can't edit, so they can't sign in either
         requireEmailVerification: true,
+        sendResetPassword: async ({ user, url }) => {
+            sendEmailInBackground(
+                user.email,
+                'Reset your PADB password',
+                `Open this link to choose a new password for PADB:\n\n${url}\n\nIt works once, within ${resetLinkLifetime.words}. If you didn't ask to reset your password, ignore this email.`,
+            );
+        },
+        resetPasswordTokenExpiresIn: resetLinkLifetime.seconds,
+        // Whoever knew the old password is signed out everywhere
+        revokeSessionsOnPasswordReset: true,
     },
     emailVerification: {
         sendOnSignUp: true,
@@ -65,6 +84,8 @@ export const auth = betterAuth({
             );
         },
     },
+    // Only each emailed link's token's hash is kept, so a leaked table can't sign anyone in or reset a password
+    verification: { storeIdentifier: 'hashed' },
     // Tokens are made only on the server, so the browser is never handed one. See ADR 0013
     disabledPaths: ['/token'],
     // In memory: there is one website container (#29)
@@ -92,6 +113,21 @@ export const auth = betterAuth({
             },
             // Never handed to the browser
             disableSettingJwtHeader: true,
+        }),
+        // Signs in an existing account only: making accounts is sign-up's, which may be closed
+        magicLink({
+            disableSignUp: true,
+            expiresIn: signInLinkLifetime.seconds,
+            sendMagicLink: async ({ email, url }, ctx) => {
+                // Nothing sent to an address with no account; the page says the same either way, so it never tells
+                // anyone which emails have accounts
+                if (!(await ctx?.context.internalAdapter.findUserByEmail(email))) return;
+                sendEmailInBackground(
+                    email,
+                    'Sign in to PADB',
+                    `Open this link to sign in to PADB:\n\n${url}\n\nIt works once, within ${signInLinkLifetime.words}. If you didn't ask to sign in, ignore this email.`,
+                );
+            },
         }),
         tanstackStartCookies(),
     ],
