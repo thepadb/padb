@@ -47,6 +47,7 @@ just install      # install JS dependencies and Playwright's Chromium
 just serve        # start local Postgres (PostGIS image) on localhost:55432, and Mailpit on localhost:8025
 just migrate      # apply database migrations
 just prepare      # save the API's queries to .sqlx after changing any SQL
+just dev          # run everything for local testing: `serve` and `migrate`, then the API and the website together
 just api          # run the API: public on port 3000, internal on localhost:3001
 just website      # run the website on localhost:3100
 just generate     # regenerate packages/api-client from the running API's OpenAPI spec

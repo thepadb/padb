@@ -22,6 +22,16 @@ install:
     pnpm install
     pnpm --filter @padb/website exec playwright install chromium
 
+# Run everything for local testing: Postgres and Mailpit, migrations, then the API and the website; Ctrl-C stops both
+[group("Development")]
+dev: serve migrate
+    #!/usr/bin/env bash
+    # Ctrl-C stops both
+    trap 'kill 0' EXIT
+    just api &
+    just website &
+    wait
+
 # Run the API: public on port 3000, internal on localhost:3001
 [group("Development")]
 api:
