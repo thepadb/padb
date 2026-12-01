@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 async fn create(db: &PgPool, body: Value) -> (StatusCode, Value) {
-    post_json(common::internal_router(db.clone()), "/parks", &body).await
+    post_json(common::editor_router(db).await, "/parks", &body).await
 }
 
 async fn assert_nothing_saved(db: &PgPool, after: &str) {
@@ -64,7 +64,7 @@ async fn malformed_park_id_is_a_client_error(db: PgPool) {
 }
 
 #[sqlx::test]
-async fn creating_a_park_writes_one_accepted_system_revision_and_one_change(db: PgPool) {
+async fn creating_a_park_writes_one_accepted_revision_by_the_caller_and_one_change(db: PgPool) {
     let (_, created) = create(
         &db,
         json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
@@ -74,7 +74,7 @@ async fn creating_a_park_writes_one_accepted_system_revision_and_one_change(db: 
 
     assert_eq!(
         revisions(&db).await,
-        vec![StoredRevision::accepted_system_park(
+        vec![StoredRevision::accepted_editor_park(
             id,
             json!({
                 "name": { "from": null, "to": "Alton Towers" },
