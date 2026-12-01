@@ -35,7 +35,7 @@ describe('countryName', () => {
 
     test("is the country's English name", () => {
         expect(countryName('GB')).toBe('United Kingdom');
-        expect(countryName('CI')).toBe('Côte d’Ivoire');
+        expect(countryName('CI')).toBe("Côte d'Ivoire");
     });
 
     // The server and each browser carry their own locale data, so names taken from it would differ between them

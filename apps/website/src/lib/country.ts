@@ -59,7 +59,7 @@ const NAMES: Readonly<Record<string, string>> = {
     CG: 'Congo',
     CK: 'Cook Islands',
     CR: 'Costa Rica',
-    CI: 'Côte d’Ivoire',
+    CI: "Côte d'Ivoire",
     HR: 'Croatia',
     CU: 'Cuba',
     CW: 'Curaçao',
