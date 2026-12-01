@@ -45,7 +45,7 @@ test("you can't sign in until you've verified your email", async ({ page }) => {
     const email = newEmail();
     await signUp(page, email);
     await signIn(page, email);
-    await expect(page.getByRole('alert')).toHaveText('Verify your email first: we’ve sent you a new link.');
+    await expect(page.getByRole('alert')).toHaveText("Verify your email first: we've sent you a new link.");
     await expect(header(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect.poll(() => emailsTo(email)).toBe(2);
 });
@@ -72,7 +72,7 @@ test('a wrong password is refused without saying which part was wrong', async ({
     await page.goto(await linkEmailedTo(email));
     await header(page).getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, email, 'not the password');
-    await expect(page.getByRole('alert')).toHaveText('That email and password don’t match.');
+    await expect(page.getByRole('alert')).toHaveText("That email and password don't match.");
 });
 
 test('repeated failed sign-ins are rate limited', async ({ page }) => {
@@ -116,7 +116,7 @@ test.describe('with sign-ups closed', () => {
             headers: { origin: closedWebsiteUrl },
         });
         await signIn(page, email);
-        await expect(page.getByRole('alert')).toHaveText('That email and password don’t match.');
+        await expect(page.getByRole('alert')).toHaveText("That email and password don't match.");
         expect(await emailsTo(email)).toBe(0);
     });
 });

@@ -32,7 +32,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
 test('a field is described by its description', async ({ page }) => {
     await goHydrated(page);
     await expect(form(page).getByRole('textbox', { name: 'Original Name' })).toHaveAccessibleDescription(
-        'Leave blank if it’s the same as the name.',
+        "Leave blank if it's the same as the name.",
     );
 });
 
@@ -91,10 +91,10 @@ test('errors show on their fields, linked for assistive technology', async ({ pa
     await goHydrated(page);
     await form(page).getByRole('button', { name: 'Check' }).click();
     const name = form(page).getByRole('textbox', { name: 'Name', exact: true });
-    await expect(name).toHaveAccessibleDescription('Enter the Park’s name.');
+    await expect(name).toHaveAccessibleDescription("Enter the Park's name.");
     await expect(country(page)).toHaveAccessibleDescription('Choose the country the Park is in.');
     await expect(form(page).getByRole('combobox', { name: 'Status' })).toHaveAccessibleDescription(
-        'What the Park is doing now. Choose the Park’s Status.',
+        "What the Park is doing now. Choose the Park's Status.",
     );
     await expect(form(page).getByRole('status')).toBeEmpty();
 });
@@ -420,7 +420,7 @@ test.describe('the Preview Card', () => {
         await expect(empty.getByRole('list')).toHaveCount(0);
     });
 
-    test('shows a Ride’s facts in place of children', async ({ page }) => {
+    test("shows a Ride's facts in place of children", async ({ page }) => {
         await goHydrated(page);
         await link(page, 'The Lantern').hover();
         const ride = card(page, 'The Lantern');

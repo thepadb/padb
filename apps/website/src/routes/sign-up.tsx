@@ -20,7 +20,7 @@ function SignUpPage() {
             {open ? (
                 <>
                     <p className="mt-2 text-muted-foreground">
-                        Sign up with your email address. We’ll send you a link to verify it before you sign in.
+                        Sign up with your email address. We'll send you a link to verify it before you sign in.
                     </p>
                     <AccountForm
                         action="Sign up"
@@ -43,7 +43,7 @@ function SignUpPage() {
                 </>
             ) : (
                 <p className="mt-2 text-muted-foreground">
-                    Sign-ups are closed for now, while we build review of edits. They’ll open once anyone’s edits can be
+                    Sign-ups are closed for now, while we build review of edits. They'll open once anyone's edits can be
                     checked before they go live.
                 </p>
             )}

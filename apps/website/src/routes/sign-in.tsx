@@ -30,12 +30,12 @@ function SignInPage() {
                     const { error } = await authClient.signIn.email({ email, password });
                     if (error) {
                         if (error.status === 403) {
-                            return 'Verify your email first: we’ve sent you a new link.';
+                            return "Verify your email first: we've sent you a new link.";
                         }
                         if (error.status === 429) {
                             return 'Too many tries. Wait a minute, then try again.';
                         }
-                        return 'That email and password don’t match.';
+                        return "That email and password don't match.";
                     }
                     await router.invalidate();
                     await router.navigate({ to: redirect ?? '/' });

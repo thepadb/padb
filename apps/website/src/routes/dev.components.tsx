@@ -33,8 +33,8 @@ type Errors = Record<string, string>;
 
 function validate(values: Record<string, unknown>): Errors {
     const errors: Errors = {};
-    if (!String(values.name ?? '').trim()) errors.name = 'Enter the Park’s name.';
-    if (!values.status) errors.status = 'Choose the Park’s Status.';
+    if (!String(values.name ?? '').trim()) errors.name = "Enter the Park's name.";
+    if (!values.status) errors.status = "Choose the Park's Status.";
     if (!values.country) errors.country = 'Choose the country the Park is in.';
     return errors;
 }
@@ -166,7 +166,7 @@ function SampleForm() {
                 <Field name="original_name">
                     <FieldLabel>Original Name</FieldLabel>
                     <Input placeholder="In the language the Park uses" />
-                    <FieldDescription>Leave blank if it’s the same as the name.</FieldDescription>
+                    <FieldDescription>Leave blank if it's the same as the name.</FieldDescription>
                 </Field>
             </Example>
             <Example title="Select">
