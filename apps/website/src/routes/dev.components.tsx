@@ -8,8 +8,18 @@ import { PartialDatePicker } from '@/components/partial-date-picker';
 import { type Preview, PreviewLink } from '@/components/preview-card';
 import { Facts } from '@/components/sheet';
 import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -54,6 +64,24 @@ function ComponentsPage() {
                         <Button variant="outline">Cancel</Button>
                         <Button variant="ghost">Edit</Button>
                         <Button disabled>Saving</Button>
+                    </div>
+                </Example>
+                <Example title="Avatar and Dropdown Menu">
+                    <div className="flex items-center gap-3">
+                        <Avatar>
+                            <AvatarFallback aria-hidden="true">H</AvatarFallback>
+                        </Avatar>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger render={<Button variant="outline" />}>Open menu</DropdownMenuTrigger>
+                            <DropdownMenuContent className="w-56">
+                                <DropdownMenuGroup>
+                                    <DropdownMenuLabel>hollowmere_fan</DropdownMenuLabel>
+                                </DropdownMenuGroup>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem>Settings</DropdownMenuItem>
+                                <DropdownMenuItem>Sign out</DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 </Example>
                 <Example title="Preview Card">

@@ -20,6 +20,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
     await expect(sheet(page).getByRole('heading', { level: 1, name: 'Components' })).toBeVisible();
     await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText([
         'Button',
+        'Avatar and Dropdown Menu',
         'Preview Card',
         'Field and text input',
         'Select',
@@ -28,6 +29,20 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Checkbox',
     ]);
     await expectShell(page);
+});
+
+test('the dropdown menu opens by keyboard, moves with the arrows, and Escape gives focus back', async ({ page }) => {
+    await goHydrated(page);
+    const trigger = sheet(page).getByRole('button', { name: 'Open menu' });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out']);
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
 });
 
 test('a checkbox is named by its label, and ticked by clicking either', async ({ page }) => {
@@ -451,8 +466,8 @@ test.describe('the Preview Card', () => {
 
     test('opens when the link is focused by keyboard, and Escape closes it', async ({ page }) => {
         await goHydrated(page);
-        await sheet(page).getByRole('button', { name: 'Edit' }).focus();
-        // Past the disabled button to the first link
+        await sheet(page).getByRole('button', { name: 'Open menu' }).focus();
+        // From the menu's button, the last before the Preview Card, to the first link
         await page.keyboard.press('Tab');
         await expect(link(page, 'Hollowmere Resort')).toBeFocused();
         await expect(card(page, 'Hollowmere Resort')).toBeVisible();
