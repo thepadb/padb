@@ -244,6 +244,61 @@ async fn the_system_contributor_saves_from_the_command_line(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn the_command_line_creates_many_parks_at_once(db: PgPool) {
+    let blackpool =
+        json!({ "name_history": [{ "name": "Blackpool Pleasure Beach" }], "country": "GB" });
+    let saved = system(&db, &["create-park"], &json!([new_park(), blackpool]))
+        .await
+        .unwrap();
+    let names: Vec<&str> = saved
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|park| park["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Alton Towers", "Blackpool Pleasure Beach"]);
+    let authors: Vec<String> = revisions(&db)
+        .await
+        .into_iter()
+        .map(|revision| revision.username)
+        .collect();
+    assert_eq!(authors, ["system", "system"]);
+}
+
+#[sqlx::test]
+async fn many_parks_are_saved_until_one_is_refused(db: PgPool) {
+    // Read whole before any is saved, so one that can't be read saves none
+    let unreadable = json!({ "name_history": [{ "name": "Nowhere" }], "country": "XX" });
+    let refused = system(&db, &["create-park"], &json!([new_park(), unreadable]))
+        .await
+        .unwrap_err();
+    // Where in the input, too, for long imports
+    assert!(
+        refused.starts_with(
+            r#"[1].country: "XX" is not an ISO 3166-1 alpha-2 country code at line 1"#
+        ),
+        "{refused}"
+    );
+    assert!(revisions(&db).await.is_empty());
+
+    // A new Park's Areas can't have IDs yet, which only saving finds
+    let with_area_id = json!({
+        "name_history": [{ "name": "Somewhere" }],
+        "country": "GB",
+        "areas": [{ "id": Uuid::now_v7(), "name": "Forbidden Valley" }],
+    });
+    let refused = system(
+        &db,
+        &["create-park"],
+        &json!([new_park(), with_area_id, new_park()]),
+    )
+    .await
+    .unwrap_err();
+    assert!(refused.starts_with("[1]: Area "), "{refused}");
+    assert_eq!(revisions(&db).await.len(), 1);
+}
+
+#[sqlx::test]
 async fn the_command_line_explains_what_it_refuses(db: PgPool) {
     let unknown = system(&db, &["delete-park"], &json!({})).await.unwrap_err();
     assert!(unknown.contains("create-park"), "{unknown}");

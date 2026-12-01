@@ -49,7 +49,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let mut input = String::new();
         std::io::stdin().read_to_string(&mut input)?;
-        let db = connect().await?;
+        // Not migrated: the API applies migrations as it starts (ADR 0017), so run it once before importing
+        let db = PgPool::connect(&database_url()?).await?;
         println!("{}", padb_api::system::run(&db, rest, &input).await?);
         return Ok(());
     }
@@ -88,10 +89,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn database_url() -> Result<String, &'static str> {
+    env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is not set")
+}
+
 /// The database at `DATABASE_URL`, migrated.
 async fn connect() -> Result<PgPool, Box<dyn std::error::Error>> {
-    let database_url = env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is not set")?;
-    let db = PgPool::connect(&database_url).await?;
+    let db = PgPool::connect(&database_url()?).await?;
     // See ADR 0017
     sqlx::migrate!("./migrations").run(&db).await?;
     Ok(db)
