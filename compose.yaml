@@ -24,6 +24,13 @@ services:
             timeout: 5s
             retries: 15
 
+    # Catches every email locally: SMTP on 1025, and the inbox at http://localhost:8025
+    mailpit:
+        image: axllent/mailpit:v1.34.0
+        ports:
+            - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+            - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+
     # The deployed images, run locally with `just docker-up`; left out of `just serve`
     api:
         profiles: [app]
@@ -32,7 +39,8 @@ services:
             dockerfile: apps/api/Dockerfile
         image: ghcr.io/thepadb/padb-api:local
         environment:
-            DATABASE_URL: postgres://padb:padb@db:5432/padb
+            # Roles from db/roles.sql, which `just serve` applies
+            DATABASE_URL: postgres://padb_api:padb@db:5432/padb
         ports:
             # Public only; the internal port stays on the Compose network. See ADR 0014
             - "127.0.0.1:${API_PORT:-3000}:3000"
@@ -51,10 +59,18 @@ services:
         image: ghcr.io/thepadb/padb-website:local
         environment:
             API_URL: http://api:3000
+            AUTH_DATABASE_URL: postgres://padb_website:padb@db:5432/padb
+            BETTER_AUTH_URL: http://localhost:${WEBSITE_PORT:-3100}
+            BETTER_AUTH_SECRET: local-only-secret-not-for-any-deployed-site
+            SMTP_HOST: mailpit
+            SMTP_PORT: "1025"
+            EMAIL_FROM: PADB <noreply@localhost>
+            SIGNUPS_OPEN: "true"
         ports:
             - "127.0.0.1:${WEBSITE_PORT:-3100}:3100"
         depends_on:
             - api
+            - mailpit
 
 volumes:
     db-data:

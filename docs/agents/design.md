@@ -35,7 +35,7 @@ A new colour is a new token, light and dark, added to `styles.css`, never a one-
 
 Every page renders inside `Shell` (`src/components/shell.tsx`), applied once in `__root.tsx`:
 
-* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"). The active item uses `secondary`.
+* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"). The active item uses `secondary`. At the right, a Sign in link, or once signed in, the account's email (truncated to fit) and a `ghost` Sign out `Button`.
 * **Browse tree**: on the left from `lg`, beside the sheet (below). Below `lg` it is hidden, and the bottom nav's Browse opens it (see Mobile).
 * **Sheet**: the `main` landmark, a white card on the grey pane. A page renders its content straight into it and never adds its own `main`. Its `h1` is the page's name.
 * **Footer**: licences and the link to the running commit (ADR 0011).
@@ -131,6 +131,7 @@ The form components live in `src/components/ui`, added with the shadcn CLI (see 
 | `Select`, with `SelectTrigger`, `SelectValue`, `SelectContent` and `SelectItem` | One of a short fixed list, about a dozen or fewer, e.g. a Status. Pass `alignItemWithTrigger={false}` to `SelectContent` so the list opens below the field. |
 | `PartialDatePicker` (`src/components/partial-date-picker.tsx`) | A Partial Date, e.g. when a Status began. Never a text input or a native date input for one. See below. |
 | `Combobox`, with `ComboboxInput`, `ComboboxContent`, `ComboboxEmpty`, `ComboboxList` and `ComboboxItem` | One of a long fixed list, filtered as you type, e.g. a country. Its button stays out of the tab order, as in WAI-ARIA's combobox pattern; ↓ opens the list. `CountryCombobox` (`src/components/country-combobox.tsx`) lists every country the API accepts with its flag, and submits its code. Never for free text. |
+| `AccountForm` (`src/components/account-form.tsx`) | An email and password, for signing up and signing in. Email is a text input with `inputMode="email"`, not `type="email"`, so our message shows when it's wrong rather than the browser's. A failure the server reports, e.g. a wrong password, shows above the button as a `role="alert"`, never beside a field it can't pin on. |
 
 ### The Partial Date picker
 

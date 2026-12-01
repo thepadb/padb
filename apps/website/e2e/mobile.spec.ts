@@ -95,6 +95,9 @@ const pages = [
     { name: 'Parks list', path: () => '/parks' },
     { name: 'not found', path: () => '/no-such-page' },
     { name: 'components', path: () => '/dev/components' },
+    { name: 'sign-up', path: () => '/sign-up' },
+    { name: 'sign-in', path: () => '/sign-in' },
+    { name: 'check your email', path: () => '/check-your-email?email=someone@example.com' },
 ];
 
 /** Every link, button and field a person can see under 44px a side; the skip link only shows once focused. */

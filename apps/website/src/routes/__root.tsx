@@ -3,6 +3,7 @@ import { cn } from 'cn';
 import { BrowseTree, BrowseTreePages, getTreeParks } from '@/components/browse-tree';
 import { Shell } from '@/components/shell';
 import { pageHeading, textLink, touchTarget } from '@/components/text';
+import { getViewer } from '@/lib/session';
 import appCss from '@/styles.css?url';
 
 export const Route = createRootRoute({
@@ -14,6 +15,8 @@ export const Route = createRootRoute({
         ],
         links: [{ rel: 'stylesheet', href: appCss }],
     }),
+    // On every navigation, so signing in or out shows at once
+    beforeLoad: async () => ({ viewer: await getViewer() }),
     // The tree's open levels arrive with the page, fetched once; the tree keeps what it loads after that itself
     loader: async () => ({ treeParks: await getTreeParks({ data: undefined }) }),
     staleTime: Number.POSITIVE_INFINITY,
@@ -23,6 +26,7 @@ export const Route = createRootRoute({
 
 function RootDocument() {
     const { treeParks } = Route.useLoaderData();
+    const { viewer } = Route.useRouteContext();
     return (
         <html lang="en-GB">
             <head>
@@ -30,7 +34,7 @@ function RootDocument() {
             </head>
             <body>
                 <BrowseTreePages firstPage={treeParks}>
-                    <Shell tree={<BrowseTree />}>
+                    <Shell tree={<BrowseTree />} viewer={viewer}>
                         <Outlet />
                     </Shell>
                 </BrowseTreePages>
