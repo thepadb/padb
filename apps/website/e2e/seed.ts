@@ -7,18 +7,23 @@ import { databaseUrl } from './servers';
 /** The API binary, built by the Playwright config's `cargo run` before any test starts. */
 const apiBinary = fileURLToPath(new URL('../../../target/debug/padb-api', import.meta.url));
 
-/** Saves `parks` in turn as the system Contributor through `padb-api system`, never over HTTP. See ADR 0014 */
-function createAsSystem(parks: Array<NewPark>): Promise<Array<Park>> {
+/** Runs the API binary with `args` against the e2e database, sending it `input`, returning what it printed. */
+function runApi(args: Array<string>, input = ''): Promise<string> {
     return new Promise((resolve, reject) => {
         const child = execFile(
             apiBinary,
-            ['system', 'create-park'],
+            args,
             { env: { ...process.env, DATABASE_URL: databaseUrl } },
             (error, stdout, stderr) =>
-                error ? reject(new Error(`padb-api system failed: ${stderr}`)) : resolve(JSON.parse(stdout)),
+                error ? reject(new Error(`padb-api ${args[0]} failed: ${stderr}`)) : resolve(stdout),
         );
-        child.stdin?.end(JSON.stringify(parks));
+        child.stdin?.end(input);
     });
+}
+
+/** Saves `parks` in turn as the system Contributor through `padb-api system`, never over HTTP. See ADR 0014 */
+async function createAsSystem(parks: Array<NewPark>): Promise<Array<Park>> {
+    return JSON.parse(await runApi(['system', 'create-park'], JSON.stringify(parks)));
 }
 
 /** Parks asked for since the last batch was sent, each with what to do once it's saved. */
@@ -64,4 +69,9 @@ export async function addPark(park: SeedPark): Promise<Park> {
         ],
         areas: park.areas,
     });
+}
+
+/** Runs `padb-api admin` with `args`, as the maintainer would, e.g. `['ban', username]`. */
+export async function admin(args: Array<string>): Promise<void> {
+    await runApi(['admin', ...args]);
 }
