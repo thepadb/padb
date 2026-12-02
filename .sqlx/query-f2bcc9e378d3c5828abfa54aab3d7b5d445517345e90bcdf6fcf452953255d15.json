@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contributor\n         SET username = $2 || right(replace(id::text, '-', ''), 12), auth_user_id = NULL\n         WHERE auth_user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2bcc9e378d3c5828abfa54aab3d7b5d445517345e90bcdf6fcf452953255d15"
+}

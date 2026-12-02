@@ -107,12 +107,7 @@ pub async fn patch_json_as(
 
 /// A GET sent with `token` as its bearer token, when there is one.
 pub async fn get_json_as(router: Router, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
-    let mut request = Request::get(uri);
-    if let Some(token) = token {
-        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
-    }
-    let (status, body) = send(router, request.body(Body::empty()).unwrap()).await;
-    (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+    send_as(router, Request::get(uri), token, Body::empty()).await
 }
 
 /// A POST sent with `token` as its bearer token, when there is one.
@@ -125,6 +120,11 @@ pub async fn post_json_as(
     send_json(router, Method::POST, uri, token, body).await
 }
 
+/// A DELETE sent with `token` as its bearer token, when there is one.
+pub async fn delete_as(router: Router, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
+    send_as(router, Request::delete(uri), token, Body::empty()).await
+}
+
 async fn send_json(
     router: Router,
     method: Method,
@@ -132,15 +132,24 @@ async fn send_json(
     token: Option<&str>,
     body: &Value,
 ) -> (StatusCode, Value) {
-    let mut request = Request::builder()
+    let request = Request::builder()
         .method(method)
         .uri(uri)
         .header(header::CONTENT_TYPE, "application/json");
+    send_as(router, request, token, Body::from(body.to_string())).await
+}
+
+/// `request` with `body`, sent with `token` as its bearer token when there is one, answering its JSON (null if none).
+async fn send_as(
+    router: Router,
+    mut request: axum::http::request::Builder,
+    token: Option<&str>,
+    body: Body,
+) -> (StatusCode, Value) {
     if let Some(token) = token {
         request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
     }
-    let request = request.body(Body::from(body.to_string())).unwrap();
-    let (status, body) = send(router, request).await;
+    let (status, body) = send(router, request.body(body).unwrap()).await;
     (status, serde_json::from_str(&body).unwrap_or(Value::Null))
 }
 

@@ -38,7 +38,16 @@ export interface paths {
         get: operations["get_my_contributor"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete your account
+         * @description Anonymises your Contributor: its username becomes `deleted-` and the last 12 hex digits of its ID, the random part
+         *     of a UUIDv7 (ADR 0008), and it's no longer linked to your Better Auth user, so your token can no longer save. Your
+         *     Revisions stay, shown under that username. Writes no Revision and no Change Feed entry.
+         *
+         *     Anyone signed in may, whatever their terms or ban. Answers `204` with no Contributor to anonymise too, so the
+         *     website can retry deleting the Better Auth user after this. See ADR 0013
+         */
+        delete: operations["delete_my_contributor"];
         options?: never;
         head?: never;
         /**
@@ -364,6 +373,33 @@ export interface operations {
             };
             /** @description You have not onboarded yet */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_my_contributor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your Contributor, if you had one, is anonymised */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid token was sent */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

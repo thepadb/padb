@@ -289,6 +289,39 @@ pub async fn update_my_contributor(
     Ok(Json(renamed))
 }
 
+/// Delete your account
+///
+/// Anonymises your Contributor: its username becomes `deleted-` and the last 12 hex digits of its ID, the random part
+/// of a UUIDv7 (ADR 0008), and it's no longer linked to your Better Auth user, so your token can no longer save. Your
+/// Revisions stay, shown under that username. Writes no Revision and no Change Feed entry.
+///
+/// Anyone signed in may, whatever their terms or ban. Answers `204` with no Contributor to anonymise too, so the
+/// website can retry deleting the Better Auth user after this. See ADR 0013
+#[utoipa::path(
+    delete,
+    path = "/contributors/me",
+    security(("bearer" = [])),
+    responses(
+        (status = 204, description = "Your Contributor, if you had one, is anonymised"),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+    ),
+)]
+pub async fn delete_my_contributor(
+    State(db): State<PgPool>,
+    caller: Caller,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query!(
+        "UPDATE contributor
+         SET username = $2 || right(replace(id::text, '-', ''), 12), auth_user_id = NULL
+         WHERE auth_user_id = $1",
+        caller.user_id,
+        DELETED_USERNAME_PREFIX,
+    )
+    .execute(&db)
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// What accepting changed contributor terms sends.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
