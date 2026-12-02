@@ -1,6 +1,6 @@
 import type { NameHistoryEntry } from '@padb/api-client';
 import { describe, expect, it } from 'vitest';
-import { historyAfter, saveErrors, statusHistoryOf } from './park-save';
+import { historyAfter, saveErrors, statusHistoryOf, termsOutdated } from './park-save';
 
 describe('saveErrors', () => {
     it('puts a blank name beside the name, saying how to fix it', () => {
@@ -63,6 +63,13 @@ describe('saveErrors', () => {
         expect(saveErrors(403, { error: 'Your account is banned from editing.', code: 'banned' })).toEqual({
             failure: 'Your account is banned from editing.',
         });
+    });
+
+    it('marks a refusal for old contributor terms, so the terms can be asked for', () => {
+        const errors = saveErrors(403, { error: 'The contributor terms have changed.', code: 'terms_outdated' });
+        expect(errors).toEqual({ failure: 'The contributor terms have changed.', code: 'terms_outdated' });
+        expect(termsOutdated(errors)).toBe(true);
+        expect(termsOutdated(saveErrors(403, { error: 'Banned.', code: 'banned' }))).toBe(false);
     });
 
     it('asks to sign in again when the token is refused', () => {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { accountInitial, canEdit, usernameFrom } from './viewer';
+import { accountInitial, canEdit, needsTerms, termsOutdatedFrom, usernameFrom, type Viewer } from './viewer';
+
+/** A signed-in viewer, on the current terms unless told otherwise. */
+function viewer(username: string | null | undefined, termsOutdated = false): NonNullable<Viewer> {
+    return { email: 'a@example.com', username, termsOutdated };
+}
 
 describe('usernameFrom', () => {
     it('is the username once they have onboarded', () => {
@@ -17,26 +22,52 @@ describe('usernameFrom', () => {
     });
 });
 
+describe('termsOutdatedFrom', () => {
+    it('is true only for a Contributor who accepted another version than `current`', () => {
+        expect(termsOutdatedFrom({ status: 200, username: 'alice', termsVersion: '2026-12-01' }, '2027-01-01')).toBe(
+            true,
+        );
+        expect(termsOutdatedFrom({ status: 200, username: 'alice', termsVersion: '2027-01-01' }, '2027-01-01')).toBe(
+            false,
+        );
+    });
+
+    it("is false before onboarding, or when the internal API can't say, so no page asks for terms on that", () => {
+        expect(termsOutdatedFrom({ status: 404 }, '2027-01-01')).toBe(false);
+        expect(termsOutdatedFrom({ status: 503 }, '2027-01-01')).toBe(false);
+        expect(termsOutdatedFrom('unreachable', '2027-01-01')).toBe(false);
+    });
+});
+
 describe('canEdit', () => {
     it('lets only someone onboarded edit', () => {
-        expect(canEdit({ email: 'a@example.com', username: 'alice' })).toBe(true);
-        expect(canEdit({ email: 'a@example.com', username: null })).toBe(false);
-        expect(canEdit({ email: 'a@example.com', username: undefined })).toBe(false);
+        expect(canEdit(viewer('alice'))).toBe(true);
+        expect(canEdit(viewer(null))).toBe(false);
+        expect(canEdit(viewer(undefined))).toBe(false);
         expect(canEdit(null)).toBe(false);
+    });
+});
+
+describe('needsTerms', () => {
+    it('asks only an onboarded Contributor on old terms to accept the current ones', () => {
+        expect(needsTerms(viewer('alice', true))).toBe(true);
+        expect(needsTerms(viewer('alice'))).toBe(false);
+        expect(needsTerms(viewer(null))).toBe(false);
+        expect(needsTerms(null)).toBe(false);
     });
 });
 
 describe('accountInitial', () => {
     it("is the username's first letter, capitalised", () => {
-        expect(accountInitial({ email: 'a@example.com', username: 'justcarty' })).toBe('J');
+        expect(accountInitial(viewer('justcarty'))).toBe('J');
     });
 
     it('falls back to the email before onboarding, or when the API cannot say', () => {
-        expect(accountInitial({ email: 'bea@example.com', username: null })).toBe('B');
-        expect(accountInitial({ email: 'bea@example.com', username: undefined })).toBe('B');
+        expect(accountInitial({ ...viewer(null), email: 'bea@example.com' })).toBe('B');
+        expect(accountInitial({ ...viewer(undefined), email: 'bea@example.com' })).toBe('B');
     });
 
     it('keeps a character outside the BMP whole', () => {
-        expect(accountInitial({ email: '😀@example.com', username: null })).toBe('😀');
+        expect(accountInitial({ ...viewer(null), email: '😀@example.com' })).toBe('😀');
     });
 });

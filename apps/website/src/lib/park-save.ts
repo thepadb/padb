@@ -17,7 +17,15 @@ export type EntryPath = `${List}[${number}].${string}`;
  * Why a save was refused: beside the fact at fault, and the entry too when the refusal names one, or as a failure of
  * the whole save.
  */
-export type ParkErrors = Partial<Record<Fact | 'failure', string>> & { [path: EntryPath]: string };
+export type ParkErrors = Partial<Record<Fact | 'failure', string>> & { [path: EntryPath]: string } & {
+    /** Set when the Contributor must accept the current contributor terms before saving. See ADR 0013 */
+    code?: 'terms_outdated';
+};
+
+/** Whether a save was refused because the Contributor is on old contributor terms. */
+export function termsOutdated(errors: ParkErrors): boolean {
+    return errors.code === 'terms_outdated';
+}
 
 /** How a history changed: an entry was added after the others, or the last one was wrong. */
 export type HistoryChange = 'add' | 'fix';
@@ -42,6 +50,7 @@ const reworded: Partial<Record<Fact, [RegExp, string]>> = {
 export function saveErrors(status: number, error: { error: string; code?: string | null } | undefined): ParkErrors {
     if (status === 401) return { failure: 'Sign in again, then save.' };
     if (!error || status >= 500) return { failure: 'Something went wrong. Try again.' };
+    if (status === 403 && error.code === 'terms_outdated') return { failure: error.error, code: 'terms_outdated' };
     // Refused bodies are worded `path: message`
     const [, path, message] = /^([\w.[\]]+): (.*)$/s.exec(error.error) ?? [];
     const fact = path ? facts.find(([pattern]) => pattern.test(path))?.[1] : undefined;
