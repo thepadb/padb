@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { header, newClientAddress, onboard, password, signOut, signUp } from './accounts';
 import { expectAccessible, expectShell } from './expectations';
 import { linkEmailedTo, newEmail } from './mail';
+import { editing, heading, section, sheet } from './park-sheet';
 import { addPark } from './seed';
 import { expect, test } from './test';
 import { parkParam } from '@/lib/park';
@@ -15,22 +16,10 @@ test.beforeEach(async ({ page }) => {
     await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClientAddress() });
 });
 
-const sheet = (page: Page) => page.getByRole('main');
-const heading = (page: Page) => sheet(page).getByRole('heading', { level: 1 });
-/** A section of the sheet by its title, e.g. "Name History". */
-const section = (page: Page, title: string) =>
-    sheet(page).locator('section', { has: page.getByRole('heading', { level: 2, name: new RegExp(`^${title}`) }) });
 const countryFact = (page: Page) => sheet(page).getByRole('definition');
 
 async function newPark(name = 'Editable Park'): Promise<Park> {
     return addPark({ name, country: 'GB', name_history: [{ name: 'Old Fields', first_used: '1924' }] });
-}
-
-/** Opens `park`'s page as someone onboarded. */
-async function editing(page: Page, park: Park) {
-    await onboard(page, newEmail());
-    await page.goto(`/parks/${parkParam(park)}`);
-    await expect(sheet(page).getByRole('button', { name: 'Edit name' })).toBeVisible();
 }
 
 /** Picks the first country matching `typed` in the combobox `name`. */
@@ -80,7 +69,7 @@ test('a blank name and a missing Country show errors beside them', async ({ page
 test('"It was renamed" adds a Name History entry, prefilled with the current name', async ({ page }) => {
     const park = await newPark();
     await editing(page, park);
-    await sheet(page).getByRole('button', { name: 'Edit name' }).click();
+    await sheet(page).getByRole('button', { name: 'Edit name', exact: true }).click();
     await sheet(page).getByRole('button', { name: 'It was renamed' }).click();
     const form = sheet(page).getByRole('form', { name: 'Rename' });
     // The current name, struck through, beside the new one
@@ -92,7 +81,7 @@ test('"It was renamed" adds a Name History entry, prefilled with the current nam
 
     await expect(heading(page)).toHaveText(`${park.name} Resort`);
     await expect(form).toBeHidden();
-    await expect(sheet(page).getByRole('button', { name: 'Edit name' })).toBeFocused();
+    await expect(sheet(page).getByRole('button', { name: 'Edit name', exact: true })).toBeFocused();
     const rows = section(page, 'Name History').getByRole('row');
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(2)).toContainText(park.name);
@@ -103,7 +92,7 @@ test('"It was renamed" adds a Name History entry, prefilled with the current nam
 test('"Fix a mistake" corrects the last Name History entry', async ({ page }) => {
     const park = await newPark('Misspelt Prak');
     await editing(page, park);
-    await sheet(page).getByRole('button', { name: 'Edit name' }).click();
+    await sheet(page).getByRole('button', { name: 'Edit name', exact: true }).click();
     await sheet(page).getByRole('button', { name: 'Fix a mistake' }).click();
     const form = sheet(page).getByRole('form', { name: 'Fix the name' });
     await form.getByLabel('Name').fill(park.name.replace('Prak', 'Park'));
@@ -119,7 +108,7 @@ test('"Fix a mistake" corrects the last Name History entry', async ({ page }) =>
 test('a blank name shows its error beside the name, and saves nothing', async ({ page }) => {
     const park = await newPark();
     await editing(page, park);
-    await sheet(page).getByRole('button', { name: 'Edit name' }).click();
+    await sheet(page).getByRole('button', { name: 'Edit name', exact: true }).click();
     await sheet(page).getByRole('button', { name: 'Fix a mistake' }).click();
     const form = sheet(page).getByRole('form', { name: 'Fix the name' });
     await form.getByLabel('Name').fill('');
@@ -127,7 +116,7 @@ test('a blank name shows its error beside the name, and saves nothing', async ({
     await expect(form.getByLabel('Name')).toHaveAccessibleDescription(/Enter the Park’s name\./);
     await form.getByRole('button', { name: 'Cancel' }).click();
     await expect(heading(page)).toHaveText(park.name);
-    await expect(sheet(page).getByRole('button', { name: 'Edit name' })).toBeFocused();
+    await expect(sheet(page).getByRole('button', { name: 'Edit name', exact: true })).toBeFocused();
 });
 
 test('changing the country updates the sheet in place', async ({ page }) => {
@@ -189,7 +178,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             test('passes axe with a fact being edited', async ({ page }) => {
                 const park = await newPark();
                 await editing(page, park);
-                await sheet(page).getByRole('button', { name: 'Edit name' }).click();
+                await sheet(page).getByRole('button', { name: 'Edit name', exact: true }).click();
                 await expectAccessible(page);
                 await sheet(page).getByRole('button', { name: 'It was renamed' }).click();
                 await sheet(page).getByRole('button', { name: 'Edit country' }).click();
@@ -200,7 +189,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             test('passes axe fixing a mistake in the name', async ({ page }) => {
                 const park = await newPark();
                 await editing(page, park);
-                await sheet(page).getByRole('button', { name: 'Edit name' }).click();
+                await sheet(page).getByRole('button', { name: 'Edit name', exact: true }).click();
                 await sheet(page).getByRole('button', { name: 'Fix a mistake' }).click();
                 await expect(sheet(page).getByRole('form', { name: 'Fix the name' })).toBeVisible();
                 await expectAccessible(page);
