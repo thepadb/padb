@@ -11,6 +11,7 @@ import { UsernameField } from '@/components/username-field';
 import { failureMessage } from '@/lib/account-messages';
 import { authClient } from '@/lib/auth-client';
 import { changeUsername } from '@/lib/settings';
+import { useAccountAction } from '@/lib/use-account-action';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usernameProblem } from '@/lib/username';
 import { canEdit } from '@/lib/viewer';
@@ -139,8 +140,7 @@ function PasswordForm() {
 function SignOutEverywhere() {
     const router = useRouter();
     const hydrated = useHydrated();
-    const [failure, setFailure] = useState('');
-    const [busy, setBusy] = useState(false);
+    const { busy, failure, run } = useAccountAction();
     return (
         <>
             <p className={quietNote}>Signs you out on every device and browser, this one too.</p>
@@ -153,11 +153,7 @@ function SignOutEverywhere() {
                         disabled={busy}
                         focusableWhenDisabled
                         onClick={async () => {
-                            setFailure('');
-                            setBusy(true);
-                            const { error } = await authClient.revokeSessions();
-                            setBusy(false);
-                            if (error) return setFailure(failureMessage(error));
+                            if (!(await run(() => authClient.revokeSessions(), failureMessage))) return;
                             await router.navigate({ to: '/' });
                             await router.invalidate();
                         }}
