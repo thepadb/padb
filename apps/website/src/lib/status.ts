@@ -88,3 +88,6 @@ export function statusLine(history: Array<StatusHistoryEntry>): string | null {
 
 /** Every Status, in the order a record usually moves through them. */
 export const statuses = Object.keys(statusNames) as Array<Status>;
+
+/** Every Status with its name, as a `Select`'s items. */
+export const statusItems = statuses.map(value => ({ value, label: statusName(value) }));
