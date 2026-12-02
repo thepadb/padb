@@ -1,6 +1,6 @@
 name: Deploy
 
-# The only workflow that references secrets, and it runs only on pushes to main
+# Runs only on pushes to main; `release.yml`, on `v*` tags, is the only other workflow that references secrets
 on:
     push:
         branches: [main]
