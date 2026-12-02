@@ -289,6 +289,87 @@ pub async fn update_my_contributor(
     Ok(Json(renamed))
 }
 
+/// What accepting changed contributor terms sends.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TermsAcceptance {
+    /// The version of the contributor terms accepted; only the current one is
+    #[schema(example = "2026-12-01")]
+    pub terms_version: String,
+}
+
+/// Accept the current contributor terms
+///
+/// For an onboarded Contributor answered `403` `terms_outdated` once the terms changed: records the current version
+/// accepted, so their saves succeed again. Refused while they're banned. See ADR 0013
+#[utoipa::path(
+    post,
+    path = "/contributors/me/terms",
+    request_body = TermsAcceptance,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "Your Contributor, on the current terms", body = Contributor),
+        (status = 400, description = "The body is not JSON", body = ErrorBody),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 403, description = "You may not accept them: `code` is `no_contributor` or `banned`", body = ErrorBody),
+        (status = 422, description = "The terms version is not current (`field` is `terms_version`)", body = ErrorBody),
+    ),
+)]
+pub async fn accept_terms(
+    State(db): State<PgPool>,
+    State(TermsVersion(current)): State<TermsVersion>,
+    caller: Caller,
+    acceptance: Result<Json<TermsAcceptance>, JsonRejection>,
+) -> Result<Json<Contributor>, ApiError> {
+    let Json(TermsAcceptance { terms_version }) = acceptance?;
+    if terms_version != *current {
+        return Err(ApiError::InvalidField(
+            "terms_version",
+            "These terms have changed. Reload the page to read the current ones.".to_owned(),
+        ));
+    }
+    // A row with no terms accepted was made before onboarding existed, so it hasn't onboarded
+    let banned = sqlx::query_scalar!(
+        r#"SELECT banned_at IS NOT NULL AS "banned!" FROM contributor
+         WHERE auth_user_id = $1 AND terms_version IS NOT NULL"#,
+        caller.user_id,
+    )
+    .fetch_optional(&db)
+    .await?
+    .ok_or_else(|| {
+        ApiError::Forbidden(
+            Forbidden::NoContributor,
+            "Choose a username before you accept the terms.".to_owned(),
+        )
+    })?;
+    if banned {
+        return Err(ApiError::Forbidden(
+            Forbidden::Banned,
+            "Your account is banned from editing.".to_owned(),
+        ));
+    }
+    // Accepting again what they're already on keeps when they first did; a ban made since refuses it
+    sqlx::query_as!(
+        Contributor,
+        r#"UPDATE contributor
+         SET terms_accepted_at = CASE WHEN terms_version = $2 THEN terms_accepted_at ELSE now() END,
+             terms_version = $2
+         WHERE auth_user_id = $1 AND banned_at IS NULL
+         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!""#,
+        caller.user_id,
+        terms_version,
+    )
+    .fetch_optional(&db)
+    .await?
+    .map(Json)
+    .ok_or_else(|| {
+        ApiError::Forbidden(
+            Forbidden::Banned,
+            "Your account is banned from editing.".to_owned(),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{DELETED_USERNAME_PREFIX, RESERVED_USERNAMES, Username};

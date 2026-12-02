@@ -18,6 +18,17 @@ pub fn internal_router(db: PgPool) -> Router {
     padb_api::internal_router(db, tokens::config())
 }
 
+/// The internal router, as `internal_router` but with `terms_version` as the current contributor terms.
+pub fn internal_router_with_terms(db: PgPool, terms_version: &str) -> Router {
+    padb_api::internal_router(
+        db,
+        padb_api::InternalConfig {
+            terms_version: terms_version.to_owned(),
+            ..tokens::config()
+        },
+    )
+}
+
 /// The Better Auth user that `post_json` and `patch_json` save as, and their Contributor's username.
 pub const EDITOR: &str = "park-editor";
 pub const EDITOR_USERNAME: &str = "park_editor";

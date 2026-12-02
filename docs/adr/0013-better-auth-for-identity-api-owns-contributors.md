@@ -8,6 +8,6 @@ We chose this over storing roles and usernames in Better Auth's own user table b
 
 Leaving review is recorded, not calculated: `review_passed_at` is set when a Contributor reaches the Accepted threshold (counted from `revision` at that moment) or a Moderator promotes them, and cleared if they are returned to review, so changing the threshold never changes anyone's standing retroactively.
 
-The accepted terms are recorded on `contributor` as `terms_accepted_at` and `terms_version`, set together; the API holds the current version and refuses onboarding with any other. Usernames are unique ignoring case.
+The accepted terms are recorded on `contributor` as `terms_accepted_at` and `terms_version`, set together; the API holds the current version and refuses onboarding with any other. When the version changes, a Contributor on an older one is refused saves (`403 terms_outdated`) until they accept the current one (`POST /contributors/me/terms`), which moves both columns on. Usernames are unique ignoring case.
 
 The boundary between the two rows is enforced by Postgres, not convention: the API and the website connect as separate roles, and the API's cannot read `auth` (ADR 0020).

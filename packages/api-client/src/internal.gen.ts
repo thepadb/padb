@@ -50,6 +50,27 @@ export interface paths {
         patch: operations["update_my_contributor"];
         trace?: never;
     };
+    "/contributors/me/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept the current contributor terms
+         * @description For an onboarded Contributor answered `403` `terms_outdated` once the terms changed: records the current version
+         *     accepted, so their saves succeed again. Refused while they're banned. See ADR 0013
+         */
+        post: operations["accept_terms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/parks": {
         parameters: {
             query?: never;
@@ -237,6 +258,14 @@ export interface components {
             began: string | null;
             status: components["schemas"]["Status"];
         };
+        /** @description What accepting changed contributor terms sends. */
+        TermsAcceptance: {
+            /**
+             * @description The version of the contributor terms accepted; only the current one is
+             * @example 2026-12-01
+             */
+            terms_version: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -403,6 +432,66 @@ export interface operations {
                 };
             };
             /** @description The username breaks a rule (`field` is `username`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept_terms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermsAcceptance"];
+            };
+        };
+        responses: {
+            /** @description Your Contributor, on the current terms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contributor"];
+                };
+            };
+            /** @description The body is not JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not accept them: `code` is `no_contributor` or `banned` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The terms version is not current (`field` is `terms_version`) */
             422: {
                 headers: {
                     [name: string]: unknown;

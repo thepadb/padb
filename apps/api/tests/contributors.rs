@@ -5,8 +5,8 @@ mod common;
 use axum::http::StatusCode;
 use common::tokens::{TERMS_VERSION, Token, token};
 use common::{
-    add_contributor, feed_entries, get_json_as, internal_router, patch_json_as, post_json_as,
-    revisions,
+    add_contributor, feed_entries, get_json_as, internal_router, internal_router_with_terms,
+    patch_json_as, post_json_as, revisions,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -422,4 +422,125 @@ async fn a_contributor_who_never_accepted_terms_can_finish_onboarding(db: PgPool
     let (status, found) = me(&db, "user-1").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(found, created);
+}
+
+/// The terms in force once they change from `TERMS_VERSION`, the version everyone in these tests onboarded on.
+const NEW_TERMS_VERSION: &str = "2027-01-01";
+
+/// What accepting `version` of the terms answers, for `user`, with `NEW_TERMS_VERSION` in force.
+async fn accept_terms(db: &PgPool, user: &str, version: &str) -> (StatusCode, Value) {
+    post_json_as(
+        internal_router_with_terms(db.clone(), NEW_TERMS_VERSION),
+        "/contributors/me/terms",
+        Some(&token(user)),
+        &json!({ "terms_version": version }),
+    )
+    .await
+}
+
+/// What saving a new Park answers, for `user`, with `NEW_TERMS_VERSION` in force.
+async fn save_after_terms_change(db: &PgPool, user: &str) -> (StatusCode, Value) {
+    post_json_as(
+        internal_router_with_terms(db.clone(), NEW_TERMS_VERSION),
+        "/parks",
+        Some(&token(user)),
+        &json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn once_the_terms_change_a_contributor_on_the_old_ones_cannot_save(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    let (status, body) = save_after_terms_change(&db, "user-1").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "terms_outdated");
+}
+
+#[sqlx::test]
+async fn accepting_the_current_terms_lets_a_contributor_save_again(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    sqlx::query(
+        "UPDATE contributor SET terms_accepted_at = '2026-12-01' WHERE auth_user_id = 'user-1'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let (status, accepted) = accept_terms(&db, "user-1", NEW_TERMS_VERSION).await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["username"], "alice");
+    assert_eq!(accepted["terms_version"], NEW_TERMS_VERSION);
+
+    let (status, body) = save_after_terms_change(&db, "user-1").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let accepted_now: bool = sqlx::query_scalar(
+        "SELECT terms_accepted_at > now() - interval '1 minute' FROM contributor WHERE auth_user_id = 'user-1'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(accepted_now, "terms_accepted_at wasn't moved on");
+}
+
+#[sqlx::test]
+async fn accepting_terms_that_are_not_current_is_refused(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    for version in [TERMS_VERSION, "2099-01-01", ""] {
+        let (status, body) = accept_terms(&db, "user-1", version).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{version}: {body}"
+        );
+        assert_eq!(body["field"], "terms_version");
+    }
+    let (status, _) = save_after_terms_change(&db, "user-1").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+/// Accepting terms isn't onboarding: there's no username yet to save with.
+#[sqlx::test]
+async fn accepting_terms_needs_an_onboarded_contributor(db: PgPool) {
+    let (status, body) = accept_terms(&db, "user-1", NEW_TERMS_VERSION).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "no_contributor");
+    // Made before onboarding existed, so with no terms accepted
+    sqlx::query("INSERT INTO contributor (auth_user_id, username) VALUES ('user-2', 'old_name')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (status, body) = accept_terms(&db, "user-2", NEW_TERMS_VERSION).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "no_contributor");
+}
+
+#[sqlx::test]
+async fn accepting_terms_without_a_token_is_refused(db: PgPool) {
+    let (status, _) = post_json_as(
+        internal_router_with_terms(db.clone(), NEW_TERMS_VERSION),
+        "/contributors/me/terms",
+        None,
+        &json!({ "terms_version": NEW_TERMS_VERSION }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// A ban stops accepting changed terms too, so a banned Contributor's terms stay as they were.
+#[sqlx::test]
+async fn a_banned_contributor_cannot_accept_terms(db: PgPool) {
+    onboard(&db, "user-1", &onboarding("alice")).await;
+    sqlx::query("UPDATE contributor SET banned_at = now() WHERE auth_user_id = 'user-1'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (status, body) = accept_terms(&db, "user-1", NEW_TERMS_VERSION).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "banned");
+    let version: String =
+        sqlx::query_scalar("SELECT terms_version FROM contributor WHERE auth_user_id = 'user-1'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(version, TERMS_VERSION);
 }

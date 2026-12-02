@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT banned_at IS NOT NULL AS \"banned!\" FROM contributor\n         WHERE auth_user_id = $1 AND terms_version IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "banned!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f0b711d076a324b0e5743cbaf4eb8da8e8fe3b64c2349b570ce9138f51159491"
+}
