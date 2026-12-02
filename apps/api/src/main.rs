@@ -2,6 +2,7 @@
 //!
 //! `padb-api openapi public` or `padb-api openapi internal` prints that OpenAPI document instead, for generating clients.
 //! `padb-api system ...` saves the JSON on standard input as the system Contributor, for imports and seeding (`padb_api::system`).
+//! `padb-api admin ...` sets a Contributor's role, or bans or unbans them (`padb_api::admin`).
 
 use std::env;
 use std::io::Read;
@@ -52,6 +53,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Not migrated: the API applies migrations as it starts (ADR 0017), so run it once before importing
         let db = PgPool::connect(&database_url()?).await?;
         println!("{}", padb_api::system::run(&db, rest, &input).await?);
+        return Ok(());
+    }
+
+    if let [command, rest @ ..] = args.as_slice()
+        && command == "admin"
+    {
+        // Not migrated, as for `system`
+        let db = PgPool::connect(&database_url()?).await?;
+        // Printed as is: an error returned from `main` is printed quoted and escaped
+        match padb_api::admin::run(&db, rest).await {
+            Ok(said) => println!("{said}"),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
         return Ok(());
     }
 

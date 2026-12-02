@@ -1,0 +1,187 @@
+//! The maintainer's `padb-api admin` commands: setting Contributors' roles, and banning and unbanning them.
+
+mod common;
+
+use axum::http::StatusCode;
+use common::tokens::token;
+use common::{add_contributor, internal_router, post_json_as};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+async fn admin(db: &PgPool, args: &[&str]) -> Result<String, String> {
+    padb_api::admin::run(db, &common::args(args)).await
+}
+
+async fn role_of(db: &PgPool, username: &str) -> String {
+    sqlx::query_scalar("SELECT role::text FROM contributor WHERE username = $1")
+        .bind(username)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+/// What `user` creating a Park is answered with.
+async fn create_park_as(db: &PgPool, user: &str) -> (StatusCode, Value) {
+    post_json_as(
+        internal_router(db.clone()),
+        "/parks",
+        Some(&token(user)),
+        &json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn setting_a_role_changes_a_contributors_role(db: PgPool) {
+    add_contributor(&db, "user-1", "coaster_fan").await;
+    for role in ["trusted_contributor", "moderator", "admin", "contributor"] {
+        // Usernames are unique ignoring case, so any case finds them
+        let said = admin(&db, &["set-role", "Coaster_Fan", role])
+            .await
+            .unwrap();
+        assert_eq!(said, format!("coaster_fan is now {role}"));
+        assert_eq!(role_of(&db, "coaster_fan").await, role);
+    }
+}
+
+#[sqlx::test]
+async fn setting_an_unknown_role_changes_nothing(db: PgPool) {
+    add_contributor(&db, "user-1", "coaster_fan").await;
+    let error = admin(&db, &["set-role", "coaster_fan", "overlord"])
+        .await
+        .unwrap_err();
+    assert!(error.contains("\"overlord\" is not a role"), "{error}");
+    assert!(error.contains("trusted_contributor"), "{error}");
+    assert_eq!(role_of(&db, "coaster_fan").await, "contributor");
+}
+
+/// A ban is checked on every write, so it needs no new sign-in, and the next write after unbanning succeeds.
+#[sqlx::test]
+async fn a_ban_refuses_the_next_write_until_unbanned(db: PgPool) {
+    add_contributor(&db, "user-1", "vandal").await;
+    assert_eq!(create_park_as(&db, "user-1").await.0, StatusCode::CREATED);
+
+    assert_eq!(
+        admin(&db, &["ban", "vandal"]).await.unwrap(),
+        "vandal is banned"
+    );
+    let (status, body) = create_park_as(&db, "user-1").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "banned");
+
+    assert_eq!(
+        admin(&db, &["unban", "vandal"]).await.unwrap(),
+        "vandal is no longer banned"
+    );
+    assert_eq!(create_park_as(&db, "user-1").await.0, StatusCode::CREATED);
+}
+
+/// Banning again keeps when they were first banned.
+#[sqlx::test]
+async fn banning_twice_keeps_the_first_ban(db: PgPool) {
+    add_contributor(&db, "user-1", "vandal").await;
+    admin(&db, &["ban", "vandal"]).await.unwrap();
+    sqlx::query("UPDATE contributor SET banned_at = '2026-01-01' WHERE username = 'vandal'")
+        .execute(&db)
+        .await
+        .unwrap();
+    admin(&db, &["ban", "vandal"]).await.unwrap();
+    let still: bool = sqlx::query_scalar(
+        "SELECT banned_at = '2026-01-01' FROM contributor WHERE username = 'vandal'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(still);
+}
+
+/// Including the system Contributor, which is no one's account, so has no role to give and nothing to ban.
+#[sqlx::test]
+async fn an_unknown_username_is_a_clear_error(db: PgPool) {
+    for args in [
+        ["set-role", "nobody", "admin"].as_slice(),
+        &["ban", "nobody"],
+        &["unban", "nobody"],
+        &["ban", "system"],
+    ] {
+        let error = admin(&db, args).await.unwrap_err();
+        let username = args[1];
+        assert_eq!(
+            error,
+            format!("no Contributor has the username {username:?}"),
+            "{args:?}"
+        );
+    }
+}
+
+#[sqlx::test]
+async fn an_unknown_command_lists_the_commands(db: PgPool) {
+    for args in [
+        ["delete", "vandal"].as_slice(),
+        &["ban"],
+        &["set-role", "vandal"],
+        &[],
+    ] {
+        let error = admin(&db, args).await.unwrap_err();
+        assert!(error.contains("padb-api admin ban <username>"), "{error}");
+    }
+}
+
+/// Every role `set-role` offers is one the database has, and none is left out.
+#[sqlx::test]
+async fn set_role_offers_every_role(db: PgPool) {
+    let roles: Vec<String> = sqlx::query_scalar("SELECT unnest(enum_range(NULL::role))::text")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    assert_eq!(roles, padb_api::admin::ROLES);
+}
+
+/// The binary, as the maintainer runs it, against `db`: what it printed and whether it succeeded.
+async fn run_binary(db: &PgPool, args: &[&str]) -> (bool, String) {
+    let name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    // The test database sits beside the one at `DATABASE_URL`, on the same server
+    let server = std::env::var("DATABASE_URL").unwrap();
+    let (server, _) = server.rsplit_once('/').unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_padb-api"))
+        .arg("admin")
+        .args(args)
+        .env("DATABASE_URL", format!("{server}/{name}"))
+        .output()
+        .unwrap();
+    let printed = if output.status.success() {
+        output.stdout
+    } else {
+        output.stderr
+    };
+    (
+        output.status.success(),
+        String::from_utf8(printed).unwrap().trim_end().to_owned(),
+    )
+}
+
+#[sqlx::test]
+async fn the_binary_runs_each_command(db: PgPool) {
+    add_contributor(&db, "user-1", "coaster_fan").await;
+    for (args, said) in [
+        (
+            ["set-role", "coaster_fan", "admin"].as_slice(),
+            "coaster_fan is now admin",
+        ),
+        (&["ban", "coaster_fan"], "coaster_fan is banned"),
+        (&["unban", "coaster_fan"], "coaster_fan is no longer banned"),
+    ] {
+        assert_eq!(run_binary(&db, args).await, (true, said.to_owned()));
+    }
+    assert_eq!(role_of(&db, "coaster_fan").await, "admin");
+    assert_eq!(
+        run_binary(&db, &["ban", "nobody"]).await,
+        (
+            false,
+            "no Contributor has the username \"nobody\"".to_owned()
+        )
+    );
+}
