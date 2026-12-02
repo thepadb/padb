@@ -69,7 +69,7 @@ The API's SQL is checked at compile time against the database at `DATABASE_URL`,
 
 ### Accounts
 
-People sign up and sign in on the website with Better Auth, by password or a link emailed to them (`/sign-in-link`), and reset a forgotten password by email (`/forgot-password`), whose tables live in the database's `auth` schema (ADR 0013). The website applies their migrations when it starts, and won't start if they fail, as the API does its own. The API and the website connect as different Postgres roles (ADR 0020): `padb_api` owns everything but `auth` and is refused `auth`, and `padb_website` may use only `auth`. `db/roles.sql` creates both and hands `padb_api` anything the superuser made before, and `just serve` runs it every time, so an existing local database is converted on the next start. `just` sets `DATABASE_URL` to `padb_api` and `AUTH_DATABASE_URL` to `padb_website`.
+People sign up and sign in on the website with Better Auth, by password or a link emailed to them (`/sign-in-link`), or with a passkey once they have added one in settings (nobody signs up with one), and reset a forgotten password by email (`/forgot-password`), whose tables live in the database's `auth` schema (ADR 0013). The website applies their migrations when it starts, and won't start if they fail, as the API does its own. The API and the website connect as different Postgres roles (ADR 0020): `padb_api` owns everything but `auth` and is refused `auth`, and `padb_website` may use only `auth`. `db/roles.sql` creates both and hands `padb_api` anything the superuser made before, and `just serve` runs it every time, so an existing local database is converted on the next start. `just` sets `DATABASE_URL` to `padb_api` and `AUTH_DATABASE_URL` to `padb_website`.
 
 Every email the website sends locally lands in Mailpit, at http://localhost:8025. `just website` opens sign-ups; set `SIGNUPS_OPEN=false` to see them closed. The website reads these settings, each required in production:
 
@@ -82,6 +82,7 @@ Every email the website sends locally lands in Mailpit, at http://localhost:8025
 | `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | Its credentials, and `true` for TLS from the start                            | unset                                               |
 | `EMAIL_FROM`                                | Who emails come from, e.g. `PADB <noreply@thepadb.org>`                       | `PADB <noreply@localhost>`                          |
 | `SIGNUPS_OPEN`                              | `true` to let new people sign up; anything else refuses them                  | `false`, or `true` under `just website`             |
+| `PASSKEY_RP_ID`                             | The host passkeys belong to, so each environment offers only its own          | `BETTER_AUTH_URL`'s host, `localhost`               |
 
 After their first sign-in, a person lands on the welcome page (`/welcome`) to choose a public username and accept the contributor terms (`/terms`), which creates their Contributor through the internal API; until then, every page leads there. The website reaches the internal API at `INTERNAL_API_URL` (default `http://localhost:3001`), only from server functions, sending a short-lived JWT from Better Auth's JWT plugin, whose keys it publishes at `/api/auth/jwks` (ADR 0013). The API checks each token against those keys, which it fetches and keeps for an hour, and reads these settings:
 
@@ -90,6 +91,8 @@ After their first sign-in, a person lands on the welcome page (`/welcome`) to ch
 | `AUTH_JWKS_URL` | The website's JWKS, over the private network; plain HTTP only                | `http://localhost:3100/api/auth/jwks`  |
 | `AUTH_ISSUER`   | Who tokens must be issued by: the website's `BETTER_AUTH_URL`, exactly       | `http://localhost:3100`                |
 | `AUTH_AUDIENCE` | Who tokens must be issued for; the website always uses `padb-internal-api`   | `padb-internal-api`                    |
+
+`PASSKEY_RP_ID` is each environment's own host and nothing broader: `localhost` locally, `staging.thepadb.org` on staging and `thepadb.org` in production. A browser offers only passkeys made for the exact host a site asks for, so though `thepadb.org` is a parent of `staging.thepadb.org`, a passkey made on one is never offered on the other. Changing it later strands every passkey already made, so set it once.
 
 The terms' version is in `apps/website/src/lib/terms.ts` and the API's `CURRENT_TERMS_VERSION`; changing the terms' words means changing both, or onboarding is refused.
 
@@ -106,7 +109,7 @@ Staging needs these one-off steps before the first deploy with accounts, run as 
 1. Run `db/roles.sql` (`psql "<superuser URL>" -v ON_ERROR_STOP=1 -f db/roles.sql`). It creates `padb_api` and `padb_website`, gives `padb_api` the database and every existing table, and revokes everyone's access to `auth`, the API's included.
 2. Give both roles real passwords: `ALTER ROLE padb_api PASSWORD '…'` and `ALTER ROLE padb_website PASSWORD '…'`.
 3. Point the API's `DATABASE_URL` at `padb_api`.
-4. Give the website `AUTH_DATABASE_URL` (as `padb_website`), `BETTER_AUTH_URL` (https://staging.thepadb.org), a new `BETTER_AUTH_SECRET`, the SMTP settings and `EMAIL_FROM`, and leave `SIGNUPS_OPEN` unset.
+4. Give the website `AUTH_DATABASE_URL` (as `padb_website`), `BETTER_AUTH_URL` (https://staging.thepadb.org), a new `BETTER_AUTH_SECRET`, the SMTP settings and `EMAIL_FROM`, `PASSKEY_RP_ID` (`staging.thepadb.org`), and leave `SIGNUPS_OPEN` unset.
 5. Give the website `INTERNAL_API_URL`, the API's internal port on the private network (e.g. `http://api:3001`, using the API service's name there).
 6. Give the API `AUTH_JWKS_URL`, the website on the private network (e.g. `http://website:3100/api/auth/jwks`), and `AUTH_ISSUER` (https://staging.thepadb.org, exactly as `BETTER_AUTH_URL`); leave `AUTH_AUDIENCE` unset.
 
