@@ -111,7 +111,7 @@ To make yourself an Admin locally, run `just dev`, sign up on the website, choos
 
 In production, run the same commands inside the API container, which already has `DATABASE_URL`: `docker exec <api container> padb-api admin ban coaster_fan` (find the container with `docker ps --filter name=api`). The image has no shell, so call `padb-api` directly.
 
-### Images and staging
+### Images, staging and production
 
 `apps/api/Dockerfile` and `apps/website/Dockerfile` build from the repo root and take all settings from environment variables: the API needs `DATABASE_URL` and applies migrations on start; the website needs `API_URL`, `INTERNAL_API_URL` and the account settings above, and the API the token settings. `just docker-up` runs them with the website on localhost:3100 and the public API on localhost:3000 (`WEBSITE_PORT` and `API_PORT` move them); the internal API is left on the Compose network, so reach it with `docker run --rm --network <project>_default curlimages/curl http://api:3001/health`. The API image builds with `SQLX_OFFLINE`, checking queries against `.sqlx`, which `just lint` keeps in step.
 
@@ -125,6 +125,14 @@ Staging needs these one-off steps before the first deploy with accounts, run as 
 6. Give the API `AUTH_JWKS_URL`, the website on the private network (e.g. `http://website:3100/api/auth/jwks`), and `AUTH_ISSUER` (https://staging.thepadb.org, exactly as `BETTER_AUTH_URL`); leave `AUTH_AUDIENCE` unset.
 
 Each push to `main` runs CI, pushes both images to GHCR as `ghcr.io/thepadb/padb-{api,website}` tagged `staging` and the commit SHA, then calls the Dokploy deploy webhook in the `DOKPLOY_WEBHOOK_URL` repository secret to deploy https://staging.thepadb.org.
+
+To release to https://thepadb.org:
+
+1. Tag a commit that is already on staging and push the tag: `git tag v1.2.0 <sha> && git push origin v1.2.0`. `.github/workflows/release.yml` stops if the commit has no images, i.e. it never reached staging.
+2. Approve the run in the `production` environment (the run's page on GitHub, "Review deployments"). It then tags that commit's images `production` without rebuilding them and calls the webhook in the `production` environment's `DOKPLOY_PRODUCTION_WEBHOOK_URL` secret.
+3. Once Dokploy has deployed, check https://thepadb.org; the footer's commit link names the tagged commit.
+
+Production needs the same one-off steps as staging, with `thepadb.org` in place of `staging.thepadb.org`.
 
 ## Licensing
 
