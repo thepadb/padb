@@ -1,5 +1,6 @@
 // Accounts: Better Auth in the website, its tables in the auth schema, reached as the website's own Postgres role.
 // Server only. See ADR 0013
+import { passkey } from '@better-auth/passkey';
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { getMigrations } from 'better-auth/db/migration';
@@ -50,6 +51,19 @@ const signInLinksAllowed = emailLimit({ max: 5, windowMs: hour });
 const resetsAllowed = emailLimit({ max: 3, windowMs: hour });
 
 const baseURL = setting('BETTER_AUTH_URL', 'http://localhost:3100');
+
+/**
+ * The host passkeys belong to: each environment's own (`localhost`, `staging.thepadb.org`, `thepadb.org`), so a
+ * passkey made for one is never offered by another. Outside production, the website's own host.
+ */
+const passkeyRelyingPartyId = setting('PASSKEY_RP_ID', new URL(baseURL).hostname);
+{
+    // Browsers refuse every passkey ceremony on a host outside the relying party's domain, so say so at start instead
+    const host = new URL(baseURL).hostname;
+    if (host !== passkeyRelyingPartyId && !host.endsWith(`.${passkeyRelyingPartyId}`)) {
+        throw new Error(`PASSKEY_RP_ID ${passkeyRelyingPartyId} does not cover BETTER_AUTH_URL's host ${host}`);
+    }
+}
 
 /** Who the internal API takes tokens for; it refuses tokens meant for anyone else. See ADR 0013 */
 export const internalApiAudience = 'padb-internal-api';
@@ -137,6 +151,11 @@ export const auth = betterAuth({
                 );
             },
         }),
+        // Added in settings, by someone signed in, and used to sign in: nobody signs up with one, since adding one
+        // needs a session (`registration.requireSession`, set though it is the default, so a change to it can't quietly
+        // allow sign-up by passkey). Signing in with one never checks the email is verified: it needn't, since only a
+        // verified account can have a session to add one with
+        passkey({ rpID: passkeyRelyingPartyId, registration: { requireSession: true } }),
         tanstackStartCookies(),
     ],
 });

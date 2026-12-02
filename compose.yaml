@@ -70,6 +70,7 @@ services:
             SMTP_PORT: "1025"
             EMAIL_FROM: PADB <noreply@localhost>
             SIGNUPS_OPEN: "true"
+            PASSKEY_RP_ID: localhost
         ports:
             - "127.0.0.1:${WEBSITE_PORT:-3100}:3100"
         depends_on:
