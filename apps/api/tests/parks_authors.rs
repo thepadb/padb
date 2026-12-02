@@ -208,8 +208,7 @@ async fn no_internal_route_accepts_a_request_without_a_token(db: PgPool) {
 }
 
 async fn system(db: &PgPool, args: &[&str], input: &Value) -> Result<Value, String> {
-    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
-    padb_api::system::run(db, &args, &input.to_string())
+    padb_api::system::run(db, &common::args(args), &input.to_string())
         .await
         .map(|saved| serde_json::from_str(&saved).unwrap())
 }

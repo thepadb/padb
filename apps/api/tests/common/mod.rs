@@ -29,6 +29,11 @@ pub fn internal_router_with_terms(db: PgPool, terms_version: &str) -> Router {
     )
 }
 
+/// `args` as a command's arguments, as `std::env::args` gives them.
+pub fn args(args: &[&str]) -> Vec<String> {
+    args.iter().map(|arg| (*arg).to_owned()).collect()
+}
+
 /// The Better Auth user that `post_json` and `patch_json` save as, and their Contributor's username.
 pub const EDITOR: &str = "park-editor";
 pub const EDITOR_USERNAME: &str = "park_editor";
