@@ -1,0 +1,52 @@
+name: Release
+
+# Deploys a tagged commit to production, using the images `deploy.yml` built and staging ran: nothing is rebuilt, so the footer links to the released commit. See ADR 0011
+on:
+    push:
+        tags: ["v*"]
+
+permissions:
+    contents: read
+
+# Releases run in tag order; a newer one waits rather than cancelling one mid-flight
+concurrency:
+    group: deploy-production
+    cancel-in-progress: false
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: write
+        # Required reviewers on this environment approve each release before it runs
+        environment:
+            name: production
+            url: https://thepadb.org
+        steps:
+            - uses: docker/setup-buildx-action@v4
+            - uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+            # Checks every image before tagging any, so production never gets a half-release
+            - name: Check the tagged commit has images
+              run: |
+                  for app in api website; do
+                      image="ghcr.io/${{ github.repository_owner }}/padb-$app:${{ github.sha }}"
+                      if ! docker buildx imagetools inspect "$image" > /dev/null; then
+                          echo "::error::$image doesn't exist. Only commits deployed to staging from main can be released."
+                          exit 1
+                      fi
+                  done
+            - name: Tag the images as production
+              run: |
+                  for app in api website; do
+                      image="ghcr.io/${{ github.repository_owner }}/padb-$app"
+                      docker buildx imagetools create --tag "$image:production" "$image:${{ github.sha }}"
+                  done
+            - name: Trigger the Dokploy deploy
+              env:
+                  DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_PRODUCTION_WEBHOOK_URL }}
+              run: curl --fail --silent --show-error --request POST "$DOKPLOY_WEBHOOK_URL"
