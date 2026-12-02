@@ -1,8 +1,9 @@
-// A Contributor's settings: their username, their password, and signing out everywhere. See ADR 0013
+// A Contributor's settings: their username, their password, their passkeys, and signing out everywhere. See ADR 0013
 import { Form } from '@base-ui/react/form';
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AccountAlert, AccountForm, AccountStatus } from '@/components/account-form';
+import { Passkeys } from '@/components/passkeys';
 import { Section } from '@/components/sheet';
 import { useTermsGate } from '@/components/terms-gate';
 import { pageHeading, quietNote } from '@/components/text';
@@ -36,6 +37,9 @@ function SettingsPage() {
             </Section>
             <Section title="Password">
                 <PasswordForm />
+            </Section>
+            <Section title="Passkeys">
+                <Passkeys />
             </Section>
             <Section title="Sessions" className="pb-0">
                 <SignOutEverywhere />

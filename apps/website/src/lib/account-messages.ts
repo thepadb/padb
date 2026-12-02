@@ -12,7 +12,10 @@ export const tooManyTries = 'Too many tries. Wait a minute, then try again.';
 /** What a page an emailed link opens says when the link can't be used: used up, out of date or cut short. */
 export const linkUnusable = 'That link has expired or been used. Ask for a new one.';
 
+/** An error from a Better Auth call: its HTTP status, and its code when it gave one. */
+export type AuthError = { status: number; code?: string };
+
 /** `tooManyTries` when Better Auth refused `error` for coming too often, otherwise `otherwise`. */
-export function failureMessage(error: { status: number }, otherwise = 'Something went wrong. Try again.'): string {
+export function failureMessage(error: AuthError, otherwise = 'Something went wrong. Try again.'): string {
     return error.status === 429 ? tooManyTries : otherwise;
 }

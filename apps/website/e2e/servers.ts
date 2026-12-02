@@ -1,6 +1,8 @@
 // Ports of their own, never reused, so tests always run against this checkout's code and not a
 // `just website` or `just api` left running from another worktree.
-export const websiteUrl = 'http://127.0.0.1:3199';
+// The website by name, not address: browsers allow passkeys only on a domain, and `localhost` is one they trust over
+// plain HTTP
+export const websiteUrl = 'http://localhost:3199';
 export const apiUrl = 'http://127.0.0.1:3198';
 export const internalApiUrl = 'http://127.0.0.1:3197';
 /** The website again, with sign-ups closed. */
