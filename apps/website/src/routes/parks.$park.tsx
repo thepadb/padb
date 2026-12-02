@@ -5,8 +5,9 @@ import { parkId } from '@/lib/park';
 import { statusLine } from '@/lib/status';
 import { canEdit } from '@/lib/viewer';
 import { ParkCountry, ParkName } from '@/components/park-editors';
-import { Breadcrumbs, EmptyNote, Facts, HistoryTable, Placeholder, Section, StatusName } from '@/components/sheet';
-import { compactText, textLink, touchTarget } from '@/components/text';
+import { ParkAreas, ParkNameHistory, ParkStatusHistory } from '@/components/park-list-editors';
+import { Breadcrumbs, Facts, Placeholder, Section } from '@/components/sheet';
+import { textLink, touchTarget } from '@/components/text';
 import { cn } from 'cn';
 
 const getPark = createServerFn({ method: 'GET' })
@@ -67,37 +68,10 @@ function ParkPage() {
                 {/* Coordinates join Country once the API has them, in a spec of their own */}
                 <Facts facts={[{ label: 'Country', value: <ParkCountry park={park} editable={editable} /> }]} />
             </Section>
-            <Section title="Areas" count={park.areas.length} className={firstColumn}>
-                {park.areas.length === 0 ? (
-                    <EmptyNote>No Areas yet.</EmptyNote>
-                ) : (
-                    <ul className="flex flex-wrap gap-1.5">
-                        {park.areas.map(area => (
-                            <li key={area.id} className={cn(compactText, 'rounded-md border bg-muted px-2 py-0.5')}>
-                                {area.name}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </Section>
+            <ParkAreas park={park} editable={editable} className={firstColumn} />
             <div className={cn(firstColumn, 'grid gap-x-8 md:grid-cols-2')}>
-                <Section title="Status History" count={park.status_history.length}>
-                    <HistoryTable
-                        headings={['Status', 'From']}
-                        rows={park.status_history.map(entry => [
-                            <StatusName key="status" status={entry.status} />,
-                            entry.began,
-                        ])}
-                        empty="No Status History yet."
-                    />
-                </Section>
-                <Section title="Name History" count={park.name_history.length}>
-                    <HistoryTable
-                        headings={['Name', 'First used']}
-                        rows={park.name_history.map(entry => [entry.name, entry.first_used])}
-                        empty="No Name History yet."
-                    />
-                </Section>
+                <ParkStatusHistory park={park} editable={editable} />
+                <ParkNameHistory park={park} editable={editable} />
             </div>
         </div>
     );

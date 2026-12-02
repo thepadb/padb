@@ -1,0 +1,477 @@
+// Editing a Park's Areas, Status History and Name History in place on its sheet: entries are added, changed,
+// reordered and removed in the section itself, then saved together. See docs/agents/design.md
+import { Form } from '@base-ui/react/form';
+import type { Area, NameHistoryEntry, Park } from '@padb/api-client';
+import type { ParkUpdate } from '@padb/api-client/internal';
+import { cn } from 'cn';
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from 'lucide-react';
+import type * as React from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Pencil, useFactEditor } from '@/components/park-editors';
+import { PartialDatePicker } from '@/components/partial-date-picker';
+import { SaveButtons } from '@/components/save-buttons';
+import { StatusSelect } from '@/components/status-select';
+import { EmptyNote, HistoryTable, Section, StatusName } from '@/components/sheet';
+import { compactText, quietNote } from '@/components/text';
+import { Button } from '@/components/ui/button';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { type List, type ParkErrors, type StatusDraft, statusHistoryOf } from '@/lib/park-save';
+import { type PartialDate, partialDateName } from '@/lib/partial-date';
+import { statusName } from '@/lib/status';
+
+/** An entry being edited: `was` is what it was saved as, or null if added since; `key` follows it as it moves. */
+type Row<T> = { key: number; was: T | null; value: T };
+
+/** Where focus goes once the rows have changed: a row's field or button, or the Add button. */
+type FocusTarget = { key: number; on: 'field' | 'up' | 'down' | 'remove' } | 'add';
+
+/** A pencil in a section's heading, kept from shifting the heading's height. */
+const headingPencil = '-my-3 lg:-my-2';
+
+const iconButton = 'w-11 px-0 lg:w-8';
+
+type EntriesEditorProps<T> = {
+    /** Names the form, e.g. "Edit the Areas" */
+    label: string;
+    list: List;
+    /** The fact the API names refusals of the whole list by */
+    fact: keyof ParkErrors;
+    /** An entry, by position, as a sentence's middle, e.g. "Area 2" or "entry 2" */
+    entryName: (position: number) => string;
+    /** The Add button's words, e.g. "Add an Area" */
+    addLabel: string;
+    entries: ReadonlyArray<T>;
+    blank: () => T;
+    /** An entry as the struck-through text beside it once changed */
+    summarise: (entry: T) => string;
+    reorderable: boolean;
+    /** Why the last entry can't be removed, when it can't, e.g. a Park needing a name */
+    keepOne?: string;
+    /** The entry's fields; `name` gives each the path the API's refusals name it by */
+    fields: (entry: T, set: (entry: T) => void, name: (field: string) => string) => React.ReactNode;
+    errors: ParkErrors;
+    setErrors: (errors: ParkErrors) => void;
+    busy: boolean;
+    onSave: (entries: Array<T>) => Promise<unknown>;
+    onCancel: () => void;
+};
+
+/**
+ * A list's entries in place of the section's content, each with its fields, its saved value struck through beside
+ * them once changed, and buttons to move it and remove it; then Add, and Save and Cancel. Moving, adding and removing
+ * keep focus on the entry or the nearest control, and say what happened through a polite status.
+ */
+function EntriesEditor<T>({
+    label,
+    list,
+    fact,
+    entryName,
+    addLabel,
+    entries,
+    blank,
+    summarise,
+    reorderable,
+    keepOne,
+    fields,
+    errors,
+    setErrors,
+    busy,
+    onSave,
+    onCancel,
+}: EntriesEditorProps<T>) {
+    const [rows, setRows] = useState<Array<Row<T>>>(() =>
+        entries.map((entry, key) => ({ key, was: entry, value: entry })),
+    );
+    const nextKey = useRef(entries.length);
+    const [said, say] = useState('');
+    const form = useRef<HTMLFormElement>(null);
+    // The first entry's field when it opens, or Add when there are none
+    const [focus, setFocus] = useState<FocusTarget | null>(rows[0] ? { key: rows[0].key, on: 'field' } : 'add');
+    useEffect(() => {
+        if (!focus || !form.current) return;
+        const selector =
+            focus === 'add'
+                ? '[data-add]'
+                : focus.on === 'field'
+                  ? `[data-row="${focus.key}"] :is(input, button):not([aria-hidden="true"], [tabindex="-1"])`
+                  : `[data-row="${focus.key}"] [data-${focus.on}]`;
+        form.current.querySelector<HTMLElement>(selector)?.focus();
+        setFocus(null);
+    }, [focus]);
+
+    // Errors name entries by position, so any change of positions leaves them pointing at the wrong ones
+    const reshape = (next: Array<Row<T>>, target: FocusTarget, words: string) => {
+        setRows(next);
+        setErrors({});
+        setFocus(target);
+        say(words);
+    };
+    const add = () => {
+        const key = nextKey.current++;
+        reshape(
+            [...rows, { key, was: null, value: blank() }],
+            { key, on: 'field' },
+            `Added ${entryName(rows.length + 1)}.`,
+        );
+    };
+    // Its × stays focusable, saying why through `keepOneNote`, so focus is never dropped
+    const lastKept = keepOne !== undefined && rows.length === 1;
+    const keepOneNote = useId();
+    const remove = (index: number) => {
+        if (lastKept) return;
+        const next = rows.filter((_, position) => position !== index);
+        const neighbour = next[index] ?? next[index - 1];
+        reshape(next, neighbour ? { key: neighbour.key, on: 'remove' } : 'add', `Removed ${entryName(index + 1)}.`);
+    };
+    const move = (index: number, by: -1 | 1) => {
+        const next = [...rows];
+        const [row] = next.splice(index, 1);
+        next.splice(index + by, 0, row);
+        const to = index + by;
+        // At either end the button pressed can go no further, so focus its opposite
+        const atEnd = by === -1 ? to === 0 : to === next.length - 1;
+        const on = (by === -1) === atEnd ? 'down' : 'up';
+        reshape(next, { key: row.key, on }, `Moved to ${to + 1} of ${next.length}.`);
+    };
+    const set = (index: number) => (value: T) =>
+        setRows(current => current.map((row, position) => (position === index ? { ...row, value } : row)));
+
+    // A refusal of the whole list, not one entry, goes above Save
+    const entryRefused = Object.keys(errors).some(path => path.startsWith(`${list}[`));
+    const failure = errors.failure ?? (entryRefused ? undefined : errors[fact]);
+    const Items = reorderable ? 'ol' : 'ul';
+    return (
+        <Form
+            ref={form}
+            aria-label={label}
+            errors={errors}
+            noValidate
+            className="grid gap-4"
+            onFormSubmit={() => onSave(rows.map(row => row.value))}
+        >
+            {rows.length > 0 && (
+                <Items className="grid gap-3">
+                    {rows.map((row, index) => {
+                        const name = entryName(index + 1);
+                        const was = row.was === null ? null : summarise(row.was);
+                        return (
+                            <li key={row.key} data-row={row.key}>
+                                <fieldset className="grid gap-3 rounded-md border p-3">
+                                    <legend className="sr-only">{capitalised(name)}</legend>
+                                    {was !== null && was !== summarise(row.value) && (
+                                        <del className={cn(compactText, 'text-muted-foreground')}>
+                                            <span className="sr-only">Currently </span>
+                                            {was}
+                                        </del>
+                                    )}
+                                    <div className="flex flex-wrap items-start gap-3">
+                                        {fields(row.value, set(index), field => `${list}[${index}].${field}`)}
+                                        <div className="flex gap-1 self-end">
+                                            {reorderable && (
+                                                <>
+                                                    <Button
+                                                        variant="ghost"
+                                                        className={iconButton}
+                                                        aria-label={`Move ${name} up`}
+                                                        data-up
+                                                        disabled={index === 0}
+                                                        focusableWhenDisabled
+                                                        onClick={() => move(index, -1)}
+                                                    >
+                                                        <ArrowUpIcon aria-hidden="true" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        className={iconButton}
+                                                        aria-label={`Move ${name} down`}
+                                                        data-down
+                                                        disabled={index === rows.length - 1}
+                                                        focusableWhenDisabled
+                                                        onClick={() => move(index, 1)}
+                                                    >
+                                                        <ArrowDownIcon aria-hidden="true" />
+                                                    </Button>
+                                                </>
+                                            )}
+                                            <Button
+                                                variant="ghost"
+                                                className={iconButton}
+                                                aria-label={`Remove ${name}`}
+                                                data-remove
+                                                disabled={lastKept}
+                                                focusableWhenDisabled
+                                                aria-describedby={lastKept ? keepOneNote : undefined}
+                                                onClick={() => remove(index)}
+                                            >
+                                                <XIcon aria-hidden="true" />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </fieldset>
+                            </li>
+                        );
+                    })}
+                </Items>
+            )}
+            {lastKept && (
+                <p id={keepOneNote} className={quietNote}>
+                    {keepOne}
+                </p>
+            )}
+            <p role="status" className="sr-only">
+                {said}
+            </p>
+            <div>
+                <Button variant="outline" data-add onClick={add}>
+                    <PlusIcon aria-hidden="true" />
+                    {addLabel}
+                </Button>
+            </div>
+            <SaveButtons failure={failure} busy={busy} onCancel={onCancel} />
+        </Form>
+    );
+}
+
+/** `words` with its first letter a capital, e.g. for a legend. */
+const capitalised = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** A field of an entry, taking an even share of the row. */
+const entryField = 'min-w-0 flex-1 basis-44';
+
+/** What a list's entries save as, or why they can't be sent. */
+type Saving = { update: ParkUpdate } | { errors: ParkErrors };
+
+/**
+ * One of the Park's lists as its section; someone who may edit gets a pencil beside its title that puts its entries in
+ * place of `view`, to add, change and remove them, and to reorder them when `reorderable`.
+ */
+function ListSection<T>({
+    park,
+    title,
+    entries,
+    editable,
+    view,
+    toSave,
+    className,
+    ...editing
+}: {
+    park: Pick<Park, 'id'>;
+    title: string;
+    entries: ReadonlyArray<T>;
+    editable: boolean;
+    view: React.ReactNode;
+    toSave: (entries: Array<T>) => Saving;
+    className?: string;
+} & Pick<
+    EntriesEditorProps<T>,
+    'list' | 'fact' | 'entryName' | 'addLabel' | 'reorderable' | 'keepOne' | 'blank' | 'summarise' | 'fields'
+>) {
+    const editor = useFactEditor<true>(park.id);
+    return (
+        <Section
+            title={title}
+            count={entries.length}
+            className={className}
+            action={
+                editable
+                && editor.hydrated
+                && !editor.editing && (
+                    <Pencil
+                        ref={editor.pencil}
+                        label={`Edit ${title}`}
+                        onClick={() => editor.setEditing(true)}
+                        className={headingPencil}
+                    />
+                )
+            }
+        >
+            {editor.editing ? (
+                <EntriesEditor
+                    {...editing}
+                    label={`Edit the ${title}`}
+                    entries={entries}
+                    errors={editor.errors}
+                    setErrors={editor.setErrors}
+                    busy={editor.busy}
+                    onSave={async next => {
+                        const saving = toSave(next);
+                        return 'errors' in saving ? editor.setErrors(saving.errors) : editor.save(saving.update);
+                    }}
+                    onCancel={editor.stop}
+                />
+            ) : (
+                view
+            )}
+        </Section>
+    );
+}
+
+/** An Area being edited: one of the Park's, with its ID, or added since, without. */
+type AreaDraft = Pick<Area, 'name'> & { id?: string };
+
+/** The Park's Areas as chips; someone who may edit gets a pencil to add, rename and remove them in place. */
+export function ParkAreas({
+    park,
+    editable,
+    className,
+}: {
+    park: Pick<Park, 'id' | 'areas'>;
+    editable: boolean;
+    className?: string;
+}) {
+    return (
+        <ListSection<AreaDraft>
+            park={park}
+            title="Areas"
+            entries={park.areas}
+            editable={editable}
+            className={className}
+            view={
+                park.areas.length === 0 ? (
+                    <EmptyNote>No Areas yet.</EmptyNote>
+                ) : (
+                    <ul className="flex flex-wrap gap-1.5">
+                        {park.areas.map(area => (
+                            <li key={area.id} className={cn(compactText, 'rounded-md border bg-muted px-2 py-0.5')}>
+                                {area.name}
+                            </li>
+                        ))}
+                    </ul>
+                )
+            }
+            list="areas"
+            fact="areas"
+            entryName={position => `Area ${position}`}
+            addLabel="Add an Area"
+            reorderable={false}
+            blank={() => ({ name: '' })}
+            summarise={area => area.name}
+            fields={(area, set, name) => (
+                <Field name={name('name')} className={entryField}>
+                    <FieldLabel>Name</FieldLabel>
+                    <Input
+                        type="text"
+                        autoComplete="off"
+                        value={area.name}
+                        onChange={event => set({ ...area, name: event.target.value })}
+                    />
+                    <FieldError />
+                </Field>
+            )}
+            // Areas sent with their IDs keep them. See ADR 0012
+            toSave={areas => ({ update: { areas: areas.map(({ id, name }) => (id ? { id, name } : { name })) } })}
+        />
+    );
+}
+
+/** `words`, then the Partial Date when known, e.g. "Closed, 2009". */
+const dated = (words: string, date: PartialDate | null) => (date ? `${words}, ${partialDateName(date)}` : words);
+
+/** A history's entries, by position. */
+const historyEntry = (position: number) => `entry ${position}`;
+
+export function ParkStatusHistory({
+    park,
+    editable,
+}: {
+    park: Pick<Park, 'id' | 'status_history'>;
+    editable: boolean;
+}) {
+    return (
+        <ListSection<StatusDraft>
+            park={park}
+            title="Status History"
+            entries={park.status_history}
+            editable={editable}
+            view={
+                <HistoryTable
+                    headings={['Status', 'From']}
+                    rows={park.status_history.map(entry => [
+                        <StatusName key="status" status={entry.status} />,
+                        entry.began,
+                    ])}
+                    empty="No Status History yet."
+                />
+            }
+            list="status_history"
+            fact="status"
+            entryName={historyEntry}
+            addLabel="Add an entry"
+            // Histories keep the order saved, so it's theirs to set. See ADR 0010
+            reorderable
+            blank={() => ({ status: null, began: null })}
+            summarise={entry => dated(entry.status ? statusName(entry.status) : 'No Status', entry.began)}
+            fields={(entry, set, name) => (
+                <>
+                    <Field name={name('status')} className={entryField}>
+                        <FieldLabel>Status</FieldLabel>
+                        <StatusSelect value={entry.status} onValueChange={status => set({ ...entry, status })} />
+                        <FieldError />
+                    </Field>
+                    <Field name={name('began')} className={entryField}>
+                        <FieldLabel>From</FieldLabel>
+                        <PartialDatePicker value={entry.began} onValueChange={began => set({ ...entry, began })} />
+                        <FieldError />
+                    </Field>
+                </>
+            )}
+            toSave={drafts => {
+                const checked = statusHistoryOf(drafts);
+                return 'errors' in checked ? checked : { update: { status_history: checked.history } };
+            }}
+        />
+    );
+}
+
+export function ParkNameHistory({ park, editable }: { park: Pick<Park, 'id' | 'name_history'>; editable: boolean }) {
+    return (
+        <ListSection<NameHistoryEntry>
+            park={park}
+            title="Name History"
+            entries={park.name_history}
+            editable={editable}
+            view={
+                <HistoryTable
+                    headings={['Name', 'First used']}
+                    rows={park.name_history.map(entry => [entry.name, entry.first_used])}
+                    empty="No Name History yet."
+                />
+            }
+            list="name_history"
+            fact="name"
+            entryName={historyEntry}
+            addLabel="Add an entry"
+            // Histories keep the order saved, so it's theirs to set. See ADR 0010
+            reorderable
+            // Its last entry is its name. See ADR 0018
+            keepOne="A Park needs a name, so its last one can’t be removed."
+            blank={() => ({ name: '', first_used: null })}
+            summarise={entry => dated(entry.name, entry.first_used)}
+            fields={(entry, set, name) => (
+                <>
+                    <Field name={name('name')} className={entryField}>
+                        <FieldLabel>Name</FieldLabel>
+                        <Input
+                            type="text"
+                            autoComplete="off"
+                            value={entry.name}
+                            onChange={event => set({ ...entry, name: event.target.value })}
+                        />
+                        <FieldError />
+                    </Field>
+                    <Field name={name('first_used')} className={entryField}>
+                        <FieldLabel>First used</FieldLabel>
+                        <PartialDatePicker
+                            value={entry.first_used}
+                            onValueChange={first_used => set({ ...entry, first_used })}
+                        />
+                        <FieldError />
+                    </Field>
+                </>
+            )}
+            // The last entry is the Park's name. See ADR 0018
+            toSave={history => ({ update: { name_history: history } })}
+        />
+    );
+}

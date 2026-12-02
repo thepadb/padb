@@ -138,7 +138,13 @@ test('changing the country updates the sheet in place', async ({ page }) => {
 });
 
 test('signed-out visitors see no pencils or New Park, and /parks/new goes to sign-in and back', async ({ page }) => {
-    const park = await newPark();
+    // Every fact with a pencil filled in, the status line included
+    const park = await addPark({
+        name: 'Editable Park',
+        country: 'GB',
+        status_history: [{ status: 'operating', began: '1980' }],
+        areas: [{ name: 'Katanga' }],
+    });
     await page.goto(`/parks/${parkParam(park)}`);
     await expect(heading(page)).toHaveText(park.name);
     // Hydrated, so any pencil would be showing by now
