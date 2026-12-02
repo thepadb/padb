@@ -27,6 +27,7 @@ All colours, the font and radii are defined once in `apps/website/src/styles.css
 | `destructive` | Errors |
 | `border`, `input`, `ring` | Dividers, field borders, focus |
 | `status-operating`, `status-paused`, `status-stopped`, `status-none` | A Status's dot or mark: green, amber, red, grey; `statusTone` picks one |
+| `overlay` | The dimmed page behind a dialog |
 | `placeholder` / `placeholder-foreground` | A photo placeholder's tint and initials; the hue comes from the record's name |
 
 A new colour is a new token, light and dark, added to `styles.css`, never a one-off. Dark follows the operating system; there is no manual switch.
@@ -167,15 +168,20 @@ A record's facts are edited on its sheet, never on a separate edit page, from th
 * **Country**: the `CountryCombobox`, starting on the current country.
 * **Status**: the pencil beside the status line asks "How did the Status change?": "The Status changed" adds a Status History entry, its Status left to choose and its date empty; "Fix the current one" replaces the last entry, starting on its Status and date. The status line is what's struck through. Saving without a Status asks for one ("Choose a Status.") without sending.
 * **Lists** (Areas, Status History, Name History): the pencil replaces the section's content with its entries, each a group ("Area 2", "Entry 2") holding its fields and, at its end, ↑ and ↓ to move it (histories only, since they keep the order saved, ADR 0010) and × to remove it, then "Add an Area" or "Add an entry", then Save and Cancel. An entry changed from what was saved shows that struck through above its fields. Opening focuses the first entry's first field; adding focuses the new entry's; moving keeps focus on the moved entry's arrow, or the other arrow once it reaches an end; removing focuses the next entry's ×, else the one before, else Add. Each says what happened through a polite status ("Moved to 2 of 3."). Moving, adding or removing clears errors, which name entries by position. Areas keep their IDs across saves, so a rename is never a remove and an add (ADR 0012). The Name History's last entry can't be removed, since it is the Park's name (ADR 0018): its × stays focusable but disabled, described by a note saying so.
+* **Changed terms**: a Contributor on an older version of the contributor terms (`needsTerms` in `src/lib/viewer.ts`) still sees pencils, but a pencil, or a save refused with `terms_outdated`, opens a dialog titled "The contributor terms have changed" over the sheet (`useTermsGate` in `src/components/terms-gate.tsx`, mounted once in `__root.tsx`): the terms' words, then "Accept and continue" and Cancel. Accepting carries on with what it interrupted, opening the editor or sending the save again, so nothing typed is lost; Cancel leaves the sheet as it was, focus back where it was. See ADR 0013.
 * **Review**: once Review exists, every change to Areas, whoever makes it, waits for a Moderator (see Area in the glossary); other edits follow the Contributor's own review state.
 
 ### Creating a record
 
-`/parks/new` is an empty sheet in edit mode: breadcrumbs, the `h1` "New Park", then the name, country, and the first Status with its Partial Date, in the sheet's own order. Saving lands on the new Park's page; errors show beside their facts as above. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page.
+`/parks/new` is an empty sheet in edit mode: breadcrumbs, the `h1` "New Park", then the name, country, and the first Status with its Partial Date, in the sheet's own order. Saving lands on the new Park's page; errors show beside their facts as above. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page; on older contributor terms, to `/accept-terms` and back.
+
+### Accepting changed terms
+
+`/accept-terms` is the dialog's page, for pages that are themselves an edit, such as `/parks/new`: the `h1` "The contributor terms have changed", the version, the terms' words (`ContributorTerms`, shared with `/terms`), then the dialog's "Accept and continue" (`AcceptTermsForm`), which records the current version and returns to its `redirect`. Anyone not on older terms goes straight to `redirect`.
 
 ## Settings
 
-`/settings` is where a Contributor changes their account, one `Section` each: their username (the same rules and messages as the welcome page), their password (an `AccountForm`, which signs them out everywhere else), and Sign out everywhere, an `outline` `Button` ending every session, this one too. A change that saves says so under its form through a polite `role="status"`. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page.
+`/settings` is where a Contributor changes their account, one `Section` each: their username (the same rules and messages as the welcome page), their password (an `AccountForm`, which signs them out everywhere else), and Sign out everywhere, an `outline` `Button` ending every session, this one too. A change that saves says so under its form through a polite `role="status"`. A username change on older contributor terms asks for them in the terms dialog first, then carries on. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page.
 
 ## Accessibility bar
 

@@ -2,8 +2,10 @@ import { createRootRoute, HeadContent, Link, Outlet, redirect, Scripts } from '@
 import { cn } from 'cn';
 import { BrowseTree, BrowseTreePages, getTreeParks } from '@/components/browse-tree';
 import { Shell } from '@/components/shell';
+import { TermsGateProvider } from '@/components/terms-gate';
 import { pageHeading, textLink, touchTarget } from '@/components/text';
 import { getViewer } from '@/lib/session';
+import { needsTerms } from '@/lib/viewer';
 import appCss from '@/styles.css?url';
 
 /** Pages someone signed in can see before onboarding: onboarding itself, and the terms it asks them to accept. */
@@ -44,9 +46,11 @@ function RootDocument() {
             </head>
             <body>
                 <BrowseTreePages firstPage={treeParks}>
-                    <Shell tree={<BrowseTree />} viewer={viewer}>
-                        <Outlet />
-                    </Shell>
+                    <TermsGateProvider outdated={needsTerms(viewer)}>
+                        <Shell tree={<BrowseTree />} viewer={viewer}>
+                            <Outlet />
+                        </Shell>
+                    </TermsGateProvider>
                 </BrowseTreePages>
                 <Scripts />
             </body>

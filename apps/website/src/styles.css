@@ -28,6 +28,7 @@
     --color-status-paused: var(--status-paused);
     --color-status-stopped: var(--status-stopped);
     --color-status-none: var(--status-none);
+    --color-overlay: var(--overlay);
     /* A photo placeholder's tint: lightness and chroma per theme, hue per record (--placeholder-hue) */
     --color-placeholder: oklch(var(--placeholder-lightness) var(--placeholder-chroma) var(--placeholder-hue, 0));
     /* Opaque, unlike F's prototype, so the initials meet AA contrast */
@@ -62,6 +63,7 @@
     --status-paused: #c98500;
     --status-stopped: #cf3b3b;
     --status-none: #8d95a3;
+    --overlay: rgb(29 35 48 / 0.45);
     --placeholder-lightness: 0.9;
     --placeholder-chroma: 0.03;
     --placeholder-ink: 0.45;
@@ -90,6 +92,7 @@
         --status-paused: #e6a93a;
         --status-stopped: #ef6b6b;
         --status-none: #737c8b;
+        --overlay: rgb(0 0 0 / 0.6);
         --placeholder-lightness: 0.3;
         --placeholder-ink: 0.72;
     }

@@ -4,6 +4,7 @@ import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AccountAlert, AccountForm, AccountStatus } from '@/components/account-form';
 import { Section } from '@/components/sheet';
+import { useTermsGate } from '@/components/terms-gate';
 import { pageHeading, quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { UsernameField } from '@/components/username-field';
@@ -50,6 +51,16 @@ function UsernameForm() {
     const [failure, setFailure] = useState('');
     const [done, setDone] = useState('');
     const [busy, setBusy] = useState(false);
+    const terms = useTermsGate();
+    const rename = async (username: string) => {
+        setBusy(true);
+        const result = await changeUsername({ data: { username } });
+        setBusy(false);
+        if (result && 'username' in result) return setError(result.username);
+        if (result) return setFailure(result.failure);
+        setDone(`Your username is now ${username}.`);
+        await router.invalidate();
+    };
     return (
         <>
             <Form
@@ -64,13 +75,8 @@ function UsernameForm() {
                     setFailure('');
                     setDone('');
                     if (problem) return;
-                    setBusy(true);
-                    const result = await changeUsername({ data: { username } });
-                    setBusy(false);
-                    if (result && 'username' in result) return setError(result.username);
-                    if (result) return setFailure(result.failure);
-                    setDone(`Your username is now ${username}.`);
-                    await router.invalidate();
+                    // A rename is refused until they accept the current contributor terms. See ADR 0013
+                    terms.whenAccepted(() => rename(username));
                 }}
             >
                 <UsernameField

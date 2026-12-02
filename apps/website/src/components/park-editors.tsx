@@ -13,12 +13,20 @@ import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
 import { StatusSelect } from '@/components/status-select';
 import { RecordName } from '@/components/sheet';
+import { useTermsGate } from '@/components/terms-gate';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { countryName } from '@/lib/country';
 import { updatePark } from '@/lib/park-edit';
-import { type HistoryChange, historyAfter, type ParkErrors, type StatusDraft, statusHistoryOf } from '@/lib/park-save';
+import {
+    type HistoryChange,
+    historyAfter,
+    type ParkErrors,
+    type StatusDraft,
+    statusHistoryOf,
+    termsOutdated,
+} from '@/lib/park-save';
 import type { PartialDate } from '@/lib/partial-date';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -50,12 +58,16 @@ export function Pencil({
 /**
  * Editing one of the Park `id`'s facts: whether it is being edited (and how), and saving it. Saving reloads the page's
  * data so the sheet shows the change, or keeps the errors to show. When editing ends, focus goes back to the pencil, so
- * it is never dropped to the page.
+ * it is never dropped to the page. A Contributor on old contributor terms is asked to accept the current ones first,
+ * on starting or on saving, then carries on from there with their edit as it was. See ADR 0013
  */
 export function useFactEditor<T>(id: string) {
     const router = useRouter();
     const hydrated = useHydrated();
-    const [editing, setEditing] = useState<T | null>(null);
+    const terms = useTermsGate();
+    const [editing, setEditingNow] = useState<T | null>(null);
+    const setEditing = (next: T | null) =>
+        next !== null && editing === null ? terms.whenAccepted(() => setEditingNow(next)) : setEditingNow(next);
     const [errors, setErrors] = useState<ParkErrors>({});
     const [busy, setBusy] = useState(false);
     const pencil = useRef<HTMLButtonElement>(null);
@@ -68,10 +80,12 @@ export function useFactEditor<T>(id: string) {
         setErrors({});
         setEditing(null);
     };
-    const save = async (update: ParkUpdate) => {
+    const save = async (update: ParkUpdate): Promise<void> => {
         setBusy(true);
         try {
             const found = await updatePark({ data: { id, update } });
+            // The terms changed since the page loaded: accepting them sends this save again
+            if (found && termsOutdated(found)) return terms.ask(() => save(update));
             if (found) return setErrors(found);
             await router.invalidate();
             stop();
