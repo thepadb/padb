@@ -32,7 +32,7 @@ export default defineConfig({
             { url: websiteUrl, signupsOpen: 'true' },
             { url: closedWebsiteUrl, signupsOpen: 'false' },
         ].map(({ url, signupsOpen }) => ({
-            command: `pnpm exec vite dev --host 127.0.0.1 --port ${port(url)} --strictPort`,
+            command: `pnpm exec vite dev --host ${new URL(url).hostname} --port ${port(url)} --strictPort`,
             url,
             env: {
                 API_URL: apiUrl,

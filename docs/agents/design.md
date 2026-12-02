@@ -181,7 +181,7 @@ A record's facts are edited on its sheet, never on a separate edit page, from th
 
 ## Settings
 
-`/settings` is where a Contributor changes their account, one `Section` each: their username (the same rules and messages as the welcome page), their password (an `AccountForm`, which signs them out everywhere else), and Sign out everywhere, an `outline` `Button` ending every session, this one too. A change that saves says so under its form through a polite `role="status"`. A username change on older contributor terms asks for them in the terms dialog first, then carries on. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page.
+`/settings` is where a Contributor changes their account, one `Section` each: their username (the same rules and messages as the welcome page), their password (an `AccountForm`, which signs them out everywhere else), their passkeys (`Passkeys` in `src/components/passkeys.tsx`: a list labelled "Your passkeys", each with its name, when it was added and an `outline` Remove, then a form with an optional Name and "Add a passkey"; removing one moves focus to Add), and Sign out everywhere, an `outline` `Button` ending every session, this one too. A change that saves says so under its form through a polite `role="status"`. Sign-in has "Sign in with a passkey" under its form, an `outline` `Button`; sign-up never offers one, since nobody signs up with a passkey. A username change on older contributor terms asks for them in the terms dialog first, then carries on. Signed out, it goes to sign-in and back; signed in but not onboarded, to the welcome page.
 
 ## Accessibility bar
 
