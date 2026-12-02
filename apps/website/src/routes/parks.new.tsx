@@ -7,18 +7,15 @@ import { useState } from 'react';
 import { CountryCombobox } from '@/components/country-combobox';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
+import { StatusSelect } from '@/components/status-select';
 import { Breadcrumbs, Section } from '@/components/sheet';
 import { pageHeading, textLink, touchTarget } from '@/components/text';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { parkParam } from '@/lib/park';
 import { createPark } from '@/lib/park-edit';
 import type { ParkErrors } from '@/lib/park-save';
 import type { PartialDate } from '@/lib/partial-date';
-import { statuses, statusName } from '@/lib/status';
-
-const statusItems = statuses.map(value => ({ value, label: statusName(value) }));
 
 export const Route = createFileRoute('/parks/new')({
     // Someone signed in but not onboarded is sent to the welcome page by the root route first. See ADR 0013
@@ -82,18 +79,7 @@ function NewParkPage() {
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field name="status">
                             <FieldLabel>Status</FieldLabel>
-                            <Select items={statusItems} name="status">
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Choose a Status" />
-                                </SelectTrigger>
-                                <SelectContent alignItemWithTrigger={false}>
-                                    {statusItems.map(item => (
-                                        <SelectItem key={item.value} value={item.value}>
-                                            {item.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <StatusSelect name="status" />
                             <FieldDescription>What it is doing now, if you know.</FieldDescription>
                             <FieldError />
                         </Field>

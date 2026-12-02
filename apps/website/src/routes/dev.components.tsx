@@ -24,7 +24,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { PartialDate } from '@/lib/partial-date';
-import { statuses, statusLine, statusName } from '@/lib/status';
+import { statusItems, statusLine } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
 
 // Development only: a production build answers 404 here and leaves the page's code out (#50)
@@ -37,8 +37,6 @@ export const Route = createFileRoute('/dev/components')({
     head: () => ({ meta: [{ title: 'Components - Parks & Attractions Database' }] }),
     component: import.meta.env.DEV ? ComponentsPage : () => null,
 });
-
-const statusItems = statuses.map(value => ({ value, label: statusName(value) }));
 
 type Errors = Record<string, string>;
 
