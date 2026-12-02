@@ -50,6 +50,7 @@ struct PublicApi;
         contributor::create_contributor,
         contributor::get_my_contributor,
         contributor::update_my_contributor,
+        contributor::delete_my_contributor,
         contributor::accept_terms
     ),
     modifiers(&BearerToken)
@@ -179,7 +180,9 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
         .route("/contributors", post(contributor::create_contributor))
         .route(
             "/contributors/me",
-            get(contributor::get_my_contributor).patch(contributor::update_my_contributor),
+            get(contributor::get_my_contributor)
+                .patch(contributor::update_my_contributor)
+                .delete(contributor::delete_my_contributor),
         )
         .route("/contributors/me/terms", post(contributor::accept_terms))
         .with_state(InternalState {

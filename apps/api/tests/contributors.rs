@@ -5,11 +5,12 @@ mod common;
 use axum::http::StatusCode;
 use common::tokens::{TERMS_VERSION, Token, token};
 use common::{
-    add_contributor, feed_entries, get_json_as, internal_router, internal_router_with_terms,
-    patch_json_as, post_json_as, revisions,
+    add_contributor, delete_as, feed_entries, get_json_as, internal_router,
+    internal_router_with_terms, patch_json_as, post_json_as, revisions,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 fn onboarding(username: &str) -> Value {
     json!({ "username": username, "terms_version": TERMS_VERSION })
@@ -543,4 +544,148 @@ async fn a_banned_contributor_cannot_accept_terms(db: PgPool) {
             .await
             .unwrap();
     assert_eq!(version, TERMS_VERSION);
+}
+
+async fn delete_me(db: &PgPool, user: &str) -> (StatusCode, Value) {
+    delete_as(
+        internal_router(db.clone()),
+        "/contributors/me",
+        Some(&token(user)),
+    )
+    .await
+}
+
+/// What is left of the Contributor `id`: its username and Better Auth user ID.
+async fn stored(db: &PgPool, id: Uuid) -> (String, Option<String>) {
+    sqlx::query_as("SELECT username, auth_user_id FROM contributor WHERE id = $1")
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+/// `deleted-` and the end of `id`, the random part of a UUIDv7, so two deleted Contributors never share one. See ADR 0008
+fn deleted_username(id: Uuid) -> String {
+    format!("deleted-{}", &id.simple().to_string()[20..])
+}
+
+#[sqlx::test]
+async fn deleting_your_account_anonymises_your_contributor(db: PgPool) {
+    let id = add_contributor(&db, "user-1", "alice").await;
+    let (status, body) = delete_me(&db, "user-1").await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(stored(&db, id).await, (deleted_username(id), None));
+}
+
+/// Their edits stay published, shown as the deleted username, and deleting writes no Revision or Change Feed entry.
+#[sqlx::test]
+async fn a_deleted_contributors_revisions_stay_under_the_deleted_username(db: PgPool) {
+    let id = add_contributor(&db, "user-1", "alice").await;
+    let (status, park) = post_json_as(
+        internal_router(db.clone()),
+        "/parks",
+        Some(&token("user-1")),
+        &json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{park}");
+    let feed = feed_entries(&db).await;
+
+    delete_me(&db, "user-1").await;
+
+    let after = revisions(&db).await;
+    assert_eq!(after.len(), 1, "deleting changed the Revisions");
+    assert_eq!(after[0].username, deleted_username(id));
+    assert_eq!(
+        feed_entries(&db).await,
+        feed,
+        "deleting wrote a Change Feed entry"
+    );
+}
+
+/// Their token lives on until it expires, but it no longer belongs to any Contributor.
+#[sqlx::test]
+async fn a_deleted_contributors_old_token_cannot_write(db: PgPool) {
+    add_contributor(&db, "user-1", "alice").await;
+    delete_me(&db, "user-1").await;
+    let (status, body) = post_json_as(
+        internal_router(db.clone()),
+        "/parks",
+        Some(&token("user-1")),
+        &json!({ "name_history": [{ "name": "Alton Towers" }], "country": "GB" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "no_contributor");
+    let (status, body) = rename(&db, "user-1", "alice_again").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, _) = me(&db, "user-1").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The website deletes the Better Auth user after; if that fails, the person retries the whole deletion.
+#[sqlx::test]
+async fn deleting_again_or_with_no_contributor_succeeds(db: PgPool) {
+    let id = add_contributor(&db, "user-1", "alice").await;
+    delete_me(&db, "user-1").await;
+    let (status, body) = delete_me(&db, "user-1").await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(stored(&db, id).await, (deleted_username(id), None));
+    let (status, body) = delete_me(&db, "never-onboarded").await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+}
+
+/// Anyone may leave: a ban, old terms or never finishing onboarding don't keep their name on PADB.
+#[sqlx::test]
+async fn any_contributor_can_delete_their_account(db: PgPool) {
+    let banned = add_contributor(&db, "user-1", "vandal").await;
+    sqlx::query("UPDATE contributor SET banned_at = now() WHERE id = $1")
+        .bind(banned)
+        .execute(&db)
+        .await
+        .unwrap();
+    let lapsed = add_contributor(&db, "user-2", "lapsed").await;
+    sqlx::query("UPDATE contributor SET terms_version = '2000-01-01' WHERE id = $1")
+        .bind(lapsed)
+        .execute(&db)
+        .await
+        .unwrap();
+    // Made before onboarding existed, so with no terms accepted
+    let early: Uuid = sqlx::query_scalar(
+        "INSERT INTO contributor (auth_user_id, username) VALUES ('user-3', 'early') RETURNING id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    for (user, id) in [("user-1", banned), ("user-2", lapsed), ("user-3", early)] {
+        let (status, body) = delete_me(&db, user).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{user}: {body}");
+        assert_eq!(
+            stored(&db, id).await,
+            (deleted_username(id), None),
+            "{user}"
+        );
+    }
+}
+
+#[sqlx::test]
+async fn deleting_leaves_other_contributors_alone(db: PgPool) {
+    add_contributor(&db, "user-1", "alice").await;
+    let bob = add_contributor(&db, "user-2", "bob").await;
+    delete_me(&db, "user-1").await;
+    assert_eq!(
+        stored(&db, bob).await,
+        ("bob".to_owned(), Some("user-2".to_owned()))
+    );
+}
+
+#[sqlx::test]
+async fn deleting_without_a_token_is_refused(db: PgPool) {
+    let id = add_contributor(&db, "user-1", "alice").await;
+    let (status, _) = delete_as(internal_router(db.clone()), "/contributors/me", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        stored(&db, id).await,
+        ("alice".to_owned(), Some("user-1".to_owned()))
+    );
 }
