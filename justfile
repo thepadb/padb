@@ -127,6 +127,24 @@ migrate:
     sqlx migrate run --source apps/api/migrations
 
 
+##### Admin #####
+
+# Give a Contributor a role: contributor, trusted_contributor, moderator or admin, e.g. `just set-role coaster_fan admin`
+[group("Admin")]
+set-role username role:
+    cargo run --quiet -p padb-api -- admin set-role {{ quote(username) }} {{ quote(role) }}
+
+# Ban a Contributor: their next write is refused, with no new sign-in needed
+[group("Admin")]
+ban username:
+    cargo run --quiet -p padb-api -- admin ban {{ quote(username) }}
+
+# Let a banned Contributor write again
+[group("Admin")]
+unban username:
+    cargo run --quiet -p padb-api -- admin unban {{ quote(username) }}
+
+
 ##### Docker #####
 
 # Build the API and website images

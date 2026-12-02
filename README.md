@@ -97,6 +97,20 @@ Sign-ups stay closed on staging until review of Revisions exists (#29). A sign-i
 
 The API's tests set up the roles as the superuser at `ADMIN_DATABASE_URL` (default `postgres://padb:padb@localhost:55432/padb`). `SMTP_PORT` and `MAILPIT_PORT` move Mailpit's SMTP and inbox ports for `just serve` and `just test-e2e`.
 
+### Roles and bans
+
+Until moderation has a UI, roles and bans are managed with `padb-api admin`, which finds a Contributor by username in any case and says what it changed, or that no Contributor has that username:
+
+```sh
+just set-role coaster_fan admin # give a role: contributor, trusted_contributor, moderator or admin
+just ban coaster_fan            # refuse their next write, with no new sign-in needed
+just unban coaster_fan          # let them write again
+```
+
+To make yourself an Admin locally, run `just dev`, sign up on the website, choose a username on the welcome page, then `just set-role <your username> admin`. Like `system`, these don't migrate the database, so run the API once first. A banned Contributor's saves are answered `403` with the code `banned`, and the website shows them that their account is banned from editing.
+
+In production, run the same commands inside the API container, which already has `DATABASE_URL`: `docker exec <api container> padb-api admin ban coaster_fan` (find the container with `docker ps --filter name=api`). The image has no shell, so call `padb-api` directly.
+
 ### Images and staging
 
 `apps/api/Dockerfile` and `apps/website/Dockerfile` build from the repo root and take all settings from environment variables: the API needs `DATABASE_URL` and applies migrations on start; the website needs `API_URL`, `INTERNAL_API_URL` and the account settings above, and the API the token settings. `just docker-up` runs them with the website on localhost:3100 and the public API on localhost:3000 (`WEBSITE_PORT` and `API_PORT` move them); the internal API is left on the Compose network, so reach it with `docker run --rm --network <project>_default curlimages/curl http://api:3001/health`. The API image builds with `SQLX_OFFLINE`, checking queries against `.sqlx`, which `just lint` keeps in step.
