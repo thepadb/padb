@@ -45,18 +45,20 @@ export function Placeholder({ name, className }: { name: string; className?: str
 
 /**
  * A record's name as the page's `h1`, with its status line under it when it has one. `action`, e.g. a pencil, sits
- * beside the name, and `children`, e.g. its editor, below.
+ * beside the name, `lineAction` beside the status line, and `children`, e.g. their editors, below.
  */
 export function RecordName({
     name,
     line,
     action,
+    lineAction,
     className,
     children,
 }: {
     name: string;
     line: string | null;
     action?: React.ReactNode;
+    lineAction?: React.ReactNode;
     className?: string;
     children?: React.ReactNode;
 }) {
@@ -66,30 +68,43 @@ export function RecordName({
                 <h1 className={cn(pageHeading, 'min-w-0 text-balance break-words')}>{name}</h1>
                 {action}
             </div>
-            {line && <p className="mt-1.5 text-muted-foreground">{line}</p>}
+            {line && (
+                <div className="mt-1.5 flex items-center gap-2">
+                    <p className="text-muted-foreground">{line}</p>
+                    {lineAction}
+                </div>
+            )}
             {children}
         </div>
     );
 }
 
-/** A titled part of a sheet, ruled off from the one above. The count, when given, follows the title. */
+/**
+ * A titled part of a sheet, ruled off from the one above. The count, when given, follows the title, and `action`, e.g.
+ * a pencil, sits beside it.
+ */
 export function Section({
     title,
     count,
+    action,
     className,
     children,
 }: {
     title: string;
     count?: number;
+    action?: React.ReactNode;
     className?: string;
     children: React.ReactNode;
 }) {
     return (
         <section className={cn('border-t pt-4 pb-8', className)}>
-            <h2 className={cn(sectionHeading, 'mb-3')}>
-                {title}
-                {count ? <span className="ml-1.5 font-normal text-muted-foreground">{count}</span> : null}
-            </h2>
+            <div className="mb-3 flex min-h-5 items-center gap-2">
+                <h2 className={sectionHeading}>
+                    {title}
+                    {count ? <span className="ml-1.5 font-normal text-muted-foreground">{count}</span> : null}
+                </h2>
+                {action}
+            </div>
             {children}
         </section>
     );

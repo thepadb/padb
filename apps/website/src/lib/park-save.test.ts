@@ -1,11 +1,12 @@
 import type { NameHistoryEntry } from '@padb/api-client';
 import { describe, expect, it } from 'vitest';
-import { nameHistoryAfter, saveErrors } from './park-save';
+import { historyAfter, saveErrors, statusHistoryOf } from './park-save';
 
 describe('saveErrors', () => {
     it('puts a blank name beside the name, saying how to fix it', () => {
         expect(saveErrors(422, { error: 'name_history[0].name: A Park needs a name' })).toEqual({
             name: 'Enter the Park’s name.',
+            'name_history[0].name': 'Enter the Park’s name.',
         });
     });
 
@@ -18,12 +19,30 @@ describe('saveErrors', () => {
     it('puts a Status History error beside the Status or its date', () => {
         expect(saveErrors(422, { error: 'status_history[0].status: unknown variant `open`' })).toEqual({
             status: 'unknown variant `open`',
+            'status_history[0].status': 'unknown variant `open`',
         });
         expect(
             saveErrors(422, {
                 error: 'status_history[0].began: "1994-13" is not a Partial Date: use YYYY, YYYY-MM or YYYY-MM-DD',
             }),
-        ).toEqual({ began: '"1994-13" is not a Partial Date: use YYYY, YYYY-MM or YYYY-MM-DD' });
+        ).toEqual({
+            began: '"1994-13" is not a Partial Date: use YYYY, YYYY-MM or YYYY-MM-DD',
+            'status_history[0].began': '"1994-13" is not a Partial Date: use YYYY, YYYY-MM or YYYY-MM-DD',
+        });
+    });
+
+    it('puts a blank Area name beside that Area, and the Areas', () => {
+        expect(saveErrors(422, { error: 'areas[2].name: An Area needs a name' })).toEqual({
+            areas: 'Enter the Area’s name.',
+            'areas[2].name': 'Enter the Area’s name.',
+        });
+    });
+
+    it('puts a blank name in the Name History beside its entry', () => {
+        expect(saveErrors(422, { error: 'name_history[1].name: A Park needs a name' })).toEqual({
+            name: 'Enter the Park’s name.',
+            'name_history[1].name': 'Enter the Park’s name.',
+        });
     });
 
     it('gives other refusals of the whole Name History to the name', () => {
@@ -60,21 +79,21 @@ describe('saveErrors', () => {
     });
 });
 
-describe('nameHistoryAfter', () => {
+describe('historyAfter', () => {
     const history: Array<NameHistoryEntry> = [
         { name: 'Alton Park', first_used: '1924' },
         { name: 'Alton Towers', first_used: null },
     ];
 
-    it('adds a new name after the others when the Park was renamed', () => {
-        expect(nameHistoryAfter(history, 'renamed', { name: 'Alton Towers Resort', first_used: '1996' })).toEqual([
+    it('adds a new entry after the others', () => {
+        expect(historyAfter(history, 'add', { name: 'Alton Towers Resort', first_used: '1996' })).toEqual([
             ...history,
             { name: 'Alton Towers Resort', first_used: '1996' },
         ]);
     });
 
     it('corrects the last entry when fixing a mistake', () => {
-        expect(nameHistoryAfter(history, 'fix', { name: 'Alton Towers', first_used: '1980' })).toEqual([
+        expect(historyAfter(history, 'fix', { name: 'Alton Towers', first_used: '1980' })).toEqual([
             history[0],
             { name: 'Alton Towers', first_used: '1980' },
         ]);
@@ -82,8 +101,40 @@ describe('nameHistoryAfter', () => {
 
     it('leaves the history it was given alone', () => {
         const before = structuredClone(history);
-        nameHistoryAfter(history, 'fix', { name: 'X', first_used: null });
-        nameHistoryAfter(history, 'renamed', { name: 'Y', first_used: null });
+        historyAfter(history, 'fix', { name: 'X', first_used: null });
+        historyAfter(history, 'add', { name: 'Y', first_used: null });
         expect(history).toEqual(before);
+    });
+});
+
+describe('statusHistoryOf', () => {
+    it('gives the history to save when every entry has a Status', () => {
+        expect(
+            statusHistoryOf([
+                { status: 'operating', began: '1980' },
+                { status: 'closed', began: null },
+            ]),
+        ).toEqual({
+            history: [
+                { status: 'operating', began: '1980' },
+                { status: 'closed', began: null },
+            ],
+        });
+    });
+
+    it('asks for a Status beside each entry without one, and beside the Status', () => {
+        expect(
+            statusHistoryOf([
+                { status: 'operating', began: null },
+                { status: null, began: '1990' },
+                { status: null, began: null },
+            ]),
+        ).toEqual({
+            errors: {
+                status: 'Choose a Status.',
+                'status_history[1].status': 'Choose a Status.',
+                'status_history[2].status': 'Choose a Status.',
+            },
+        });
     });
 });
