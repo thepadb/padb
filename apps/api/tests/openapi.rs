@@ -44,6 +44,7 @@ fn internal_spec_lists_only_internal_routes() {
             "PATCH /contributors/me",
             "PATCH /parks/{id}",
             "POST /contributors",
+            "POST /contributors/me/terms",
             "POST /parks"
         ]
     );
@@ -60,6 +61,7 @@ fn internal_spec_says_contributor_routes_need_a_token() {
         ("/contributors", "post"),
         ("/contributors/me", "get"),
         ("/contributors/me", "patch"),
+        ("/contributors/me/terms", "post"),
     ] {
         assert_eq!(
             spec["paths"][path][method]["security"],

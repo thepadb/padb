@@ -48,7 +48,8 @@ struct PublicApi;
         parks::update_park,
         contributor::create_contributor,
         contributor::get_my_contributor,
-        contributor::update_my_contributor
+        contributor::update_my_contributor,
+        contributor::accept_terms
     ),
     modifiers(&BearerToken)
 )]
@@ -72,7 +73,7 @@ impl Modify for BearerToken {
     }
 }
 
-/// The version of the contributor terms in force, matching the website's terms page; onboarding must accept it.
+/// The version of the contributor terms in force, matching the website's terms page; onboarding, and accepting changed terms, must accept it.
 pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
 
 /// Who the website's tokens are for, matching `internalApiAudience` in the website. See ADR 0013
@@ -179,6 +180,7 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
             "/contributors/me",
             get(contributor::get_my_contributor).patch(contributor::update_my_contributor),
         )
+        .route("/contributors/me/terms", post(contributor::accept_terms))
         .with_state(InternalState {
             db,
             tokens: config.tokens,
