@@ -10,7 +10,7 @@ Lists without their own IDs (Status History, Name History) are saved whole: the 
 
 ## Review states
 
-State is derived from who accepted and rejected a Revision, not stored. CHECK constraints allow only these combinations:
+State is derived from who accepted and rejected a Revision, never written: `revision.state` is a generated column working it out, so every query reads it the same. CHECK constraints allow only these combinations:
 
 | `accepted_at` | `rejected_at` | State |
 |---|---|---|

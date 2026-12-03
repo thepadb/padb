@@ -92,3 +92,24 @@ async fn other_states_are_refused(db: PgPool) {
         assert!(!insert(&db, columns, values).await, "{state} was stored");
     }
 }
+
+/// Each Revision's `state` is worked out from when it was Accepted and Rejected, so every query reads it the same.
+#[sqlx::test]
+async fn each_revision_has_its_state(db: PgPool) {
+    for (columns, values) in [
+        ("", String::new()),
+        (", accepted_at", ", now()".to_owned()),
+        (", rejected_at, rejected_by", format!(", now(), {SYSTEM}")),
+        (
+            ", accepted_at, rejected_at, rejected_by",
+            format!(", now(), now(), {SYSTEM}"),
+        ),
+    ] {
+        assert!(insert(&db, columns, &values).await);
+    }
+    let states: Vec<String> = sqlx::query_scalar("SELECT state FROM revision ORDER BY id")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    assert_eq!(states, ["pending", "accepted", "rejected", "rejected"]);
+}
