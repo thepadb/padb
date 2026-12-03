@@ -36,38 +36,66 @@ export function TermsGateProvider({ outdated, children }: { outdated: boolean; c
     return (
         <TermsGateContext value={gate}>
             {children}
-            <Dialog.Root open={interrupted !== null} onOpenChange={open => open || setInterrupted(null)}>
-                <Dialog.Portal>
-                    <Dialog.Backdrop className={dialogBackdrop} />
-                    <Dialog.Popup className={cn(dialogPopup, 'flex max-w-2xl flex-col')}>
-                        <div className="border-b p-4">
-                            <Dialog.Title className="text-lg font-semibold">
-                                The contributor terms have changed
-                            </Dialog.Title>
-                            <Dialog.Description className="mt-1 text-muted-foreground">
-                                Accept the new version to keep editing. Your edit stays as it is.
-                            </Dialog.Description>
-                        </div>
-                        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                            <p className={quietNote}>
-                                Version <span className="tabular-nums">{termsVersion}</span>
-                            </p>
-                            <ContributorTerms className="mt-4" />
-                        </div>
-                        <AcceptTermsForm
-                            className="border-t p-4"
-                            onCancel={() => setInterrupted(null)}
-                            onAccepted={async () => {
-                                const then = interrupted?.then;
-                                setInterrupted(null);
-                                await router.invalidate();
-                                await then?.();
-                            }}
-                        />
-                    </Dialog.Popup>
-                </Dialog.Portal>
-            </Dialog.Root>
+            <TermsDialog
+                open={interrupted !== null}
+                onCancel={() => setInterrupted(null)}
+                onAccepted={async () => {
+                    const then = interrupted?.then;
+                    setInterrupted(null);
+                    await router.invalidate();
+                    await then?.();
+                }}
+            />
         </TermsGateContext>
+    );
+}
+
+/** What accepting the current terms answers: nothing once recorded, or why not, in words for a person. */
+type Acceptance = () => Promise<{ failure: string } | undefined>;
+
+/**
+ * The dialog asking for the current terms: their words, then "Accept and continue" and Cancel. `accept` records them,
+ * swapped only by `/dev/components`, which must never.
+ */
+export function TermsDialog({
+    open,
+    onAccepted,
+    onCancel,
+    accept,
+}: {
+    open: boolean;
+    onAccepted: () => Promise<unknown>;
+    onCancel: () => void;
+    accept?: Acceptance;
+}) {
+    return (
+        <Dialog.Root open={open} onOpenChange={next => next || onCancel()}>
+            <Dialog.Portal>
+                <Dialog.Backdrop className={dialogBackdrop} />
+                <Dialog.Popup className={cn(dialogPopup, 'flex max-w-2xl flex-col')}>
+                    <div className="border-b p-4">
+                        <Dialog.Title className="text-lg font-semibold">
+                            The contributor terms have changed
+                        </Dialog.Title>
+                        <Dialog.Description className="mt-1 text-muted-foreground">
+                            Accept the new version to keep editing. Your edit stays as it is.
+                        </Dialog.Description>
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                        <p className={quietNote}>
+                            Version <span className="tabular-nums">{termsVersion}</span>
+                        </p>
+                        <ContributorTerms className="mt-4" />
+                    </div>
+                    <AcceptTermsForm
+                        className="border-t p-4"
+                        accept={accept}
+                        onCancel={onCancel}
+                        onAccepted={onAccepted}
+                    />
+                </Dialog.Popup>
+            </Dialog.Portal>
+        </Dialog.Root>
     );
 }
 
@@ -78,14 +106,16 @@ export function useTermsGate(): TermsGate {
     return gate;
 }
 
-/** "Accept and continue", recording the current terms accepted, then `onAccepted`; Cancel too when given. */
+/** "Accept and continue", recording the current terms accepted with `accept`, then `onAccepted`; Cancel too when given. */
 export function AcceptTermsForm({
     onAccepted,
     onCancel,
+    accept = () => acceptTerms({ data: { termsVersion } }),
     className,
 }: {
     onAccepted: () => Promise<unknown>;
     onCancel?: () => void;
+    accept?: Acceptance;
     className?: string;
 }) {
     const hydrated = useHydrated();
@@ -99,7 +129,7 @@ export function AcceptTermsForm({
             onFormSubmit={async () => {
                 setFailure('');
                 setBusy(true);
-                const result = await acceptTerms({ data: { termsVersion } });
+                const result = await accept();
                 setBusy(false);
                 if (result) return setFailure(result.failure);
                 await onAccepted();
