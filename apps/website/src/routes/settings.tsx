@@ -1,5 +1,5 @@
-// A Contributor's settings: their username, their password, their passkeys, signing out everywhere, and deleting their
-// account. See ADR 0013
+// A Contributor's settings: their username, their password, their passkeys, signing out everywhere, their Revisions,
+// and deleting their account. See ADR 0013
 import { Form } from '@base-ui/react/form';
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -11,8 +11,11 @@ import { useTermsGate } from '@/components/terms-gate';
 import { pageHeading, quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { UsernameField } from '@/components/username-field';
+import { YourRevisions } from '@/components/your-revisions';
 import { failureMessage } from '@/lib/account-messages';
 import { authClient } from '@/lib/auth-client';
+import { getMyRevisions } from '@/lib/my-revisions';
+import { yourRevisionsId } from '@/lib/revisions';
 import { changeUsername } from '@/lib/settings';
 import { useAccountAction } from '@/lib/use-account-action';
 import { useHydrated } from '@/lib/use-hydrated';
@@ -20,17 +23,23 @@ import { usernameProblem } from '@/lib/username';
 import { canEdit } from '@/lib/viewer';
 
 export const Route = createFileRoute('/settings')({
+    // `created=pending` when a Park they've just created is awaiting review. See ADR 0013
+    validateSearch: (search: Record<string, unknown>): { created?: 'pending' } =>
+        search.created === 'pending' ? { created: 'pending' } : {},
     // Someone signed in but not onboarded is sent to the welcome page by the root route first. See ADR 0013
     beforeLoad: ({ context: { viewer } }) => {
         if (!viewer) throw redirect({ to: '/sign-in', search: { redirect: '/settings' } });
         // Whether they've onboarded is unknown while the internal API can't say, so there's no username to change
         if (!canEdit(viewer)) throw redirect({ to: '/' });
     },
+    loader: () => getMyRevisions({ data: undefined }),
     head: () => ({ meta: [{ title: 'Settings - Parks & Attractions Database' }] }),
     component: SettingsPage,
 });
 
 function SettingsPage() {
+    const firstPage = Route.useLoaderData();
+    const { created } = Route.useSearch();
     return (
         <>
             <h1 className={`${pageHeading} mb-6`}>Settings</h1>
@@ -45,6 +54,9 @@ function SettingsPage() {
             </Section>
             <Section title="Sessions">
                 <SignOutEverywhere />
+            </Section>
+            <Section title="Your Revisions" id={yourRevisionsId}>
+                <YourRevisions firstPage={firstPage} created={created === 'pending'} />
             </Section>
             <Section title="Delete account" className="pb-0">
                 <DeleteAccount />

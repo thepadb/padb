@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
 import pg from 'pg';
-import { newClientAddress, newUsername, onboard } from './accounts';
+import { newClientAddress, newUsername, onboard, onboardPastReview } from './accounts';
 import { expectAccessible, expectShell } from './expectations';
 import { newEmail } from './mail';
-import { sheet } from './park-sheet';
+import { section, sheet } from './park-sheet';
 import { addPark } from './seed';
 import { databaseUrl } from './servers';
 import { expect, test } from './test';
@@ -103,7 +103,7 @@ test('a save refused for terms that changed since the page loaded asks for them,
 }) => {
     const park = await addPark({ name: 'Changed Terms Park', country: 'GB' });
     const username = newUsername();
-    await onboard(page, newEmail(), username);
+    await onboardPastReview(page, newEmail(), username);
     await page.goto(`/parks/${parkParam(park)}`);
     await sheet(page).getByRole('button', { name: 'Edit country' }).click();
     const form = sheet(page).getByRole('form', { name: 'Change the country' });
@@ -134,7 +134,7 @@ test('a username change on old terms asks for the new ones, then changes it', as
     await expect(termsDialog(page)).toBeVisible();
 
     await acceptTerms(page);
-    await expect(page.getByRole('main').getByRole('status')).toHaveText(`Your username is now ${renamed}.`);
+    await expect(section(page, 'Username').getByRole('status')).toHaveText(`Your username is now ${renamed}.`);
 });
 
 test('someone on the current terms is never asked for them', async ({ page }) => {

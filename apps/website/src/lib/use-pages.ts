@@ -1,4 +1,4 @@
-// "Load more" paging over the API's forward cursors, shared by the browse tree and the Parks list
+// "Load more" paging over the API's forward cursors, shared by the browse tree, the Parks list and Your Revisions
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 
@@ -8,16 +8,20 @@ export type Page<T> = { items: Array<T>; next: string | null };
 /**
  * Records from a first page the server rendered, with `load` to append the next. `fetchPage` gives null when a page
  * cannot be fetched, which leaves `failed` set until a try succeeds. When the last page arrives, focus moves to the
- * first link it brought in the `list` given to `load`, since the button that had it goes.
+ * first record it brought in the `list` given to `load`, since the button that had it goes: the first match of
+ * `focusable` from there on, links by default.
  */
 export function usePages<T extends { id: string }>({
     firstPage,
     fetchPage,
     announce,
+    focusable = 'a',
 }: {
     firstPage: Page<T> | null;
     fetchPage: (after: string | undefined) => Promise<Page<T> | null>;
     announce: (count: number) => string;
+    /** A selector matching one element per record, e.g. `li` for records without links */
+    focusable?: string;
 }) {
     const [items, setItems] = useState(firstPage?.items ?? []);
     // The page `load` asks for: a cursor, undefined for the first page, or null once all are in
@@ -42,7 +46,7 @@ export function usePages<T extends { id: string }>({
             setAnnouncement(announce(page.items.length));
         });
         if (!page.next) {
-            list?.querySelectorAll('a')[shown]?.focus();
+            list?.querySelectorAll<HTMLElement>(focusable)[shown]?.focus();
         }
     }
 

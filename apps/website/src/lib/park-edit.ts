@@ -13,10 +13,16 @@ type NewParkChoice = { name: string; country: string; status: Status | null; beg
 /** As the API's own refusal of a missing token. */
 const signedOut = saveErrors(401, undefined);
 
-/** The new Park's ID and name, for its address, or why it wasn't saved. */
+/**
+ * What a save did: went `live`, giving what the page needs next; is `pending`, awaiting review, as a Contributor in
+ * review's saves are (ADR 0013); or was refused, with `errors` saying why.
+ */
+export type SaveResult<Live> = { live: Live } | { pending: true } | { errors: ParkErrors };
+
+/** Saves a new Park, live giving its ID and name for its address. A Pending one has no address until it's accepted. */
 export const createPark = createServerFn({ method: 'POST' })
     .validator((data: NewParkChoice) => data)
-    .handler(async ({ data }): Promise<{ park: { id: string; name: string } } | { errors: ParkErrors }> => {
+    .handler(async ({ data }): Promise<SaveResult<{ id: string; name: string }>> => {
         if (!data.status && data.began) {
             return { errors: { status: 'Choose the Status that began then, or clear the date.' } };
         }
@@ -35,18 +41,21 @@ export const createPark = createServerFn({ method: 'POST' })
             },
         });
         if (!park) return { errors: saveErrors(response.status, error) };
-        return { park: { id: park.id, name: park.name } };
+        if (response.status === 202) return { pending: true };
+        if (!('name' in park)) throw new Error(`The API answered ${response.status} with no Park`);
+        return { live: { id: park.id, name: park.name } };
     });
 
-/** Nothing once saved, or why it wasn't. */
+/** Saves an update to a Park; the sheet reloads to show it, live or Pending. */
 export const updatePark = createServerFn({ method: 'POST' })
     .validator((data: { id: string; update: ParkUpdate }) => data)
-    .handler(async ({ data }): Promise<ParkErrors | undefined> => {
+    .handler(async ({ data }): Promise<SaveResult<null>> => {
         const caller = await internalApiAs(getRequestHeaders());
-        if (!caller) return signedOut;
+        if (!caller) return { errors: signedOut };
         const { error, response } = await caller.api.PATCH('/parks/{id}', {
             params: { path: { id: data.id } },
             body: data.update,
         });
-        return error || !response.ok ? saveErrors(response.status, error) : undefined;
+        if (error || !response.ok) return { errors: saveErrors(response.status, error) };
+        return response.status === 202 ? { pending: true } : { live: null };
     });

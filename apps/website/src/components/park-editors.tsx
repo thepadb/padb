@@ -57,7 +57,7 @@ export function Pencil({
 
 /**
  * Editing one of the Park `id`'s facts: whether it is being edited (and how), and saving it. Saving reloads the page's
- * data so the sheet shows the change, or keeps the errors to show. When editing ends, focus goes back to the pencil, so
+ * data so the sheet shows the change, or its notice that the change awaits review, or keeps the errors to show. When editing ends, focus goes back to the pencil, so
  * it is never dropped to the page. A Contributor on old contributor terms is asked to accept the current ones first,
  * on starting or on saving, then carries on from there with their edit as it was. See ADR 0013
  */
@@ -83,10 +83,11 @@ export function useFactEditor<T>(id: string) {
     const save = async (update: ParkUpdate): Promise<void> => {
         setBusy(true);
         try {
-            const found = await updatePark({ data: { id, update } });
+            const result = await updatePark({ data: { id, update } });
             // The terms changed since the page loaded: accepting them sends this save again
-            if (found && termsOutdated(found)) return terms.ask(() => save(update));
-            if (found) return setErrors(found);
+            if ('errors' in result && termsOutdated(result.errors)) return terms.ask(() => save(update));
+            if ('errors' in result) return setErrors(result.errors);
+            // A Pending save changes nothing shown but the sheet's notice that it's awaiting review. See ADR 0013
             await router.invalidate();
             stop();
         } finally {

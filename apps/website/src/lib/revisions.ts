@@ -1,0 +1,52 @@
+// How a Contributor's own Revisions are worded: their states, the notice on a sheet they have Pending ones for, and
+// fields Superseded on Accepting. See GLOSSARY.md and ADR 0012
+import type { RevisionState } from '@padb/api-client/internal';
+
+/** The ID of "Your Revisions" in settings, where a Pending creation takes its author. */
+export const yourRevisionsId = 'your-revisions';
+
+const stateNames: Record<RevisionState, string> = {
+    pending: 'Awaiting review',
+    accepted: 'Accepted',
+    rejected: 'Rejected',
+};
+
+/** A Revision's state as people read it. */
+export function revisionStateName(state: RevisionState): string {
+    return stateNames[state];
+}
+
+/** What a sheet says when the signed-in Contributor has `count` Pending Revisions for it; nothing when none. */
+export function pendingNotice(count: number): string {
+    if (count === 0) return '';
+    if (count === 1) return 'Your edit to this Park is awaiting review. Until it’s accepted, only you know about it.';
+    return `Your ${count} edits to this Park are awaiting review. Until they’re accepted, only you know about them.`;
+}
+
+/** A Park's fields as its sheet names them, by the names Revisions give them. */
+const fieldNames: Record<string, string> = {
+    name: 'Name',
+    country: 'Country',
+    status_history: 'Status History',
+    name_history: 'Name History',
+    areas: 'Areas',
+};
+
+/** Which of an Accepted Revision's fields were Superseded, so not applied; nothing when none were. */
+export function supersededNote(fields: ReadonlyArray<string>): string {
+    if (fields.length === 0) return '';
+    const names = fields.map(field => fieldNames[field] ?? field);
+    const listed = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    return `Not applied, as ${names.length === 1 ? 'it' : 'they'} changed since: ${listed}.`;
+}
+
+/** When a Revision was saved, from its `created_at`: the day in UTC, the same wherever it's rendered. */
+export function savedOn(createdAt: string): string {
+    const day = new Date(createdAt).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
+    return `Saved ${day}`;
+}

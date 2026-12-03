@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { header, newClientAddress, onboard, openAccountMenu, signOut } from './accounts';
 import { expectAccessible } from './expectations';
 import { newEmail } from './mail';
+import { section } from './park-sheet';
 import { expect, test } from './test';
 
 // Passkeys: added and removed in settings, then used to sign in; never to sign up. See ADR 0013
@@ -41,7 +42,9 @@ async function addPasskey(page: Page, name: string) {
     await passkeyForm(page).getByLabel('Name').fill(name);
     const add = passkeyForm(page).getByRole('button', { name: 'Add a passkey' });
     await add.click();
-    await expect(page.getByRole('main').getByRole('status')).toHaveText(`${name} added. Use it next time you sign in.`);
+    await expect(section(page, 'Passkeys').getByRole('status')).toHaveText(
+        `${name} added. Use it next time you sign in.`,
+    );
     // Faded while it sent, it fades back in; axe would measure its contrast halfway
     await expect(add).toHaveAttribute('aria-disabled', 'false');
     // Settled, not all: a transition cut short by a re-render rejects
@@ -85,7 +88,7 @@ test('a removed passkey no longer signs you in', async ({ page }) => {
     await onboard(page, newEmail());
     await addPasskey(page, 'Old phone');
     await passkeyList(page).getByRole('button', { name: 'Remove Old phone' }).click();
-    await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    await expect(section(page, 'Passkeys').getByRole('status')).toHaveText(
         'Old phone removed. It can no longer sign you in.',
     );
     await expect(page.getByText('No passkeys yet.')).toBeVisible();
