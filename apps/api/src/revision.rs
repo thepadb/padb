@@ -18,10 +18,24 @@ use crate::status_history::StatusHistoryEntry;
 #[sqlx(transparent)]
 pub struct RevisionId(Uuid);
 
+impl RevisionId {
+    pub fn parse(id: &str) -> Result<Self, uuid::Error> {
+        Uuid::parse_str(id).map(Self)
+    }
+}
+
 impl fmt::Display for RevisionId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)
     }
+}
+
+/// The kind of record a Revision saves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "record_type", rename_all = "snake_case")]
+pub enum RecordType {
+    Park,
 }
 
 /// Where a Revision is in review. A Rejected one may have been Accepted first.
@@ -34,6 +48,28 @@ pub enum RevisionState {
     Accepted,
     /// Never applied, or set back
     Rejected,
+}
+
+impl RevisionState {
+    /// As `revision.state` stores it, worked out from when it was Accepted and Rejected
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Accepted => "accepted",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
+impl std::str::FromStr for RevisionState {
+    type Err = String;
+
+    fn from_str(state: &str) -> Result<Self, Self::Err> {
+        [Self::Pending, Self::Accepted, Self::Rejected]
+            .into_iter()
+            .find(|known| known.as_str() == state)
+            .ok_or_else(|| format!("state must be pending, accepted or rejected, not {state:?}"))
+    }
 }
 
 /// A save kept as a Pending Revision rather than applied, as a Contributor in review's saves are. See ADR 0013

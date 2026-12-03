@@ -59,6 +59,27 @@ export interface paths {
         patch: operations["update_my_contributor"];
         trace?: never;
     };
+    "/contributors/me/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your Revisions
+         * @description Every Revision you've saved, newest first, with its state, any reason it was Rejected and any fields Superseded.
+         *     Anyone onboarded may, whatever their terms or ban. See ADR 0012 and ADR 0013
+         */
+        get: operations["list_my_revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contributors/me/terms": {
         parameters: {
             query?: never;
@@ -183,6 +204,28 @@ export interface components {
          * @enum {string}
          */
         Forbidden: "no_contributor" | "terms_outdated" | "banned";
+        /** @description One of your Revisions and what review made of it. */
+        MyRevision: {
+            /** @description When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z` */
+            created_at: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7. See ADR 0008
+             */
+            id: string;
+            record: components["schemas"]["RevisionRecord"];
+            /** @description Why it was Rejected, if a reason was given; public */
+            rejected_reason: string | null;
+            state: components["schemas"]["RevisionState"];
+            /** @description Fields not applied on Accepting, as a later Revision had already changed them */
+            superseded_fields: string[];
+        };
+        /** @description One page of your Revisions, newest first. */
+        MyRevisionPage: {
+            /** @description Opaque; pass back as `after` for the next page. Null on the last page */
+            next: string | null;
+            revisions: components["schemas"]["MyRevision"][];
+        };
         /** @description A Name History as a save sends it: never empty, so its last entry is always the current name. See ADR 0018 */
         NameHistory: components["schemas"]["NameHistoryEntry"][];
         /** @description One name in a Name History, with the Partial Date it was first used. */
@@ -267,6 +310,19 @@ export interface components {
             id: string;
             /** @description Always `pending` */
             state: components["schemas"]["RevisionState"];
+        };
+        /**
+         * @description The kind of record a Revision saves.
+         * @enum {string}
+         */
+        RecordType: "park";
+        /** @description The record a Revision saves. */
+        RevisionRecord: {
+            /** Format: uuid */
+            id: string;
+            /** @description Its name now; with no current record, such as a Pending creation, the name this Revision gave it, if it gave one */
+            name: string | null;
+            type: components["schemas"]["RecordType"];
         };
         /**
          * @description Where a Revision is in review. A Rejected one may have been Accepted first.
@@ -489,6 +545,62 @@ export interface operations {
             };
             /** @description The username breaks a rule (`field` is `username`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_my_revisions: {
+        parameters: {
+            query?: {
+                /** @description The `next` cursor from the previous page; leave out for the first page */
+                after?: string;
+                /** @description How many Revisions to return */
+                limit?: number;
+                /** @description Only Revisions of this record */
+                record_id?: string;
+                /** @description Only Revisions in this state */
+                state?: components["schemas"]["RevisionState"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of your Revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyRevisionPage"];
+                };
+            };
+            /** @description The cursor, limit, record ID or state cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You haven't onboarded: `code` is `no_contributor` */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
