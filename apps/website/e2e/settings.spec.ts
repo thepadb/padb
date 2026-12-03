@@ -14,6 +14,7 @@ import {
 } from './accounts';
 import { expectAccessible, expectShell } from './expectations';
 import { linkEmailedTo, newEmail } from './mail';
+import { section } from './park-sheet';
 import { authDatabaseUrl } from './servers';
 import { expect, test } from './test';
 
@@ -73,7 +74,7 @@ test('settings shows your username, and changing it shows the new one', async ({
     const renamed = newUsername().toUpperCase();
     await field.fill(renamed);
     await usernameForm(page).getByRole('button', { name: 'Change username' }).click();
-    await expect(page.getByRole('main').getByRole('status')).toHaveText(`Your username is now ${renamed}.`);
+    await expect(section(page, 'Username').getByRole('status')).toHaveText(`Your username is now ${renamed}.`);
     await page.reload();
     await expect(usernameForm(page).getByLabel('Username')).toHaveValue(renamed);
 });
@@ -114,7 +115,7 @@ test('changing your password: the new one signs in, the old one stops working', 
     await form.getByLabel('Current password').fill(password);
     await form.getByLabel('New password').fill('a brand new password');
     await form.getByRole('button', { name: 'Change password' }).click();
-    await expect(page.getByRole('main').getByRole('status')).toHaveText('Your password has changed.');
+    await expect(section(page, 'Password').getByRole('status')).toHaveText('Your password has changed.');
 
     await signOut(page);
     await signIn(page, email);

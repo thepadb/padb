@@ -15,6 +15,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input';
 import { parkParam } from '@/lib/park';
 import { createPark } from '@/lib/park-edit';
+import { yourRevisionsId } from '@/lib/revisions';
 import { type ParkErrors, termsOutdated } from '@/lib/park-save';
 import type { PartialDate } from '@/lib/partial-date';
 import { needsTerms } from '@/lib/viewer';
@@ -42,7 +43,10 @@ function NewParkPage() {
         setBusy(false);
         if ('errors' in result && termsOutdated(result.errors)) return terms.ask(() => create(choice));
         if ('errors' in result) return setErrors(result.errors);
-        await router.navigate({ to: '/parks/$park', params: { park: parkParam(result.park) } });
+        // It has no page until it's accepted, so its author follows it in Your Revisions. See ADR 0013
+        if ('pending' in result)
+            return router.navigate({ to: '/settings', search: { created: 'pending' }, hash: yourRevisionsId });
+        await router.navigate({ to: '/parks/$park', params: { park: parkParam(result.live) } });
     };
     return (
         <>

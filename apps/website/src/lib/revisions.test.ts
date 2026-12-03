@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { pendingNotice, revisionStateName, savedOn, supersededNote } from './revisions';
+
+describe('revisionStateName', () => {
+    it.each([
+        ['pending', 'Awaiting review'],
+        ['accepted', 'Accepted'],
+        ['rejected', 'Rejected'],
+    ] as const)('names %s "%s"', (state, name) => {
+        expect(revisionStateName(state)).toBe(name);
+    });
+});
+
+describe('pendingNotice', () => {
+    it('says nothing with nothing Pending', () => {
+        expect(pendingNotice(0)).toBe('');
+    });
+
+    it('counts the changes awaiting review, so a second save changes what it says', () => {
+        expect(pendingNotice(1)).toBe(
+            'Your edit to this Park is awaiting review. Until it’s accepted, only you know about it.',
+        );
+        expect(pendingNotice(2)).toBe(
+            'Your 2 edits to this Park are awaiting review. Until they’re accepted, only you know about them.',
+        );
+    });
+});
+
+describe('supersededNote', () => {
+    it('says nothing when every field was applied', () => {
+        expect(supersededNote([])).toBe('');
+    });
+
+    it('names the fields not applied, as the sheet names them', () => {
+        expect(supersededNote(['country'])).toBe('Not applied, as it changed since: Country.');
+        expect(supersededNote(['name', 'status_history', 'areas'])).toBe(
+            'Not applied, as they changed since: Name, Status History and Areas.',
+        );
+    });
+
+    it('shows a field it doesn’t know as the API names it', () => {
+        expect(supersededNote(['opened'])).toBe('Not applied, as it changed since: opened.');
+    });
+});
+
+describe('savedOn', () => {
+    it('says the day it was saved, in UTC, so the server and the browser agree', () => {
+        expect(savedOn('2026-12-03T23:30:00Z')).toBe('Saved 3 December 2026');
+    });
+});

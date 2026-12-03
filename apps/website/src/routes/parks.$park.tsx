@@ -1,7 +1,9 @@
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { api } from '@/lib/api';
+import { getMyPendingCount } from '@/lib/my-revisions';
 import { parkId } from '@/lib/park';
+import { pendingNotice } from '@/lib/revisions';
 import { statusLine } from '@/lib/status';
 import { canEdit } from '@/lib/viewer';
 import { ParkCountry, ParkName } from '@/components/park-editors';
@@ -24,16 +26,19 @@ const getPark = createServerFn({ method: 'GET' })
     });
 
 export const Route = createFileRoute('/parks/$park')({
-    loader: async ({ params }) => {
+    loader: async ({ params, context: { viewer } }) => {
         const id = parkId(params.park);
-        const park = id ? await getPark({ data: id }) : null;
+        // Only a Contributor can have Revisions awaiting review. See ADR 0013
+        const [park, pending] = id
+            ? await Promise.all([getPark({ data: id }), canEdit(viewer) ? getMyPendingCount({ data: id }) : 0])
+            : [null, 0];
         if (!park) {
             throw notFound();
         }
-        return park;
+        return { park, pending };
     },
     head: ({ loaderData }) => ({
-        meta: loaderData ? [{ title: `${loaderData.name} - Parks & Attractions Database` }] : [],
+        meta: loaderData ? [{ title: `${loaderData.park.name} - Parks & Attractions Database` }] : [],
     }),
     component: ParkPage,
 });
@@ -42,7 +47,7 @@ export const Route = createFileRoute('/parks/$park')({
 const firstColumn = 'xl:col-start-1';
 
 function ParkPage() {
-    const park = Route.useLoaderData();
+    const { park, pending } = Route.useLoaderData();
     const editable = canEdit(Route.useRouteContext().viewer);
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
@@ -64,6 +69,16 @@ function ParkPage() {
                 editable={editable}
                 className={cn(firstColumn, 'mt-4 mb-8')}
             />
+            {/* Always there, so a save that adds to it is announced */}
+            <p
+                role="status"
+                className={cn(
+                    firstColumn,
+                    '-mt-4 mb-8 rounded-md bg-secondary p-3 text-sm text-secondary-foreground empty:hidden',
+                )}
+            >
+                {pendingNotice(pending)}
+            </p>
             <Section title="Details" className={firstColumn}>
                 {/* Coordinates join Country once the API has them, in a spec of their own */}
                 <Facts facts={[{ label: 'Country', value: <ParkCountry park={park} editable={editable} /> }]} />

@@ -1,4 +1,4 @@
-import { newClientAddress, newUsername, onboard } from './accounts';
+import { newClientAddress, newUsername, onboardPastReview } from './accounts';
 import { newEmail } from './mail';
 import { sheet } from './park-sheet';
 import { addPark, admin } from './seed';
@@ -15,7 +15,7 @@ test('a Contributor banned while signed in is told so when they save, and saves 
 }) => {
     const park = await addPark({ name: 'Banned Park', country: 'GB' });
     const username = newUsername();
-    await onboard(page, newEmail(), username);
+    await onboardPastReview(page, newEmail(), username);
     await admin(['ban', username]);
     await page.goto(`/parks/${parkParam(park)}`);
 

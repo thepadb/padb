@@ -1,6 +1,6 @@
 import type { Park } from '@padb/api-client';
 import type { Page } from '@playwright/test';
-import { header, newClientAddress, onboard, password, signOut, signUp } from './accounts';
+import { header, newClientAddress, onboard, onboardPastReview, password, signOut, signUp } from './accounts';
 import { expectAccessible, expectShell } from './expectations';
 import { linkEmailedTo, newEmail } from './mail';
 import { editing, heading, section, sheet } from './park-sheet';
@@ -28,8 +28,8 @@ async function chooseCountry(page: Page, name: string, typed: string) {
     await page.getByRole('listbox').getByRole('option').first().click();
 }
 
-test('an onboarded Contributor creates a Park and lands on its page', async ({ page }) => {
-    await onboard(page, newEmail());
+test('a Contributor past review creates a Park and lands on its page', async ({ page }) => {
+    await onboardPastReview(page, newEmail());
     await header(page).getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'New Park' }).click();
     await expect(page).toHaveURL('/parks/new');
     await expectShell(page);

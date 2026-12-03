@@ -87,17 +87,20 @@ export function Section({
     title,
     count,
     action,
+    id,
     className,
     children,
 }: {
     title: string;
     count?: number;
     action?: React.ReactNode;
+    /** For linking to the section, e.g. `/settings#your-revisions` */
+    id?: string;
     className?: string;
     children: React.ReactNode;
 }) {
     return (
-        <section className={cn('border-t pt-4 pb-8', className)}>
+        <section id={id} className={cn('border-t pt-4 pb-8', className)}>
             <div className="mb-3 flex min-h-5 items-center gap-2">
                 <h2 className={sectionHeading}>
                     {title}

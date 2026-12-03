@@ -1,6 +1,7 @@
 // Signing up, verifying and onboarding through the pages, as a person does, for any spec that needs an account. See ADR 0013
 import type { Page } from '@playwright/test';
 import { linkEmailedTo } from './mail';
+import { admin } from './seed';
 import { expect } from './test';
 
 export const password = 'correct horse battery';
@@ -70,6 +71,15 @@ export async function onboard(page: Page, email: string, username = newUsername(
     await page.goto(await linkEmailedTo(email));
     await chooseUsername(page, username);
     await expect(page).toHaveURL('/');
+}
+
+/**
+ * Onboards as `email` and passes review, as a Moderator's promotion does, so their saves go live rather than await
+ * review. See ADR 0013
+ */
+export async function onboardPastReview(page: Page, email: string, username = newUsername()) {
+    await onboard(page, email, username);
+    await admin(['promote', username]);
 }
 
 /** Onboards as `email`, then signs out, ending signed out with an account to sign in to and one email sent. */

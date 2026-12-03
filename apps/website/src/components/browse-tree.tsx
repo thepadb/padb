@@ -38,7 +38,8 @@ const treeRow = cn(
 /** The Park on the sheet, from its page's loader, so the tree needs no fetch of its own to show it. */
 function useViewedPark(): TreePark | undefined {
     const match = useMatch({ from: '/parks/$park', shouldThrow: false });
-    return match?.loaderData ? { id: match.loaderData.id, name: match.loaderData.name } : undefined;
+    const park = match?.loaderData?.park;
+    return park ? { id: park.id, name: park.name } : undefined;
 }
 
 function useTreePages(firstPage: TreePage | null) {
