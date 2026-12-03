@@ -42,6 +42,7 @@ fn internal_spec_lists_only_internal_routes() {
         vec![
             "DELETE /contributors/me",
             "GET /contributors/me",
+            "GET /contributors/me/revisions",
             "PATCH /contributors/me",
             "PATCH /parks/{id}",
             "POST /contributors",
@@ -64,6 +65,7 @@ fn internal_spec_says_contributor_routes_need_a_token() {
         ("/contributors/me", "patch"),
         ("/contributors/me", "delete"),
         ("/contributors/me/terms", "post"),
+        ("/contributors/me/revisions", "get"),
     ] {
         assert_eq!(
             spec["paths"][path][method]["security"],

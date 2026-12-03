@@ -6,6 +6,7 @@ mod auth;
 mod contributor;
 mod country;
 mod error;
+mod my_revisions;
 mod name_history;
 mod park_name;
 mod parks;
@@ -51,7 +52,8 @@ struct PublicApi;
         contributor::get_my_contributor,
         contributor::update_my_contributor,
         contributor::delete_my_contributor,
-        contributor::accept_terms
+        contributor::accept_terms,
+        my_revisions::list_my_revisions
     ),
     modifiers(&BearerToken)
 )]
@@ -185,6 +187,10 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
                 .delete(contributor::delete_my_contributor),
         )
         .route("/contributors/me/terms", post(contributor::accept_terms))
+        .route(
+            "/contributors/me/revisions",
+            get(my_revisions::list_my_revisions),
+        )
         .with_state(InternalState {
             db,
             tokens: config.tokens,
