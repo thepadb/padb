@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT name AS \"name: ParkName\", country AS \"country: Country\"\n         FROM park WHERE id = $1 FOR UPDATE",
+  "query": "SELECT id AS \"id: ParkId\", name AS \"name: ParkName\", country AS \"country: Country\"\n         FROM park WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id: ParkId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "park",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "name: ParkName",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "country: Country",
         "type_info": "Bpchar",
         "origin": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "6995dfe2cdb8c4381827e7c0da9dc7e95fbbf819b0b11a0e7f6068c4b42cf9c3"
+  "hash": "43004233ba7d28d2e2f5fff724315c8d423c0b12fcbf6d69df633e5bc9b5d80b"
 }

@@ -24,6 +24,27 @@ impl<T> FieldChange<T> {
     }
 }
 
+impl<T: Clone> FieldChange<T> {
+    /// The field's value after `change`: its `to` if it changed, otherwise `current`.
+    pub fn value_after(change: &Option<Self>, current: Option<&T>) -> Option<T> {
+        match change {
+            Some(change) => change.to.clone(),
+            None => current.cloned(),
+        }
+    }
+}
+
+impl<T: Clone + PartialEq> FieldChange<T> {
+    /// How a save that sent `sent` (none when left out) changes a field whose value is `current` (none for a new record), or none if it does not.
+    pub fn sent(current: Option<&T>, sent: Option<T>) -> Option<Self> {
+        let sent = sent?;
+        match current {
+            Some(current) => Self::between(current.clone(), sent),
+            None => Some(Self::created(sent)),
+        }
+    }
+}
+
 impl<T: PartialEq> FieldChange<T> {
     /// The change from `from` to `to`, or none if they are equal.
     pub fn between(from: T, to: T) -> Option<Self> {
@@ -146,6 +167,38 @@ impl<E: Clone + PartialEq> HistoryChange<E> {
         (!unchanged).then_some(change)
     }
 
+    /// The history this change makes of `from`, the history it was worked out against.
+    pub fn applied_to(&self, from: &[E]) -> Vec<E> {
+        let at = |entries: &[EntryAt<E>], position| {
+            entries
+                .iter()
+                .find(|entry| entry.position == position)
+                .map(|entry| entry.entry.clone())
+        };
+        // Unchanged and changed entries keep their order, so fill the positions not added
+        let mut kept = from
+            .iter()
+            .enumerate()
+            .filter(|&(index, _)| at(&self.removed, self::position(index)).is_none())
+            .map(|(_, entry)| entry);
+        let length = from.len() - self.removed.len() + self.added.len();
+        (0..length)
+            .map(self::position)
+            .filter_map(|position| {
+                if let Some(added) = at(&self.added, position) {
+                    return Some(added);
+                }
+                let kept = kept.next()?;
+                Some(
+                    self.changed
+                        .iter()
+                        .find(|change| change.position == position)
+                        .map_or_else(|| kept.clone(), |change| change.to.clone()),
+                )
+            })
+            .collect()
+    }
+
     /// Records the positions `removed` from `from` and `added` to `to` between two unchanged entries, pairing them in order as changes.
     fn record(&mut self, from: &[E], to: &[E], removed: &mut Vec<usize>, added: &mut Vec<usize>) {
         let paired = removed.len().min(added.len());
@@ -195,5 +248,23 @@ mod tests {
         });
         let read: NameHistoryChange = serde_json::from_value(change.clone()).unwrap();
         assert_eq!(serde_json::to_value(read).unwrap(), change);
+    }
+
+    #[test]
+    fn a_history_change_applied_to_its_from_gives_its_to() {
+        let cases: &[(&[char], &[char])] = &[
+            (&[], &['a']),
+            (&['a'], &[]),
+            (&['a', 'b', 'c'], &['a', 'c']),
+            (&['a', 'c'], &['a', 'b', 'c']),
+            (&['a', 'b', 'c'], &['x', 'b', 'y']),
+            (&['a', 'b'], &['b', 'a']),
+            (&['a', 'b', 'c', 'd'], &['d', 'x', 'b', 'y', 'z']),
+            (&['a', 'a', 'b'], &['b', 'a']),
+        ];
+        for &(from, to) in cases {
+            let change = HistoryChange::between(from, to).unwrap();
+            assert_eq!(change.applied_to(from), to, "{from:?} -> {to:?}");
+        }
     }
 }

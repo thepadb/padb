@@ -29,6 +29,8 @@ pub enum ApiError {
     /// Something the API depends on could not be reached; logged, never shown.
     Unavailable(String),
     Database(sqlx::Error),
+    /// Something that should never happen did, a bug in the API; logged, never shown.
+    Internal(String),
 }
 
 /// What went wrong, in words meant for a person.
@@ -127,6 +129,13 @@ impl ApiError {
             }
             Self::Database(error) => {
                 eprintln!("database error: {error}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Something went wrong".to_owned(),
+                )
+            }
+            Self::Internal(error) => {
+                eprintln!("internal error: {error}");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Something went wrong".to_owned(),
