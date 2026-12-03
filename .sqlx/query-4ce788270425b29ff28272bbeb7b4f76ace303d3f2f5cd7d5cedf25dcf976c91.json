@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO revision (record_type, record_id, contributor_id, schema_version, changes)\n         VALUES ('park', $1, $2, $3, $4)\n         RETURNING id AS \"id: RevisionId\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: RevisionId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4ce788270425b29ff28272bbeb7b4f76ace303d3f2f5cd7d5cedf25dcf976c91"
+}

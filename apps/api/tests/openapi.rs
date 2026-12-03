@@ -83,6 +83,15 @@ fn internal_spec_describes_what_a_save_sends() {
     );
     assert!(schemas["ParkUpdate"]["properties"]["name_history"].is_object());
     assert!(schemas["Park"].is_object());
+    // A Contributor in review's save is Pending, so answered with its Revision. See ADR 0013
+    for (path, method) in [("/parks", "post"), ("/parks/{id}", "patch")] {
+        assert_eq!(
+            spec["paths"][path][method]["responses"]["202"]["content"]["application/json"]["schema"]
+                ["$ref"],
+            "#/components/schemas/PendingRevision",
+            "{method} {path}"
+        );
+    }
 }
 
 #[sqlx::test]

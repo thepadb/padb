@@ -472,8 +472,9 @@ async fn accepting_the_current_terms_lets_a_contributor_save_again(db: PgPool) {
     assert_eq!(accepted["username"], "alice");
     assert_eq!(accepted["terms_version"], NEW_TERMS_VERSION);
 
+    // Saved, though Pending: onboarding leaves a Contributor in review. See ADR 0013
     let (status, body) = save_after_terms_change(&db, "user-1").await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
     let accepted_now: bool = sqlx::query_scalar(
         "SELECT terms_accepted_at > now() - interval '1 minute' FROM contributor WHERE auth_user_id = 'user-1'",
     )

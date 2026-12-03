@@ -38,8 +38,19 @@ pub fn args(args: &[&str]) -> Vec<String> {
 pub const EDITOR: &str = "park-editor";
 pub const EDITOR_USERNAME: &str = "park_editor";
 
-/// Makes the onboarded Contributor for the Better Auth user `user`, returning its ID.
+/// Makes the onboarded Contributor for the Better Auth user `user`, past review so their saves go live, returning its ID.
 pub async fn add_contributor(db: &PgPool, user: &str, username: &str) -> Uuid {
+    let id = add_contributor_in_review(db, user, username).await;
+    sqlx::query("UPDATE contributor SET review_passed_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(db)
+        .await
+        .unwrap();
+    id
+}
+
+/// Makes the onboarded Contributor for the Better Auth user `user`, in review as onboarding leaves them, so their saves are Pending, returning its ID.
+pub async fn add_contributor_in_review(db: &PgPool, user: &str, username: &str) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO contributor (auth_user_id, username, terms_accepted_at, terms_version)
          VALUES ($1, $2, now(), $3) RETURNING id",
@@ -52,11 +63,11 @@ pub async fn add_contributor(db: &PgPool, user: &str, username: &str) -> Uuid {
     .unwrap()
 }
 
-/// The internal router, with `EDITOR`'s Contributor made so `post_json` and `patch_json` can save.
+/// The internal router, with `EDITOR`'s Contributor made, past review, so `post_json` and `patch_json` save live.
 pub async fn editor_router(db: &PgPool) -> Router {
     sqlx::query(
-        "INSERT INTO contributor (auth_user_id, username, terms_accepted_at, terms_version)
-         VALUES ($1, $2, now(), $3) ON CONFLICT DO NOTHING",
+        "INSERT INTO contributor (auth_user_id, username, terms_accepted_at, terms_version, review_passed_at)
+         VALUES ($1, $2, now(), $3, now()) ON CONFLICT DO NOTHING",
     )
     .bind(EDITOR)
     .bind(EDITOR_USERNAME)

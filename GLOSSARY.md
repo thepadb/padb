@@ -17,7 +17,7 @@ A single fixed site with attractions: theme park, amusement park, water park, zo
 _Avoid_: ThemePark, Theme park (as a type name; it is one kind of Park).
 
 **Area**:
-A named part of one Park (e.g. Fantasyland): just a name, added, renamed and removed by Contributors on the Park's sheet, that its Attractions, Restaurants and Shops may be tagged with. Every Revision that changes a Park's Areas is Pending until a Moderator Accepts it, whoever made it; until review exists, they go live. Not a place in its own right and never navigated through.
+A named part of one Park (e.g. Fantasyland): just a name, added, renamed and removed by Contributors on the Park's sheet, that its Attractions, Restaurants and Shops may be tagged with. Changes to them are part of the Park's Revision, so Pending or live as the rest of that save is. Not a place in its own right and never navigated through.
 _Avoid_: Land, Zone, Section.
 
 **Hotel**:
