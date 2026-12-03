@@ -122,7 +122,7 @@ One line under a record's name saying what it is now and since when, worked out 
 
 ## Forms
 
-The form components live in `src/components/ui`, added with the shadcn CLI (see Stack) and fitted to F, and are shown together, with the Preview Card, on the **components page** (`/dev/components`), which exists only in development: a production build answers 404 there and leaves its code out. Look there before building a form, and add a new component to it.
+The form components live in `src/components/ui`, added with the shadcn CLI (see Stack) and fitted to F, and are shown together, with the Preview Card, Delete account and the terms dialog, on the **components page** (`/dev/components`), which exists only in development: a production build answers 404 there and leaves its code out. Look there before building a form, and add a new component to it. A component there whose action changes anything takes what it sends as a prop (`send`, `accept`), and the page passes one that changes nothing.
 
 | Component | Use it for |
 | --- | --- |

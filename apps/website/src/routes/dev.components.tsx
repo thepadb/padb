@@ -8,6 +8,7 @@ import { DeleteAccount } from '@/components/delete-account';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { type Preview, PreviewLink } from '@/components/preview-card';
 import { Facts } from '@/components/sheet';
+import { TermsDialog } from '@/components/terms-gate';
 import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -96,9 +97,33 @@ function ComponentsPage() {
                         })}
                     />
                 </Example>
+                <Example title="Terms dialog">
+                    <TermsDialogSample />
+                </Example>
                 <SampleForm />
             </div>
         </>
+    );
+}
+
+/** The terms dialog, opened by a button of its own; accepting here records nothing, and just closes it. */
+function TermsDialogSample() {
+    const hydrated = useHydrated();
+    const [open, setOpen] = useState(false);
+    // Only once hydrated: pressed before then, it would do nothing
+    if (!hydrated) return null;
+    return (
+        <div>
+            <Button variant="outline" onClick={() => setOpen(true)}>
+                Show the terms dialog
+            </Button>
+            <TermsDialog
+                open={open}
+                accept={async () => undefined}
+                onCancel={() => setOpen(false)}
+                onAccepted={async () => setOpen(false)}
+            />
+        </div>
     );
 }
 

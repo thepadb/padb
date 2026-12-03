@@ -15,6 +15,22 @@ async function goHydrated(page: Page) {
     await expect(form(page).getByRole('button', { name: 'Check' })).toBeVisible();
 }
 
+test('the terms dialog opens from its button, and accepting or Cancel closes it, focus back on the button', async ({
+    page,
+}) => {
+    await goHydrated(page);
+    const show = page.getByRole('button', { name: 'Show the terms dialog' });
+    const dialog = page.getByRole('dialog', { name: 'The contributor terms have changed' });
+    await show.click();
+    await dialog.getByRole('button', { name: 'Accept and continue' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(show).toBeFocused();
+    await show.click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(show).toBeFocused();
+});
+
 test('sits inside the shell and shows each component', async ({ page }) => {
     await goHydrated(page);
     await expect(sheet(page).getByRole('heading', { level: 1, name: 'Components' })).toBeVisible();
@@ -23,6 +39,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Avatar and Dropdown Menu',
         'Preview Card',
         'Delete account',
+        'Terms dialog',
         'Field and text input',
         'Select',
         'Country combobox',
@@ -571,6 +588,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
         const dialog = page.getByRole('alertdialog', { name: 'Delete your account?' });
         await dialog.getByRole('button', { name: 'Delete account' }).click();
         await expect(dialog.getByRole('link', { name: 'Sign in again' })).toBeVisible();
+        await expectAccessible(page);
+    });
+
+    test(`passes axe with the terms dialog open in ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await goHydrated(page);
+        await page.getByRole('button', { name: 'Show the terms dialog' }).click();
+        await expect(page.getByRole('dialog', { name: 'The contributor terms have changed' })).toBeVisible();
         await expectAccessible(page);
     });
 
