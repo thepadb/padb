@@ -22,6 +22,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Button',
         'Avatar and Dropdown Menu',
         'Preview Card',
+        'Delete account',
         'Field and text input',
         'Select',
         'Country combobox',
@@ -560,6 +561,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
         await goHydrated(page);
         await form(page).getByRole('button', { name: 'Check' }).click();
+        await expectAccessible(page);
+    });
+
+    test(`passes axe with the delete dialog open, refusing, in ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await goHydrated(page);
+        await page.getByRole('main').getByRole('button', { name: 'Delete account' }).click();
+        const dialog = page.getByRole('alertdialog', { name: 'Delete your account?' });
+        await dialog.getByRole('button', { name: 'Delete account' }).click();
+        await expect(dialog.getByRole('link', { name: 'Sign in again' })).toBeVisible();
         await expectAccessible(page);
     });
 
