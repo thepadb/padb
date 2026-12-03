@@ -134,6 +134,11 @@ migrate:
 set-role username role:
     cargo run --quiet -p padb-api -- admin set-role {{ quote(username) }} {{ quote(role) }}
 
+# Pass a Contributor through review, so their saves go live rather than await review
+[group("Admin")]
+promote username:
+    cargo run --quiet -p padb-api -- admin promote {{ quote(username) }}
+
 # Ban a Contributor: their next write is refused, with no new sign-in needed
 [group("Admin")]
 ban username:

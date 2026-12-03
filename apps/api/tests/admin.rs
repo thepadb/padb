@@ -4,7 +4,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::tokens::token;
-use common::{add_contributor, internal_router, post_json_as};
+use common::{add_contributor, add_contributor_in_review, internal_router, post_json_as};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -76,6 +76,34 @@ async fn a_ban_refuses_the_next_write_until_unbanned(db: PgPool) {
     assert_eq!(create_park_as(&db, "user-1").await.0, StatusCode::CREATED);
 }
 
+/// Promoting passes a Contributor through review, so their next save goes live; promoting again keeps when they first passed.
+#[sqlx::test]
+async fn promoting_makes_the_next_save_go_live(db: PgPool) {
+    add_contributor_in_review(&db, "user-1", "newcomer").await;
+    assert_eq!(create_park_as(&db, "user-1").await.0, StatusCode::ACCEPTED);
+
+    assert_eq!(
+        admin(&db, &["promote", "Newcomer"]).await.unwrap(),
+        "newcomer has passed review"
+    );
+    assert_eq!(create_park_as(&db, "user-1").await.0, StatusCode::CREATED);
+
+    sqlx::query(
+        "UPDATE contributor SET review_passed_at = '2026-01-01' WHERE username = 'newcomer'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    admin(&db, &["promote", "newcomer"]).await.unwrap();
+    let kept: bool = sqlx::query_scalar(
+        "SELECT review_passed_at = '2026-01-01' FROM contributor WHERE username = 'newcomer'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(kept);
+}
+
 /// Banning again keeps when they were first banned.
 #[sqlx::test]
 async fn banning_twice_keeps_the_first_ban(db: PgPool) {
@@ -101,6 +129,7 @@ async fn an_unknown_username_is_a_clear_error(db: PgPool) {
     for args in [
         ["set-role", "nobody", "admin"].as_slice(),
         &["ban", "nobody"],
+        &["promote", "nobody"],
         &["unban", "nobody"],
         &["ban", "system"],
     ] {
