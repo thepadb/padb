@@ -61,6 +61,7 @@ function ComponentsPage() {
                         <Button>Save</Button>
                         <Button variant="outline">Cancel</Button>
                         <Button variant="ghost">Edit</Button>
+                        <Button variant="destructive">Delete</Button>
                         <Button disabled>Saving</Button>
                     </div>
                 </Example>
