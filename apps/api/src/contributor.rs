@@ -41,28 +41,21 @@ where
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let caller = Caller::from_request_parts(parts, state).await?;
         let TermsVersion(current) = TermsVersion::from_ref(state);
-        // A row with no terms accepted was made before onboarding existed, so it hasn't onboarded
-        let contributor = sqlx::query!(
-            r#"SELECT id AS "id: ContributorId", terms_version, banned_at IS NOT NULL AS "banned!"
-             FROM contributor WHERE auth_user_id = $1"#,
-            caller.user_id,
-        )
-        .fetch_optional(&PgPool::from_ref(state))
-        .await?
-        .filter(|contributor| contributor.terms_version.is_some())
-        .ok_or_else(|| {
-            ApiError::Forbidden(
-                Forbidden::NoContributor,
-                "Choose a username before you edit.".to_owned(),
-            )
-        })?;
+        let contributor = Onboarded::find(&PgPool::from_ref(state), &caller)
+            .await?
+            .ok_or_else(|| {
+                ApiError::Forbidden(
+                    Forbidden::NoContributor,
+                    "Choose a username before you edit.".to_owned(),
+                )
+            })?;
         if contributor.banned {
             return Err(ApiError::Forbidden(
                 Forbidden::Banned,
                 "Your account is banned from editing.".to_owned(),
             ));
         }
-        if contributor.terms_version.as_deref() != Some(&*current) {
+        if contributor.terms_version != *current {
             return Err(ApiError::Forbidden(
                 Forbidden::TermsOutdated,
                 "The contributor terms have changed. Accept the current ones before you edit."
@@ -71,6 +64,31 @@ where
         }
         // Saved whatever their review state until Review exists. See ADR 0012
         Ok(Self(contributor.id))
+    }
+}
+
+/// The caller's Contributor, once they've onboarded.
+pub struct Onboarded {
+    pub id: ContributorId,
+    pub username: String,
+    /// The version of the contributor terms they last accepted
+    pub terms_version: String,
+    pub banned: bool,
+}
+
+impl Onboarded {
+    /// `caller`'s Contributor, or none if they haven't onboarded. See ADR 0013
+    pub async fn find(db: &PgPool, caller: &Caller) -> Result<Option<Self>, sqlx::Error> {
+        // A row with no terms accepted was made before onboarding existed, so it hasn't onboarded
+        sqlx::query_as!(
+            Self,
+            r#"SELECT id AS "id: ContributorId", username, terms_version AS "terms_version!",
+                 banned_at IS NOT NULL AS "banned!"
+             FROM contributor WHERE auth_user_id = $1 AND terms_version IS NOT NULL"#,
+            caller.user_id,
+        )
+        .fetch_optional(db)
+        .await
     }
 }
 
@@ -228,16 +246,19 @@ pub async fn get_my_contributor(
     State(db): State<PgPool>,
     caller: Caller,
 ) -> Result<Json<Contributor>, ApiError> {
-    sqlx::query_as!(
-        Contributor,
-        r#"SELECT id AS "id: ContributorId", username, terms_version AS "terms_version!"
-         FROM contributor WHERE auth_user_id = $1 AND terms_version IS NOT NULL"#,
-        caller.user_id,
-    )
-    .fetch_optional(&db)
-    .await?
-    .map(Json)
-    .ok_or(ApiError::NotFound("Contributor"))
+    let Onboarded {
+        id,
+        username,
+        terms_version,
+        ..
+    } = Onboarded::find(&db, &caller)
+        .await?
+        .ok_or(ApiError::NotFound("Contributor"))?;
+    Ok(Json(Contributor {
+        id,
+        username,
+        terms_version,
+    }))
 }
 
 /// What a username change sends.
@@ -361,21 +382,13 @@ pub async fn accept_terms(
             "These terms have changed. Reload the page to read the current ones.".to_owned(),
         ));
     }
-    // A row with no terms accepted was made before onboarding existed, so it hasn't onboarded
-    let banned = sqlx::query_scalar!(
-        r#"SELECT banned_at IS NOT NULL AS "banned!" FROM contributor
-         WHERE auth_user_id = $1 AND terms_version IS NOT NULL"#,
-        caller.user_id,
-    )
-    .fetch_optional(&db)
-    .await?
-    .ok_or_else(|| {
+    let contributor = Onboarded::find(&db, &caller).await?.ok_or_else(|| {
         ApiError::Forbidden(
             Forbidden::NoContributor,
             "Choose a username before you accept the terms.".to_owned(),
         )
     })?;
-    if banned {
+    if contributor.banned {
         return Err(ApiError::Forbidden(
             Forbidden::Banned,
             "Your account is banned from editing.".to_owned(),
