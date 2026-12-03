@@ -8,6 +8,7 @@ import type * as React from 'react';
 import { createContext, useContext, useState } from 'react';
 import { AccountAlert } from '@/components/account-form';
 import { ContributorTerms } from '@/components/contributor-terms';
+import { dialogBackdrop, dialogPopup } from '@/components/dialog';
 import { quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { termsVersion } from '@/lib/terms';
@@ -37,8 +38,8 @@ export function TermsGateProvider({ outdated, children }: { outdated: boolean; c
             {children}
             <Dialog.Root open={interrupted !== null} onOpenChange={open => open || setInterrupted(null)}>
                 <Dialog.Portal>
-                    <Dialog.Backdrop className="fixed inset-0 z-50 bg-overlay" />
-                    <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-card text-card-foreground shadow-xl">
+                    <Dialog.Backdrop className={dialogBackdrop} />
+                    <Dialog.Popup className={cn(dialogPopup, 'flex max-w-2xl flex-col')}>
                         <div className="border-b p-4">
                             <Dialog.Title className="text-lg font-semibold">
                                 The contributor terms have changed
