@@ -1,7 +1,10 @@
-// Onboarding, after a person's first sign-in: a public username and the contributor terms. See ADR 0013
+// Onboarding, after a person's first sign-in: a public username and the contributor terms; or deleting the account,
+// which is also where a deletion that failed part way is finished. See ADR 0013
 import { Form } from '@base-ui/react/form';
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router';
 import { useId, useState } from 'react';
+import { DeleteAccount } from '@/components/delete-account';
+import { Section } from '@/components/sheet';
 import { pageHeading, textLink } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -93,6 +96,10 @@ function WelcomePage() {
                     )}
                 </div>
             </Form>
+            {/* Signed in with no Contributor is also where a deletion that failed part way lands, to be tried again */}
+            <Section title="Delete account" className="mt-10 pb-0">
+                <DeleteAccount />
+            </Section>
         </>
     );
 }

@@ -1,8 +1,10 @@
-// A Contributor's settings: their username, their password, their passkeys, and signing out everywhere. See ADR 0013
+// A Contributor's settings: their username, their password, their passkeys, signing out everywhere, and deleting their
+// account. See ADR 0013
 import { Form } from '@base-ui/react/form';
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AccountAlert, AccountForm, AccountStatus } from '@/components/account-form';
+import { DeleteAccount } from '@/components/delete-account';
 import { Passkeys } from '@/components/passkeys';
 import { Section } from '@/components/sheet';
 import { useTermsGate } from '@/components/terms-gate';
@@ -41,8 +43,11 @@ function SettingsPage() {
             <Section title="Passkeys">
                 <Passkeys />
             </Section>
-            <Section title="Sessions" className="pb-0">
+            <Section title="Sessions">
                 <SignOutEverywhere />
+            </Section>
+            <Section title="Delete account" className="pb-0">
+                <DeleteAccount />
             </Section>
         </>
     );
