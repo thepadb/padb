@@ -102,10 +102,11 @@ The API's tests set up the roles as the superuser at `ADMIN_DATABASE_URL` (defau
 
 ### Roles and bans
 
-Until moderation has a UI, roles and bans are managed with `padb-api admin`, which finds a Contributor by username in any case and says what it changed, or that no Contributor has that username:
+Until moderation has a UI, roles, review and bans are managed with `padb-api admin`, which finds a Contributor by username in any case and says what it changed, or that no Contributor has that username:
 
 ```sh
 just set-role coaster_fan admin # give a role: contributor, trusted_contributor, moderator or admin
+just promote coaster_fan        # pass them through review, so their saves go live rather than await review
 just ban coaster_fan            # refuse their next write, with no new sign-in needed
 just unban coaster_fan          # let them write again
 ```

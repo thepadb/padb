@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contributor SET review_passed_at = coalesce(review_passed_at, now()) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab750ac5ec55f465107bd1ee58d7b1eca1ada96df79e861b1d293695c78be7fe"
+}
