@@ -7,6 +7,7 @@ use axum::Json;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::types::Json as JsonColumn;
 use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, Transaction};
@@ -21,7 +22,10 @@ use crate::error::{ApiError, ErrorBody};
 use crate::name_history::{NameHistory, NameHistoryEntry};
 use crate::park_name::ParkName;
 use crate::partial_date::{DatePrecision, PartialDate};
-use crate::revision::{FieldChange, NameHistoryChange, ParkChanges, StatusHistoryChange};
+use crate::revision::{
+    FieldChange, NameHistoryChange, ParkChanges, PendingRevision, RevisionId, RevisionState,
+    StatusHistoryChange,
+};
 use crate::status_history::{Status, StatusHistoryEntry};
 
 /// A Park's ID. See ADR 0008
@@ -85,6 +89,24 @@ impl Park {
             status_history: histories.status,
             name_history: histories.name,
             areas,
+        }
+    }
+}
+
+/// What a save made: the Park as it now is, or a Pending Revision when its Contributor is in review. See ADR 0013
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Saved {
+    Live(Park),
+    Pending(PendingRevision),
+}
+
+impl Saved {
+    /// Answered with `live` and the Park when it went live, or `202` and the Revision when it is Pending.
+    fn answer(self, live: StatusCode) -> Response {
+        match self {
+            Self::Live(park) => (live, Json(park)).into_response(),
+            Self::Pending(revision) => (StatusCode::ACCEPTED, Json(revision)).into_response(),
         }
     }
 }
@@ -289,6 +311,9 @@ pub async fn get_park(
 /// Create a Park
 ///
 /// Writes the Park, its first Revision and its Change Feed entry in one transaction. See ADR 0011 and ADR 0012
+///
+/// From a Contributor in review, writes only the Revision, Pending, holding the Park's ID and its Areas' IDs; the ID
+/// answers `404` until the Revision is Accepted. See ADR 0013
 #[utoipa::path(
     post,
     path = "/parks",
@@ -296,6 +321,7 @@ pub async fn get_park(
     security(("bearer" = [])),
     responses(
         (status = 201, description = "The Park as saved", body = Park),
+        (status = 202, description = "You're in review, so the save is a Pending Revision", body = PendingRevision),
         (status = 400, description = "The body is not JSON", body = ErrorBody),
         (status = 401, description = "No valid token was sent", body = ErrorBody),
         (status = 403, description = "You may not save: `code` is `no_contributor`, `terms_outdated` or `banned`", body = ErrorBody),
@@ -306,38 +332,70 @@ pub async fn create_park(
     State(db): State<PgPool>,
     SavingContributor(contributor): SavingContributor,
     new: Result<Json<NewPark>, JsonRejection>,
-) -> Result<(StatusCode, Json<Park>), ApiError> {
+) -> Result<Response, ApiError> {
     let Json(new) = new?;
-    Ok((
-        StatusCode::CREATED,
-        Json(save_new_park(&db, contributor, new).await?),
-    ))
+    Ok(save_new_park(&db, contributor, new)
+        .await?
+        .answer(StatusCode::CREATED))
 }
 
-/// Saves the new Park `new` as `contributor`: the Park, its first Revision and its Change Feed entry, in one transaction.
+/// Saves the new Park `new` as `contributor`: the Park, its first Revision and its Change Feed entry, in one
+/// transaction; or only the Revision, Pending, when they're in review.
 pub(crate) async fn save_new_park(
     db: &PgPool,
     contributor: ContributorId,
     new: NewPark,
-) -> Result<Park, ApiError> {
-    // Assigned before anything is written, so a save's changes can be kept before they are applied. See ADR 0008
+) -> Result<Saved, ApiError> {
+    // Assigned before anything is written, so a Pending creation holds the ID it gets once Accepted. See ADR 0008
     let id = ParkId(Uuid::now_v7());
     let changes = work_out_changes(None, new.into())?;
     let mut tx = db.begin().await?;
-    let park = apply_changes(&mut tx, id, None, &changes).await?;
-    record_save(&mut tx, id, contributor, changes).await?;
+    let saved = save_changes(&mut tx, id, None, contributor, changes).await?;
     tx.commit().await?;
-    Ok(park)
+    Ok(saved)
 }
 
-/// Writes a save's Revision by `contributor` and its Change Feed entry, inside the save's transaction. See ADR 0011 and ADR 0012
+/// Saves `changes` to the Park `id`, worked out against `current` (none for a new Park), as `contributor`, inside the
+/// save's transaction: applied with their Revision and Change Feed entry, or kept as a Pending Revision when they're in
+/// review. See ADR 0012 and ADR 0013
+async fn save_changes(
+    tx: &mut Transaction<'_, Postgres>,
+    id: ParkId,
+    current: Option<&Park>,
+    contributor: ContributorId,
+    changes: ParkChanges,
+) -> Result<Saved, ApiError> {
+    if in_review(tx, contributor).await? {
+        return Ok(Saved::Pending(
+            record_pending(tx, id, contributor, changes).await?,
+        ));
+    }
+    let park = apply_changes(tx, id, current, &changes).await?;
+    record_save(tx, id, contributor, changes).await?;
+    Ok(Saved::Live(park))
+}
+
+/// Whether `contributor` is in review, so their saves are Pending. The system Contributor has passed. See ADR 0013
+async fn in_review(
+    tx: &mut Transaction<'_, Postgres>,
+    contributor: ContributorId,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT review_passed_at IS NULL AS "in_review!" FROM contributor WHERE id = $1"#,
+        contributor as _,
+    )
+    .fetch_one(&mut **tx)
+    .await
+}
+
+/// Writes a live save's Revision by `contributor`, Accepted automatically (`accepted_by` null), and its Change Feed
+/// entry, inside the save's transaction. See ADR 0011 and ADR 0012
 async fn record_save(
     tx: &mut Transaction<'_, Postgres>,
     id: ParkId,
     contributor: ContributorId,
     changes: ParkChanges,
 ) -> Result<(), ApiError> {
-    // Accepted automatically (`accepted_by` null) whatever the Contributor's review state, until Review exists. See ADR 0012
     sqlx::query!(
         "INSERT INTO revision (record_type, record_id, contributor_id, schema_version, changes, accepted_at)
          VALUES ('park', $1, $2, $3, $4, now())",
@@ -358,9 +416,36 @@ async fn record_save(
     Ok(())
 }
 
+/// Writes a save by `contributor` as a Pending Revision, inside the save's transaction: nothing else, so nothing anyone
+/// else sees changes and the Change Feed has nothing new. See ADR 0011 and ADR 0012
+async fn record_pending(
+    tx: &mut Transaction<'_, Postgres>,
+    id: ParkId,
+    contributor: ContributorId,
+    changes: ParkChanges,
+) -> Result<PendingRevision, ApiError> {
+    let revision = sqlx::query_scalar!(
+        r#"INSERT INTO revision (record_type, record_id, contributor_id, schema_version, changes)
+         VALUES ('park', $1, $2, $3, $4)
+         RETURNING id AS "id: RevisionId""#,
+        id as _,
+        contributor as _,
+        ParkChanges::SCHEMA_VERSION,
+        JsonColumn(changes) as _,
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(PendingRevision {
+        id: revision,
+        state: RevisionState::Pending,
+    })
+}
+
 /// Update a Park
 ///
 /// Writes a Revision of only the changed fields and a Change Feed entry in one transaction. See ADR 0011 and ADR 0012
+///
+/// From a Contributor in review, writes only the Revision, Pending, worked out against the Park as it is. See ADR 0013
 #[utoipa::path(
     patch,
     path = "/parks/{id}",
@@ -369,10 +454,11 @@ async fn record_save(
     security(("bearer" = [])),
     responses(
         (status = 200, description = "The Park as saved", body = Park),
+        (status = 202, description = "You're in review, so the save is a Pending Revision", body = PendingRevision),
         (status = 400, description = "The body is not JSON", body = ErrorBody),
         (status = 401, description = "No valid token was sent", body = ErrorBody),
         (status = 403, description = "You may not save: `code` is `no_contributor`, `terms_outdated` or `banned`", body = ErrorBody),
-        (status = 404, description = "No Park has this ID", body = ErrorBody),
+        (status = 404, description = "No Park has this ID, or its creation is still Pending", body = ErrorBody),
         (status = 422, description = "The save cannot be made as sent, or changes nothing", body = ErrorBody),
     ),
 )]
@@ -381,27 +467,30 @@ pub async fn update_park(
     SavingContributor(contributor): SavingContributor,
     Path(id): Path<ParkId>,
     update: Result<Json<ParkUpdate>, JsonRejection>,
-) -> Result<Json<Park>, ApiError> {
+) -> Result<Response, ApiError> {
     let Json(update) = update?;
-    Ok(Json(save_park_update(&db, contributor, id, update).await?))
+    Ok(save_park_update(&db, contributor, id, update)
+        .await?
+        .answer(StatusCode::OK))
 }
 
-/// Saves `update` to the Park `id` as `contributor`: a Revision of only the changed fields and a Change Feed entry, in one transaction.
+/// Saves `update` to the Park `id` as `contributor`: a Revision of only the changed fields and a Change Feed entry, in
+/// one transaction; or only the Revision, Pending, when they're in review.
 pub(crate) async fn save_park_update(
     db: &PgPool,
     contributor: ContributorId,
     id: ParkId,
     update: ParkUpdate,
-) -> Result<Park, ApiError> {
+) -> Result<Saved, ApiError> {
     let mut tx = db.begin().await?;
+    // A Pending creation has no row, so is not found
     let current = lock_park(&mut tx, id)
         .await?
         .ok_or(ApiError::NotFound("Park"))?;
     let changes = work_out_changes(Some(&current), update)?;
-    let park = apply_changes(&mut tx, id, Some(&current), &changes).await?;
-    record_save(&mut tx, id, contributor, changes).await?;
+    let saved = save_changes(&mut tx, id, Some(&current), contributor, changes).await?;
     tx.commit().await?;
-    Ok(park)
+    Ok(saved)
 }
 
 impl From<NewPark> for ParkUpdate {

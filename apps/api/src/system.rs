@@ -5,7 +5,7 @@ use sqlx::PgPool;
 
 use crate::contributor::ContributorId;
 use crate::error::ApiError;
-use crate::parks::{self, NewPark, Park, ParkId};
+use crate::parks::{self, NewPark, ParkId, Saved};
 
 /// How to call `padb-api system`.
 const USAGE: &str =
@@ -46,8 +46,8 @@ pub async fn run(db: &PgPool, args: &[String], input: &str) -> Result<String, St
     saved.map_err(|error| error.to_string())
 }
 
-/// Saves `park` as a new Park by the system Contributor.
-async fn create_park(db: &PgPool, park: NewPark) -> Result<Park, String> {
+/// Saves `park` as a new Park by the system Contributor, who has passed review, so it goes live.
+async fn create_park(db: &PgPool, park: NewPark) -> Result<Saved, String> {
     parks::save_new_park(db, ContributorId::SYSTEM, park)
         .await
         .map_err(ApiError::into_message)

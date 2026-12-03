@@ -1,12 +1,50 @@
-//! The typed content of Revisions. See ADR 0012
+//! Revisions: their IDs and states, and their typed content. See ADR 0012
+
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::area::AreasChange;
 use crate::country::Country;
 use crate::name_history::NameHistoryEntry;
 use crate::park_name::ParkName;
 use crate::status_history::StatusHistoryEntry;
+
+/// A Revision's ID. See ADR 0008
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[serde(transparent)]
+#[sqlx(transparent)]
+pub struct RevisionId(Uuid);
+
+impl fmt::Display for RevisionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// Where a Revision is in review. A Rejected one may have been Accepted first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RevisionState {
+    /// Awaiting review: it changes nothing anyone else sees
+    Pending,
+    /// Applied, by a Moderator or automatically
+    Accepted,
+    /// Never applied, or set back
+    Rejected,
+}
+
+/// A save kept as a Pending Revision rather than applied, as a Contributor in review's saves are. See ADR 0013
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PendingRevision {
+    /// UUIDv7. See ADR 0008
+    #[schema(value_type = Uuid)]
+    pub id: RevisionId,
+    /// Always `pending`
+    pub state: RevisionState,
+}
 
 /// One changed field: its value before the save and after. `from` is null on creation.
 #[derive(Debug, Serialize, Deserialize)]

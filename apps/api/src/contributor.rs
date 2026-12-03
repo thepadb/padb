@@ -62,7 +62,7 @@ where
                     .to_owned(),
             ));
         }
-        // Saved whatever their review state until Review exists. See ADR 0012
+        // Whether a save is Pending is decided as it's written, by their review state then. See ADR 0013
         Ok(Self(contributor.id))
     }
 }

@@ -92,6 +92,9 @@ export interface paths {
         /**
          * Create a Park
          * @description Writes the Park, its first Revision and its Change Feed entry in one transaction. See ADR 0011 and ADR 0012
+         *
+         *     From a Contributor in review, writes only the Revision, Pending, holding the Park's ID and its Areas' IDs; the ID
+         *     answers `404` until the Revision is Accepted. See ADR 0013
          */
         post: operations["create_park"];
         delete?: never;
@@ -116,6 +119,8 @@ export interface paths {
         /**
          * Update a Park
          * @description Writes a Revision of only the changed fields and a Change Feed entry in one transaction. See ADR 0011 and ADR 0012
+         *
+         *     From a Contributor in review, writes only the Revision, Pending, worked out against the Park as it is. See ADR 0013
          */
         patch: operations["update_park"];
         trace?: never;
@@ -253,6 +258,21 @@ export interface components {
             /** @description Replaces the whole Status History. See ADR 0012 */
             status_history?: components["schemas"]["StatusHistoryEntry"][];
         };
+        /** @description A save kept as a Pending Revision rather than applied, as a Contributor in review's saves are. See ADR 0013 */
+        PendingRevision: {
+            /**
+             * Format: uuid
+             * @description UUIDv7. See ADR 0008
+             */
+            id: string;
+            /** @description Always `pending` */
+            state: components["schemas"]["RevisionState"];
+        };
+        /**
+         * @description Where a Revision is in review. A Rejected one may have been Accepted first.
+         * @enum {string}
+         */
+        RevisionState: "pending" | "accepted" | "rejected";
         /**
          * @description Where something is in its life.
          * @enum {string}
@@ -560,6 +580,15 @@ export interface operations {
                     "application/json": components["schemas"]["Park"];
                 };
             };
+            /** @description You're in review, so the save is a Pending Revision */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingRevision"];
+                };
+            };
             /** @description The body is not JSON */
             400: {
                 headers: {
@@ -623,6 +652,15 @@ export interface operations {
                     "application/json": components["schemas"]["Park"];
                 };
             };
+            /** @description You're in review, so the save is a Pending Revision */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingRevision"];
+                };
+            };
             /** @description The body is not JSON */
             400: {
                 headers: {
@@ -650,7 +688,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No Park has this ID */
+            /** @description No Park has this ID, or its creation is still Pending */
             404: {
                 headers: {
                     [name: string]: unknown;
