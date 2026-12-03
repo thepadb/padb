@@ -14,7 +14,7 @@ use utoipa::openapi::schema::{ObjectBuilder, Type};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::area::{Area, AreaSave, load_areas, save_areas};
+use crate::area::{Area, AreaSave, AreasChange, load_areas};
 use crate::contributor::{ContributorId, SavingContributor};
 use crate::country::Country;
 use crate::error::{ApiError, ErrorBody};
@@ -279,24 +279,11 @@ pub async fn get_park(
     State(db): State<PgPool>,
     Path(id): Path<ParkId>,
 ) -> Result<Json<Park>, ApiError> {
-    let park = sqlx::query!(
-        r#"SELECT id AS "id: ParkId", name AS "name: ParkName", country AS "country: Country"
-         FROM park WHERE id = $1"#,
-        id as _
-    )
-    .fetch_optional(&db)
-    .await?
-    .ok_or(ApiError::NotFound("Park"))?;
     let mut conn = db.acquire().await?;
-    let histories = load_park_histories(&mut conn, id).await?;
-    let areas = load_park_areas(&mut conn, id).await?;
-    Ok(Json(Park::new(
-        park.id,
-        park.name,
-        park.country,
-        histories,
-        areas,
-    )))
+    let park = load_park(&mut conn, id)
+        .await?
+        .ok_or(ApiError::NotFound("Park"))?;
+    Ok(Json(park))
 }
 
 /// Create a Park
@@ -333,50 +320,14 @@ pub(crate) async fn save_new_park(
     contributor: ContributorId,
     new: NewPark,
 ) -> Result<Park, ApiError> {
-    let NewPark {
-        country,
-        status_history,
-        name_history,
-        areas,
-    } = new;
-    // See ADR 0018
-    let (name, name_history) = name_history.into_parts();
+    // Assigned before anything is written, so a save's changes can be kept before they are applied. See ADR 0008
+    let id = ParkId(Uuid::now_v7());
+    let changes = work_out_changes(None, new.into())?;
     let mut tx = db.begin().await?;
-
-    let id = sqlx::query_scalar!(
-        r#"INSERT INTO park (name, country) VALUES ($1, $2) RETURNING id AS "id: ParkId""#,
-        &name as _,
-        &country as _,
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-
-    replace_status_history(&mut tx, id, &status_history).await?;
-    replace_name_history(&mut tx, id, &name_history).await?;
-    let areas_change = save_areas(&mut tx, id, &[], areas).await?;
-
-    let changes = ParkChanges {
-        name: Some(FieldChange::created(name.clone())),
-        country: Some(FieldChange::created(country.clone())),
-        status_history: StatusHistoryChange::between(&[], &status_history),
-        name_history: NameHistoryChange::between(&[], &name_history),
-        areas: areas_change,
-    };
+    let park = apply_changes(&mut tx, id, None, &changes).await?;
     record_save(&mut tx, id, contributor, changes).await?;
-
-    // Read back in the order they are listed
-    let areas = load_park_areas(&mut tx, id).await?;
     tx.commit().await?;
-    Ok(Park::new(
-        id,
-        name,
-        country,
-        Histories {
-            status: status_history,
-            name: name_history,
-        },
-        areas,
-    ))
+    Ok(park)
 }
 
 /// Writes a save's Revision by `contributor` and its Change Feed entry, inside the save's transaction. See ADR 0011 and ADR 0012
@@ -442,80 +393,165 @@ pub(crate) async fn save_park_update(
     id: ParkId,
     update: ParkUpdate,
 ) -> Result<Park, ApiError> {
+    let mut tx = db.begin().await?;
+    let current = lock_park(&mut tx, id)
+        .await?
+        .ok_or(ApiError::NotFound("Park"))?;
+    let changes = work_out_changes(Some(&current), update)?;
+    let park = apply_changes(&mut tx, id, Some(&current), &changes).await?;
+    record_save(&mut tx, id, contributor, changes).await?;
+    tx.commit().await?;
+    Ok(park)
+}
+
+impl From<NewPark> for ParkUpdate {
+    /// A new Park as a save of every field.
+    fn from(new: NewPark) -> Self {
+        Self {
+            country: Some(new.country),
+            status_history: Some(new.status_history),
+            name_history: Some(new.name_history),
+            areas: Some(new.areas),
+        }
+    }
+}
+
+/// How `save` changes the Park `current`, or makes a new Park when there is none; refused if it changes nothing. Nothing is written. See ADR 0012
+fn work_out_changes(current: Option<&Park>, save: ParkUpdate) -> Result<ParkChanges, ApiError> {
     let ParkUpdate {
         country,
         status_history,
         name_history,
         areas,
-    } = update;
+    } = save;
     // See ADR 0018
     let (name, name_history) = name_history.map(NameHistory::into_parts).unzip();
-    let mut tx = db.begin().await?;
-
-    // Row held `FOR UPDATE` so a concurrent save cannot change the values this Revision records as `from`
-    let current = sqlx::query!(
-        r#"SELECT name AS "name: ParkName", country AS "country: Country"
-         FROM park WHERE id = $1 FOR UPDATE"#,
-        id as _
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(ApiError::NotFound("Park"))?;
-
-    // Read after the Park's row is locked, so they are the histories this save replaces
-    let current_histories = load_park_histories(&mut tx, id).await?;
-    let current_areas = load_park_areas(&mut tx, id).await?;
-    // Written now, as Areas get their IDs when inserted; rolled back below if the save is refused
-    let areas_change = match areas {
-        Some(areas) => save_areas(&mut tx, id, &current_areas, areas).await?,
-        None => None,
-    };
-
-    let name = name.unwrap_or_else(|| current.name.clone());
-    let country = country.unwrap_or_else(|| current.country.clone());
     let changes = ParkChanges {
-        name: FieldChange::between(current.name, name.clone()),
-        country: FieldChange::between(current.country, country.clone()),
-        status_history: status_history
-            .as_ref()
-            .and_then(|history| StatusHistoryChange::between(&current_histories.status, history)),
-        name_history: name_history
-            .as_ref()
-            .and_then(|history| NameHistoryChange::between(&current_histories.name, history)),
-        areas: areas_change,
+        name: FieldChange::sent(current.map(|park| &park.name), name),
+        country: FieldChange::sent(current.map(|park| &park.country), country),
+        status_history: status_history.and_then(|history| {
+            StatusHistoryChange::between(current.map_or(&[], |park| &park.status_history), &history)
+        }),
+        name_history: name_history.and_then(|history| {
+            NameHistoryChange::between(current.map_or(&[], |park| &park.name_history), &history)
+        }),
+        areas: areas
+            .map(|areas| AreasChange::between(current.map_or(&[], |park| &park.areas), areas))
+            .transpose()?
+            .flatten(),
     };
     if changes.is_empty() {
         return Err(ApiError::Invalid("This save changes nothing".to_owned()));
     }
+    Ok(changes)
+}
 
-    sqlx::query!(
-        "UPDATE park SET name = $2, country = $3, updated_at = now() WHERE id = $1",
-        id as _,
-        &name as _,
-        &country as _,
+/// Writes `changes` to the Park `id`, as they were worked out against `current` (none for a new Park), inside the save's transaction; returns the Park as it now is. See ADR 0012
+async fn apply_changes(
+    tx: &mut Transaction<'_, Postgres>,
+    id: ParkId,
+    current: Option<&Park>,
+    changes: &ParkChanges,
+) -> Result<Park, ApiError> {
+    let name = FieldChange::value_after(&changes.name, current.map(|park| &park.name));
+    let country = FieldChange::value_after(&changes.country, current.map(|park| &park.country));
+    // Never met by a save, which checks both are sent; a stored Revision applied later could be damaged
+    let (Some(name), Some(country)) = (name, country) else {
+        return Err(ApiError::Internal(format!(
+            "changes to Park {id} leave it without a name or a country"
+        )));
+    };
+    match current {
+        Some(_) => {
+            sqlx::query!(
+                "UPDATE park SET name = $2, country = $3, updated_at = now() WHERE id = $1",
+                id as _,
+                &name as _,
+                &country as _,
+            )
+            .execute(&mut **tx)
+            .await?;
+        }
+        None => {
+            sqlx::query!(
+                "INSERT INTO park (id, name, country) VALUES ($1, $2, $3)",
+                id as _,
+                &name as _,
+                &country as _,
+            )
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    if let Some(change) = &changes.status_history {
+        let history = change.applied_to(current.map_or(&[], |park| &park.status_history));
+        replace_status_history(tx, id, &history).await?;
+    }
+    if let Some(change) = &changes.name_history {
+        let history = change.applied_to(current.map_or(&[], |park| &park.name_history));
+        replace_name_history(tx, id, &history).await?;
+    }
+    if let Some(change) = &changes.areas {
+        change.apply(tx, id).await?;
+    }
+    // Read back, so Areas are in the order they are listed
+    Ok(load_park(tx, id).await?.expect("written above"))
+}
+
+/// A Park's own row, before its histories and Areas are read.
+struct ParkRow {
+    id: ParkId,
+    name: ParkName,
+    country: Country,
+}
+
+/// The Park `id`, or none if no Park has it.
+async fn load_park(db: &mut PgConnection, id: ParkId) -> Result<Option<Park>, sqlx::Error> {
+    let park = sqlx::query_as!(
+        ParkRow,
+        r#"SELECT id AS "id: ParkId", name AS "name: ParkName", country AS "country: Country"
+         FROM park WHERE id = $1"#,
+        id as _
     )
-    .execute(&mut *tx)
+    .fetch_optional(&mut *db)
     .await?;
-    if let (Some(history), Some(_)) = (&status_history, &changes.status_history) {
-        replace_status_history(&mut tx, id, history).await?;
-    }
-    if let (Some(history), Some(_)) = (&name_history, &changes.name_history) {
-        replace_name_history(&mut tx, id, history).await?;
-    }
-    let areas_changed = changes.areas.is_some();
-    record_save(&mut tx, id, contributor, changes).await?;
-    let areas = if areas_changed {
-        load_park_areas(&mut tx, id).await?
-    } else {
-        current_areas
-    };
+    complete_park(db, park).await
+}
 
-    tx.commit().await?;
-    let histories = Histories {
-        status: status_history.unwrap_or(current_histories.status),
-        name: name_history.unwrap_or(current_histories.name),
+/// The Park `id`, its row held `FOR UPDATE` until the save's transaction ends so a concurrent save cannot change the values this Revision records as `from`; none if no Park has it.
+async fn lock_park(
+    tx: &mut Transaction<'_, Postgres>,
+    id: ParkId,
+) -> Result<Option<Park>, sqlx::Error> {
+    let park = sqlx::query_as!(
+        ParkRow,
+        r#"SELECT id AS "id: ParkId", name AS "name: ParkName", country AS "country: Country"
+         FROM park WHERE id = $1 FOR UPDATE"#,
+        id as _
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    complete_park(tx, park).await
+}
+
+/// `park` with its histories and Areas read in.
+async fn complete_park(
+    db: &mut PgConnection,
+    park: Option<ParkRow>,
+) -> Result<Option<Park>, sqlx::Error> {
+    let Some(park) = park else {
+        return Ok(None);
     };
-    Ok(Park::new(id, name, country, histories, areas))
+    let id = park.id;
+    let histories = load_park_histories(db, id).await?;
+    let areas = load_park_areas(db, id).await?;
+    Ok(Some(Park::new(
+        park.id,
+        park.name,
+        park.country,
+        histories,
+        areas,
+    )))
 }
 
 /// The Status Histories of the Parks `ids`, each in order; Parks with none are left out.

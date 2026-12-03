@@ -115,79 +115,88 @@ pub async fn load_areas(
     Ok(areas)
 }
 
-/// Saves the Park `park`'s Areas by ID, inside the save's transaction: `current` is what it has, `wanted` what the save sends. See ADR 0012
-///
-/// Returns how they changed, or none if they did not; refuses IDs that are not among `current`, or are sent twice.
-pub async fn save_areas(
-    tx: &mut Transaction<'_, Postgres>,
-    park: ParkId,
-    current: &[Area],
-    wanted: Vec<AreaSave>,
-) -> Result<Option<AreasChange>, ApiError> {
-    let current_by_id: HashMap<AreaId, &Area> =
-        current.iter().map(|area| (area.id, area)).collect();
-    let mut sent_ids = HashSet::new();
-    for id in wanted.iter().filter_map(|area| area.id) {
-        // Also refuses Areas of other Parks, whose IDs are never among this Park's
-        if !current_by_id.contains_key(&id) {
-            return Err(ApiError::Invalid(format!(
-                "Area {id} is not one of this Park's Areas"
-            )));
+impl AreasChange {
+    /// How `wanted`, the Areas a save sends, changes `current`, the Park's Areas, or none if it does not; new Areas get their IDs here, before anything is written. See ADR 0008 and ADR 0012
+    ///
+    /// Refuses IDs that are not among `current`, or are sent twice.
+    pub fn between(current: &[Area], wanted: Vec<AreaSave>) -> Result<Option<Self>, ApiError> {
+        let current_by_id: HashMap<AreaId, &Area> =
+            current.iter().map(|area| (area.id, area)).collect();
+        let mut sent_ids = HashSet::new();
+        for id in wanted.iter().filter_map(|area| area.id) {
+            // Also refuses Areas of other Parks, whose IDs are never among this Park's
+            if !current_by_id.contains_key(&id) {
+                return Err(ApiError::Invalid(format!(
+                    "Area {id} is not one of this Park's Areas"
+                )));
+            }
+            if !sent_ids.insert(id) {
+                return Err(ApiError::Invalid(format!(
+                    "Area {id} is sent more than once"
+                )));
+            }
         }
-        if !sent_ids.insert(id) {
-            return Err(ApiError::Invalid(format!(
-                "Area {id} is sent more than once"
-            )));
+
+        let mut change = Self {
+            removed: current
+                .iter()
+                .filter(|area| !sent_ids.contains(&area.id))
+                .cloned()
+                .collect(),
+            ..Self::default()
+        };
+        for area in wanted {
+            match area.id {
+                Some(id) => {
+                    if let Some(name) =
+                        FieldChange::between(current_by_id[&id].name.clone(), area.name)
+                    {
+                        change.changed.push(AreaChange {
+                            id,
+                            name: Some(name),
+                        });
+                    }
+                }
+                None => change.added.push(Area {
+                    id: AreaId(Uuid::now_v7()),
+                    name: area.name,
+                }),
+            }
         }
+        Ok((!change.is_empty()).then_some(change))
     }
 
-    let mut change = AreasChange {
-        removed: current
-            .iter()
-            .filter(|area| !sent_ids.contains(&area.id))
-            .cloned()
-            .collect(),
-        ..AreasChange::default()
-    };
-    let removed_ids: Vec<AreaId> = change.removed.iter().map(|area| area.id).collect();
-    sqlx::query!("DELETE FROM area WHERE id = ANY($1)", &removed_ids as _)
-        .execute(&mut **tx)
-        .await?;
-
-    for area in wanted {
-        match area.id {
-            Some(id) => {
-                let before = current_by_id[&id];
-                let Some(name) = FieldChange::between(before.name.clone(), area.name.clone())
-                else {
-                    continue;
-                };
+    /// Writes this change to the Park `park`'s Areas, inside the save's transaction. See ADR 0012
+    pub async fn apply(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        park: ParkId,
+    ) -> Result<(), sqlx::Error> {
+        let removed_ids: Vec<AreaId> = self.removed.iter().map(|area| area.id).collect();
+        sqlx::query!("DELETE FROM area WHERE id = ANY($1)", &removed_ids as _)
+            .execute(&mut **tx)
+            .await?;
+        for area in &self.changed {
+            if let Some(FieldChange { to: Some(name), .. }) = &area.name {
                 sqlx::query!(
                     "UPDATE area SET name = $2 WHERE id = $1",
-                    id as _,
-                    &area.name as _,
+                    area.id as _,
+                    name as _,
                 )
                 .execute(&mut **tx)
                 .await?;
-                change.changed.push(AreaChange {
-                    id,
-                    name: Some(name),
-                });
-            }
-            None => {
-                let id = sqlx::query_scalar!(
-                    r#"INSERT INTO area (park_id, name) VALUES ($1, $2) RETURNING id AS "id: AreaId""#,
-                    park as _,
-                    &area.name as _,
-                )
-                .fetch_one(&mut **tx)
-                .await?;
-                change.added.push(Area {
-                    id,
-                    name: area.name,
-                });
             }
         }
+        for area in &self.added {
+            sqlx::query!(
+                "INSERT INTO area (id, park_id, name) VALUES ($1, $2, $3)",
+                area.id as _,
+                park as _,
+                &area.name as _,
+            )
+            .execute(&mut **tx)
+            .await?;
+        }
+        Ok(())
     }
-    Ok((!change.is_empty()).then_some(change))
 }
