@@ -36,7 +36,7 @@ A new colour is a new token, light and dark, added to `styles.css`, never a one-
 
 Every page renders inside `Shell` (`src/components/shell.tsx`), applied once in `__root.tsx`:
 
-* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"): Parks, then New Park for onboarded Contributors only (`canEdit`). The active item uses `secondary`. At the right, a Sign in link, or once signed in, the account menu: an `Avatar` with the username's initial (the email's before onboarding), named "Signed in as" the email, opening a `DropdownMenu` of the username and email (truncated to fit), Settings for onboarded Contributors only, and Sign out. The avatar shows from the server's render; it becomes a button once hydrated.
+* **Header**: the PADB wordmark (links home) and, from `lg`, the top nav (`nav` labelled "Main"): Parks, then New Park for onboarded Contributors only (`canEdit`), then Review for Trusted Contributors and above (`canReview`). The active item uses `secondary`. At the right, a Sign in link, or once signed in, the account menu: an `Avatar` with the username's initial (the email's before onboarding), named "Signed in as" the email, opening a `DropdownMenu` of the username and email (truncated to fit), Settings for onboarded Contributors only, and Sign out. The avatar shows from the server's render; it becomes a button once hydrated.
 * **Browse tree**: on the left from `lg`, beside the sheet (below). Below `lg` it is hidden, and the bottom nav's Browse opens it (see Mobile).
 * **Sheet**: the `main` landmark, a white card on the grey pane. A page renders its content straight into it and never adds its own `main`. Its `h1` is the page's name.
 * **Footer**: licences and the link to the running commit (ADR 0011).
@@ -48,7 +48,7 @@ The not found page renders inside the shell with a link home, so a bad link neve
 
 Below `lg`, the tree's breakpoint, the shell changes for phones. Every page works from 320px wide without scrolling sideways.
 
-* **Bottom nav**: the "Main" `nav` moves to the bottom of the screen, in thumb reach, fixed over the page, which keeps room below the footer for it. Its items stack an icon over a label: **Browse**, **Parks** (active in `primary`) and, for onboarded Contributors only, **New Park**. Search joins with its own spec.
+* **Bottom nav**: the "Main" `nav` moves to the bottom of the screen, in thumb reach, fixed over the page, which keeps room below the footer for it. Its items stack an icon over a label: **Browse**, **Parks** (active in `primary`), for onboarded Contributors only, **New Park**, and for Trusted Contributors and above, **Review**. Search joins with its own spec.
 * **Browse**: a dialog titled "Browse" that fills the screen with the tree. It closes with Escape or its Close button, giving focus back to Browse, and by itself when a record is chosen or the screen widens past `lg`. It stays mounted once opened, so Parks it has loaded stay. The button appears only once the page has hydrated, since pressed before then it would do nothing.
 * **Touch targets**: every link, button and field is at least 44px a side, stepping down to the desktop's denser sizes from `lg`: `touchHeight` for rows and buttons that grow, `h-11 lg:h-9` for fields. A link standing on its own, such as a breadcrumb, adds `touchTarget` to `textLink`; links within a sentence need not.
 * Respect the safe areas: the bottom nav and Browse pad by `env(safe-area-inset-*)`.
@@ -132,6 +132,7 @@ The form components live in `src/components/ui`, added with the shadcn CLI (see 
 | `DropdownMenu`, with `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuGroup`, `DropdownMenuLabel`, `DropdownMenuItem` and `DropdownMenuSeparator` | A short list of actions behind one button, e.g. the account menu. Pass `align="end"` when the trigger sits at the right. Items are 44px tall below `lg` and filled with `muted` when highlighted, never `accent`. An item that goes somewhere renders a `Link` (`render={<Link to="/settings" />}`). |
 | `Input` | Free text, e.g. a name or a website. |
 | `Select`, with `SelectTrigger`, `SelectValue`, `SelectContent` and `SelectItem` | One of a short fixed list, about a dozen or fewer, e.g. a Status. Pass `alignItemWithTrigger={false}` to `SelectContent` so the list opens below the field. `StatusSelect` (`src/components/status-select.tsx`) is one for a Status. |
+| `Tabs`, with `TabsList`, `TabsTrigger` and `TabsContent` | Views of one page's content, side by side, e.g. the review page's Pending tab. Give `TabsList` an `aria-label`; the arrow keys move between tabs. Tabs are 44px tall below `lg`, the active one a `card` chip on `muted`. |
 | `Checkbox` | A yes or no, e.g. accepting the contributor terms. Inside its `FieldLabel` (`flex items-center gap-3 font-normal`) before the label's words, so clicking either ticks it, and with `aria-labelledby` set to the label's `id`, since Base UI links them only once hydrated; its tappable area reaches 44px below `lg`. |
 | `PartialDatePicker` (`src/components/partial-date-picker.tsx`) | A Partial Date, e.g. when a Status began. Never a text input or a native date input for one. See below. |
 | `Combobox`, with `ComboboxInput`, `ComboboxContent`, `ComboboxEmpty`, `ComboboxList` and `ComboboxItem` | One of a long fixed list, filtered as you type, e.g. a country. Its button stays out of the tab order, as in WAI-ARIA's combobox pattern; ↓ opens the list. `CountryCombobox` (`src/components/country-combobox.tsx`) lists every country the API accepts with its flag, and submits its code. Never for free text. |
@@ -179,6 +180,14 @@ A record's facts are edited on its sheet, never on a separate edit page, from th
 ### Accepting changed terms
 
 `/accept-terms` is the dialog's page, for pages that are themselves an edit, such as `/parks/new`: the `h1` "The contributor terms have changed", the version, the terms' words (`ContributorTerms`, shared with `/terms`), then the dialog's "Accept and continue" (`AcceptTermsForm`), which records the current version and returns to its `redirect`. Anyone not on older terms goes straight to `redirect`.
+
+## Review
+
+`/review` (`src/routes/review.tsx`) is for Trusted Contributors and above (`canReview` in `src/lib/viewer.ts`); anyone else is sent home. Under the `h1` "Review", `Tabs` labelled "Revisions to review" hold its lists, for now only **Pending**: the Pending Revisions oldest first, a list labelled "Pending Revisions" with "Load more" as in the browse tree (`PendingRevisions` in `src/components/review-queue.tsx`).
+
+* **Each Revision** is a bordered block named by its `h2`: the record's name, a link to its sheet once it exists (a creation's once Accepted), with "New Park" beside a creation; then "By" its Contributor with their counts (`contributorStanding`, "3 Accepted, 1 Rejected") and the day it was saved (`savedOn`).
+* **Fields**, each an `h3` in the sheet's order (`reviewFields` in `src/lib/review.ts`): a value as Before, Proposed and Current, Proposed in medium weight, "None" before a creation and "None yet" for a record that doesn't exist yet, A list (Status History, Name History, Areas) entry by entry ("Added entry 3:", "Changed entry 1: X → Y", "Removed:" struck through), then "Current:" the list as it is now. Either ends "(changed since, so it would be skipped)" when the API's `superseded_fields` says Accepting would skip it.
+* **Accept**, the block's `default` button, for Moderators and Admins (`canAccept`) on others' Revisions only, shown once hydrated. When every field would be skipped (`appliesNothing`), a note above it, which describes it, says "Every change here has been changed since, so Accepting applies nothing. It still counts towards {username} passing review." Once it answers, the button goes, focus moves to the block, and its polite status says "Accepted.", with any Superseded fields (`supersededNote`); a refusal shows in `destructive` above it.
 
 ## Settings
 

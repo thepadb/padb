@@ -12,7 +12,12 @@ export const getViewer = createServerFn({ method: 'GET' }).handler(async (): Pro
     let answer: MyContributorAnswer;
     try {
         const { data, response } = await caller.api.GET('/contributors/me');
-        answer = { status: response.status, username: data?.username, termsVersion: data?.terms_version };
+        answer = {
+            status: response.status,
+            username: data?.username,
+            termsVersion: data?.terms_version,
+            role: data?.role,
+        };
     } catch {
         answer = 'unreachable';
     }
@@ -24,6 +29,7 @@ export const getViewer = createServerFn({ method: 'GET' }).handler(async (): Pro
         email: caller.session.user.email,
         username: usernameFrom(answer),
         termsOutdated: termsOutdatedFrom(answer, termsVersion),
+        role: answer === 'unreachable' ? undefined : answer.role,
     };
 });
 

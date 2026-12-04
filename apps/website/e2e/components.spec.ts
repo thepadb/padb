@@ -40,6 +40,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Preview Card',
         'Delete account',
         'Terms dialog',
+        'Tabs',
         'Field and text input',
         'Select',
         'Country combobox',
@@ -61,6 +62,18 @@ test('the dropdown menu opens by keyboard, moves with the arrows, and Escape giv
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(trigger).toBeFocused();
+});
+
+test('tabs move with the arrows, each showing its own panel', async ({ page }) => {
+    await goHydrated(page);
+    const tabs = sheet(page).getByRole('tablist', { name: 'Revisions' });
+    await tabs.getByRole('tab', { name: 'Pending' }).focus();
+    await expect(sheet(page).getByRole('tabpanel')).toHaveText('Revisions awaiting review.');
+    await page.keyboard.press('ArrowRight');
+    await expect(tabs.getByRole('tab', { name: 'Recent' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tabs.getByRole('tab', { name: 'Recent', selected: true })).toBeVisible();
+    await expect(sheet(page).getByRole('tabpanel')).toHaveText('Revisions Accepted lately.');
 });
 
 test('a checkbox is named by its label, and ticked by clicking either', async ({ page }) => {
