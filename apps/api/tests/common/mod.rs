@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+pub mod review;
 pub mod tokens;
 
 use axum::Router;
