@@ -102,6 +102,28 @@ async fn accept_as(db: &PgPool, user: &str, revision: Uuid) -> (StatusCode, Valu
     .await
 }
 
+async fn reject_as(db: &PgPool, user: &str, revision: Uuid, body: Value) -> (StatusCode, Value) {
+    post_json_as(
+        internal_router(db.clone()),
+        &format!("/revisions/{revision}/reject"),
+        Some(&token(user)),
+        &body,
+    )
+    .await
+}
+
+/// `user`'s own Revisions, newest first, as "Your Revisions" lists them.
+async fn revisions_of(db: &PgPool, user: &str) -> Vec<Value> {
+    let (status, page) = get_json_as(
+        internal_router(db.clone()),
+        "/contributors/me/revisions",
+        Some(&token(user)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    page["revisions"].as_array().unwrap().clone()
+}
+
 async fn public_park(db: &PgPool, id: Uuid) -> (StatusCode, Value) {
     get_json(
         padb_api::public_router(db.clone()),
@@ -823,4 +845,214 @@ async fn your_contributor_says_your_role(db: PgPool) {
         assert_eq!(status, StatusCode::OK, "{me}");
         assert_eq!(me["role"], role, "{user}");
     }
+}
+
+#[sqlx::test]
+async fn a_trusted_contributor_rejects_a_pending_revision_with_a_reason(db: PgPool) {
+    cast(&db).await;
+    let park = id_of(&live_park(&db, alton_towers()).await);
+    let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
+    let feed_before = feed_entries(&db).await.len();
+
+    let (status, body) = reject_as(
+        &db,
+        TRUSTED,
+        revision,
+        json!({ "reason": "Alton Towers is in Staffordshire" }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "id": revision, "state": "rejected" }));
+    // Never applied, and nothing public changed
+    assert_eq!(public_park(&db, park).await.1["country"], "GB");
+    assert_eq!(feed_entries(&db).await.len(), feed_before);
+    let theirs = revisions_of(&db, NEWCOMER).await;
+    assert_eq!(theirs[0]["state"], "rejected");
+    assert_eq!(
+        theirs[0]["rejected_reason"],
+        "Alton Towers is in Staffordshire"
+    );
+    // Off the queue, and counted against them
+    pending_update(&db, park, json!({ "country": "FR" })).await;
+    let (_, page) = queue_as(&db, MODERATOR).await;
+    assert_eq!(page["revisions"].as_array().unwrap().len(), 1, "{page}");
+    assert_eq!(page["revisions"][0]["contributor"]["rejected"], 1);
+}
+
+#[sqlx::test]
+async fn a_contributor_withdraws_their_own_pending_revision(db: PgPool) {
+    cast(&db).await;
+    let park = id_of(&live_park(&db, alton_towers()).await);
+    let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
+
+    let (status, body) = reject_as(&db, NEWCOMER, revision, json!({})).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(public_park(&db, park).await.1["country"], "GB");
+    let theirs = revisions_of(&db, NEWCOMER).await;
+    assert_eq!(theirs[0]["state"], "rejected");
+    assert_eq!(theirs[0]["rejected_reason"], Value::Null);
+    // Withdrawing doesn't count against them
+    pending_update(&db, park, json!({ "country": "FR" })).await;
+    let (_, page) = queue_as(&db, MODERATOR).await;
+    assert_eq!(
+        page["revisions"][0]["contributor"],
+        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0 })
+    );
+}
+
+#[sqlx::test]
+async fn moderators_and_admins_reject_too(db: PgPool) {
+    cast(&db).await;
+    let park = id_of(&live_park(&db, alton_towers()).await);
+    for user in [MODERATOR, ADMIN] {
+        let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
+        let (status, body) = reject_as(&db, user, revision, json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{user}: {body}");
+    }
+    assert_eq!(public_park(&db, park).await.1["country"], "GB");
+}
+
+#[sqlx::test]
+async fn only_trusted_contributors_and_above_reject_others_revisions(db: PgPool) {
+    cast(&db).await;
+    add_contributor_in_review(&db, "another_newcomer", "another_newcomer").await;
+    let park = id_of(&live_park(&db, alton_towers()).await);
+    let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
+
+    for user in [EDITOR, "another_newcomer"] {
+        let (status, body) = reject_as(&db, user, revision, json!({ "reason": "No" })).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{user}: {body}");
+        assert_eq!(body["code"], "not_allowed", "{user}");
+    }
+    let (status, _) = post_json_as(
+        internal_router(db.clone()),
+        &format!("/revisions/{revision}/reject"),
+        None,
+        &json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let theirs = revisions_of(&db, NEWCOMER).await;
+    assert_eq!(theirs[0]["state"], "pending");
+    assert_eq!(theirs[0]["rejected_reason"], Value::Null);
+}
+
+#[sqlx::test]
+async fn only_pending_revisions_are_rejected_here(db: PgPool) {
+    cast(&db).await;
+    let park = id_of(&live_park(&db, alton_towers()).await);
+    let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
+    let (status, _) = reject_as(&db, TRUSTED, revision, json!({ "reason": "First" })).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, body) = reject_as(&db, MODERATOR, revision, json!({ "reason": "Second" })).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        revisions_of(&db, NEWCOMER).await[0]["rejected_reason"],
+        "First"
+    );
+    // Nor withdrawn once Rejected
+    assert_eq!(
+        reject_as(&db, NEWCOMER, revision, json!({})).await.0,
+        StatusCode::CONFLICT
+    );
+
+    // Rejecting an Accepted Revision isn't here yet (#89), so it's refused, and left as it is
+    let accepted = pending_update(&db, park, json!({ "country": "FR" })).await;
+    assert_eq!(accept_as(&db, MODERATOR, accepted).await.0, StatusCode::OK);
+    assert_eq!(
+        reject_as(&db, ADMIN, accepted, json!({})).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(public_park(&db, park).await.1["country"], "FR");
+
+    let (status, _) = reject_as(&db, ADMIN, Uuid::now_v7(), json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn a_concurrent_accept_and_reject_settle_one_way(db: PgPool) {
+    cast(&db).await;
+    let park = id_of(&live_park(&db, alton_towers()).await);
+    let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
+
+    // Hold the Revision's row so both start and wait on it, then let them race
+    let mut holder = db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM revision WHERE id = $1 FOR UPDATE")
+        .bind(revision)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let accept = tokio::spawn({
+        let db = db.clone();
+        async move { accept_as(&db, MODERATOR, revision).await.0 }
+    });
+    let reject = tokio::spawn({
+        let db = db.clone();
+        async move { reject_as(&db, TRUSTED, revision, json!({})).await.0 }
+    });
+    loop {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        if waiting == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    holder.commit().await.unwrap();
+
+    let (accepted, rejected) = (accept.await.unwrap(), reject.await.unwrap());
+    let state = &revisions_of(&db, NEWCOMER).await[0]["state"];
+    let country = &public_park(&db, park).await.1["country"];
+    if accepted == StatusCode::OK {
+        assert_eq!(rejected, StatusCode::CONFLICT);
+        assert_eq!(
+            (state.as_str(), country.as_str()),
+            (Some("accepted"), Some("IE"))
+        );
+    } else {
+        assert_eq!((accepted, rejected), (StatusCode::CONFLICT, StatusCode::OK));
+        assert_eq!(
+            (state.as_str(), country.as_str()),
+            (Some("rejected"), Some("GB"))
+        );
+    }
+}
+
+#[sqlx::test]
+async fn a_blank_reason_is_no_reason(db: PgPool) {
+    cast(&db).await;
+    let park = id_of(&live_park(&db, alton_towers()).await);
+    let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
+
+    let (status, body) = reject_as(&db, TRUSTED, revision, json!({ "reason": "  " })).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        revisions_of(&db, NEWCOMER).await[0]["rejected_reason"],
+        Value::Null
+    );
+}
+
+#[sqlx::test]
+async fn a_reason_is_at_most_500_characters(db: PgPool) {
+    cast(&db).await;
+    let park = id_of(&live_park(&db, alton_towers()).await);
+    let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
+
+    let (status, body) =
+        reject_as(&db, TRUSTED, revision, json!({ "reason": "é".repeat(501) })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["field"], "reason");
+    assert_eq!(revisions_of(&db, NEWCOMER).await[0]["state"], "pending");
+
+    let (status, body) =
+        reject_as(&db, TRUSTED, revision, json!({ "reason": "é".repeat(500) })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
