@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::area::{Area, AreaSave, AreasChange, load_areas};
 use crate::contributor::{ContributorId, SavingContributor};
 use crate::country::Country;
-use crate::error::{ApiError, ErrorBody};
+use crate::error::{ApiError, ErrorBody, RemovedBody};
 use crate::name_history::{NameHistory, NameHistoryEntry};
 use crate::park_name::ParkName;
 use crate::partial_date::{DatePrecision, PartialDate};
@@ -294,6 +294,9 @@ pub async fn list_parks(
 }
 
 /// Get a Park
+///
+/// A removed Park's ID answers `410`, with when it was removed, so it's told apart from an ID never public. See ADR 0003
+/// and ADR 0012
 #[utoipa::path(
     get,
     path = "/v1/parks/{id}",
@@ -301,6 +304,7 @@ pub async fn list_parks(
     responses(
         (status = 200, description = "The Park", body = Park),
         (status = 404, description = "No Park has this ID", body = ErrorBody),
+        (status = 410, description = "The Park has been removed", body = RemovedBody),
     ),
 )]
 pub async fn get_park(
@@ -308,10 +312,40 @@ pub async fn get_park(
     Path(id): Path<ParkId>,
 ) -> Result<Json<Park>, ApiError> {
     let mut conn = db.acquire().await?;
-    let park = load_park(&mut conn, id)
-        .await?
-        .ok_or(ApiError::NotFound("Park"))?;
-    Ok(Json(park))
+    if let Some(park) = load_park(&mut conn, id).await? {
+        return Ok(Json(park));
+    }
+    Err(match removed_at(&mut conn, id).await? {
+        Some(removed_at) => ApiError::Gone("Park", removed_at),
+        None => ApiError::NotFound("Park"),
+    })
+}
+
+/// When the Park `id`, which has no row, was removed, in UTC: the Rejection of its creation, as any of its Revisions was
+/// ever Accepted so it was public once. None for an ID never public, such as a Pending creation's. See ADR 0012
+async fn removed_at(db: &mut PgConnection, id: ParkId) -> Result<Option<String>, ApiError> {
+    let found = sqlx::query!(
+        r#"SELECT to_char(creation.rejected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS rejected_at,
+             EXISTS (
+                 SELECT FROM revision accepted
+                 WHERE accepted.record_type = 'park' AND accepted.record_id = $1 AND accepted.accepted_at IS NOT NULL
+             ) AS "ever_accepted!"
+         FROM revision creation
+         WHERE creation.record_type = 'park' AND creation.record_id = $1
+         ORDER BY creation.id
+         LIMIT 1"#,
+        id as _,
+    )
+    .fetch_optional(db)
+    .await?;
+    match found {
+        Some(found) if found.ever_accepted => found.rejected_at.map(Some).ok_or_else(|| {
+            ApiError::Internal(format!(
+                "Park {id} was public but has no row, and its creation isn't Rejected"
+            ))
+        }),
+        _ => Ok(None),
+    }
 }
 
 /// Create a Park
@@ -563,6 +597,27 @@ pub(crate) async fn reject_changes(
         record_change(tx, id).await?;
     }
     Ok(kept)
+}
+
+/// Removes the Park `id`, with its histories and Areas, inside the Rejection of its Accepted creation, and writes a
+/// Change Feed entry. Its Revisions stay, so its ID answers `410` from then on. See ADR 0011 and ADR 0012
+///
+/// Refused with `409` when the Park has been removed already.
+pub(crate) async fn remove_park(
+    tx: &mut Transaction<'_, Postgres>,
+    id: ParkId,
+) -> Result<(), ApiError> {
+    // Histories and Areas go with it, by ON DELETE CASCADE
+    let removed = sqlx::query!("DELETE FROM park WHERE id = $1", id as _)
+        .execute(&mut **tx)
+        .await?;
+    if removed.rows_affected() == 0 {
+        return Err(ApiError::Conflict(
+            None,
+            "This Park has been removed already.".to_owned(),
+        ));
+    }
+    record_change(tx, id).await
 }
 
 /// How Rejecting the Accepted Revision `revision`, whose `changes` skipped `superseded` when Accepted, would set the Park

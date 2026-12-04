@@ -31,7 +31,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a Park */
+        /**
+         * Get a Park
+         * @description A removed Park's ID answers `410`, with when it was removed, so it's told apart from an ID never public. See ADR 0003
+         *     and ADR 0012
+         */
         get: operations["get_park"];
         put?: never;
         post?: never;
@@ -108,6 +112,15 @@ export interface components {
             /** @description Opaque; pass back as `after` for the next page. Null on the last page */
             next: string | null;
             parks: components["schemas"]["Park"][];
+        };
+        /**
+         * @description A record that was public once but has been removed, answered with `410` so consumers can tell a deliberate removal
+         *     from a broken link. See ADR 0003 and ADR 0012
+         */
+        RemovedBody: {
+            error: string;
+            /** @description When it was removed, in UTC, e.g. `2026-12-03T10:15:00Z` */
+            removed_at: string;
         };
         /**
          * @description Where something is in its life.
@@ -199,6 +212,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The Park has been removed */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedBody"];
                 };
             };
         };

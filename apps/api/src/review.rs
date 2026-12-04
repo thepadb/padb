@@ -425,9 +425,11 @@ pub async fn accept_revision(
 ///
 /// Rejects a Revision, with an optional public `reason`. A Pending one is never applied: it changes no record and writes
 /// no Change Feed entry. An Accepted one has the fields it applied set back to their values before it, except any
-/// changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. No Revision
-/// is written, and a Change Feed entry is when anything was set back. For Trusted Contributors and above, or a Pending
-/// Revision's own Contributor, Withdrawing it, whatever their role. See ADR 0011, ADR 0012 and ADR 0013
+/// changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. An Accepted
+/// creation removes its record, whose ID then answers `410`; its later Revisions stay. No Revision is written, and a
+/// Change Feed entry is when anything was set back or removed. For Trusted Contributors and above, but only Moderators
+/// and Admins for an Accepted creation; or a Pending Revision's own Contributor, Withdrawing it, whatever their role. See
+/// ADR 0011, ADR 0012 and ADR 0013
 #[utoipa::path(
     post,
     path = "/revisions/{id}/reject",
@@ -439,7 +441,7 @@ pub async fn accept_revision(
         (status = 401, description = "No valid token was sent", body = ErrorBody),
         (status = 403, description = "You may not Reject it: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed`", body = ErrorBody),
         (status = 404, description = "No Revision has this ID", body = ErrorBody),
-        (status = 409, description = "It's been Rejected already, it's an Accepted creation, which can't be Rejected yet, or its record has been removed", body = ErrorBody),
+        (status = 409, description = "It's been Rejected already, or its record has been removed", body = ErrorBody),
         (status = 422, description = "The reason is too long; `field` is `reason`", body = ErrorBody),
     ),
 )]
@@ -495,11 +497,10 @@ pub async fn reject_revision(
             ));
         }
         RevisionState::Accepted if found.creation => {
-            return Err(ApiError::Conflict(
-                None,
-                "This Revision created its Park, which can't be removed by Rejecting it yet."
-                    .to_owned(),
-            ));
+            // Removing a record is for Moderators and Admins only. See GLOSSARY.md
+            role.at_least(Role::Moderator)?;
+            parks::remove_park(&mut tx, ParkId::from(found.record_id)).await?;
+            Vec::new()
         }
         RevisionState::Accepted => {
             revision::check_schema(id, found.schema_version)?;

@@ -247,9 +247,11 @@ export interface paths {
          * Reject a Revision
          * @description Rejects a Revision, with an optional public `reason`. A Pending one is never applied: it changes no record and writes
          *     no Change Feed entry. An Accepted one has the fields it applied set back to their values before it, except any
-         *     changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. No Revision
-         *     is written, and a Change Feed entry is when anything was set back. For Trusted Contributors and above, or a Pending
-         *     Revision's own Contributor, Withdrawing it, whatever their role. See ADR 0011, ADR 0012 and ADR 0013
+         *     changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. An Accepted
+         *     creation removes its record, whose ID then answers `410`; its later Revisions stay. No Revision is written, and a
+         *     Change Feed entry is when anything was set back or removed. For Trusted Contributors and above, but only Moderators
+         *     and Admins for an Accepted creation; or a Pending Revision's own Contributor, Withdrawing it, whatever their role. See
+         *     ADR 0011, ADR 0012 and ADR 0013
          */
         post: operations["reject_revision"];
         delete?: never;
@@ -1413,7 +1415,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description It's been Rejected already, it's an Accepted creation, which can't be Rejected yet, or its record has been removed */
+            /** @description It's been Rejected already, or its record has been removed */
             409: {
                 headers: {
                     [name: string]: unknown;

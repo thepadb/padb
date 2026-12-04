@@ -34,4 +34,4 @@ There is no tombstone table; the API works out what an ID means from what exists
 3. Any Revision for the ID was ever Accepted: it was public once, so `410 Gone`, with the creation Revision's `rejected_at` as when it was removed.
 4. Otherwise: `404`.
 
-Rejecting an Accepted creation removes the record. An Admin Delete is the same Rejection plus erasing the content of every Revision of that record, so spam, legal takedowns and personal data leave only bare Revision rows.
+Rejecting an Accepted creation removes the record, so only Moderators and Admins may. An Admin Delete is the same Rejection plus erasing the content of every Revision of that record, so spam, legal takedowns and personal data leave only bare Revision rows.

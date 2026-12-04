@@ -147,11 +147,11 @@ The step after a person's first sign-in where they choose a public username and 
 _Avoid_: Registration, Sign-up (which is making the account).
 
 **Trusted Contributor**:
-A Contributor who may Lock fields and Reject Revisions. Granted only by a Moderator or Admin, never automatically.
+A Contributor who may Lock fields and Reject Revisions, except a record's Accepted creation, as that Removes it. Granted only by a Moderator or Admin, never automatically.
 _Avoid_: Power user.
 
 **Moderator**:
-Reviews edits, Merges duplicates and bans accounts.
+Reviews edits, Removes records, Merges duplicates and bans accounts.
 _Avoid_: Mod (in docs and code).
 
 **Admin**:
@@ -161,9 +161,13 @@ Can do everything a Moderator can, plus manage roles.
 A Moderator or Admin folding a duplicate record into another of the same kind. The duplicate's ID keeps working forever, pointing at the survivor. The normal way to remove a duplicate.
 _Avoid_: Delete, Combine.
 
+**Removed**:
+A record whose Accepted creation a Moderator or Admin has Rejected, so it no longer exists. Its ID answers as gone, with when, rather than unknown; its Revisions stay. A Delete is a Removal that also erases them.
+_Avoid_: Deleted (unless it was a Delete), Hidden, Archived.
+
 **Delete**:
 An Admin permanently removing a record that should never have existed (spam, legal takedown, personal data). Its ID reports the record as gone, not unknown, and the content of its Revisions is erased. Rare and logged.
-_Avoid_: Merge (for duplicates), Remove.
+_Avoid_: Merge (for duplicates), Remove (which keeps the Revisions).
 
 ## Integration
 
