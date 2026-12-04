@@ -198,9 +198,11 @@ export interface paths {
         };
         /**
          * List Revisions for review
-         * @description Pending Revisions, oldest first, or recent Accepted ones, most recently Accepted first, each with its record, its
-         *     Contributor and their counts, what it changes, and the record as it is now. For Trusted Contributors and above. See
-         *     ADR 0012 and ADR 0013
+         * @description Pending Revisions, oldest first, recent Accepted ones, most recently Accepted first, or recent Rejected ones, most
+         *     recently Rejected first, leaving out Withdrawals, each with its record, its Contributor and their counts, what it
+         *     changes, and the record as it is now. A Rejected one says who Rejected it, when and why; one erased by an Admin
+         *     Delete changes nothing, and gives the Delete's reason. For Trusted Contributors and above. See ADR 0003, ADR 0012
+         *     and ADR 0013
          */
         get: operations["list_revisions"];
         put?: never;
@@ -616,6 +618,8 @@ export interface components {
             /** @description When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z` */
             created_at: string;
             current: components["schemas"]["Park"] | null;
+            /** @description When an Admin Delete of its record erased it, in UTC, leaving `changes` empty; null unless erased. See ADR 0003 */
+            erased_at: string | null;
             /**
              * Format: uuid
              * @description UUIDv7. See ADR 0008
@@ -627,6 +631,18 @@ export interface components {
              */
             kept_fields: string[];
             record: components["schemas"]["RevisionRecord"];
+            /** @description When it was Rejected, in UTC; null unless Rejected */
+            rejected_at: string | null;
+            /**
+             * @description The username of who Rejected it, as `ContributorStanding` gives one, `deleted-…` for a deleted account; null
+             *     unless Rejected
+             */
+            rejected_by: string | null;
+            /**
+             * @description Why it was Rejected, public; null when no reason was given. Once erased by an Admin Delete, the Delete's reason,
+             *     kept on its record's creation. See ADR 0003
+             */
+            rejected_reason: string | null;
             state: components["schemas"]["RevisionState"];
             /**
              * @description Named as the keys of `changes`: for a Pending Revision, the fields Accepting now would skip, as changed since it
@@ -1254,7 +1270,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Which Revisions to list */
-                state: "pending" | "accepted";
+                state: "pending" | "accepted" | "rejected";
                 /** @description The `next` cursor from the previous page; leave out for the first page */
                 after?: string;
                 /** @description How many Revisions to return */
