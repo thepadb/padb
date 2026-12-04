@@ -111,6 +111,8 @@ just ban coaster_fan            # refuse their next write, with no new sign-in n
 just unban coaster_fan          # let them write again
 ```
 
+A Contributor in review leaves it on the Accept that brings their Revisions Accepted (and not later Rejected), less those Rejected by someone else, to the API's `REVIEW_THRESHOLD` (default 10) (ADR 0013).
+
 To make yourself an Admin locally, run `just dev`, sign up on the website, choose a username on the welcome page, then `just set-role <your username> admin`. Like `system`, these don't migrate the database, so run the API once first. A banned Contributor's saves are answered `403` with the code `banned`, and the website shows them that their account is banned from editing.
 
 In production, run the same commands inside the API container, which already has `DATABASE_URL`: `docker exec <api container> padb-api admin ban coaster_fan` (find the container with `docker ps --filter name=api`). The image has no shell, so call `padb-api` directly.

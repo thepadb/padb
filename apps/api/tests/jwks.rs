@@ -35,6 +35,7 @@ fn router_fetching_from(db: &PgPool, url: &str) -> (Router, InternalConfig) {
     let config = InternalConfig {
         tokens: tokens::token_check(Keys::Fetched(url.to_owned())),
         terms_version: tokens::TERMS_VERSION.to_owned(),
+        review_threshold: tokens::REVIEW_THRESHOLD,
     };
     (
         padb_api::internal_router(db.clone(), config.clone()),

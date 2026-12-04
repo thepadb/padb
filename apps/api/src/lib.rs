@@ -125,17 +125,28 @@ pub struct InternalConfig {
     pub tokens: TokenCheck,
     /// The version of the contributor terms onboarding must accept, e.g. `2026-12-01`
     pub terms_version: String,
+    /// How far a Contributor's Accepted Revisions must exceed those Rejected by others for an Accept to pass them
+    /// through review. See ADR 0013
+    pub review_threshold: i64,
 }
 
 /// The version of the contributor terms in force.
 #[derive(Clone)]
 struct TermsVersion(Arc<str>);
 
+/// How far a Contributor's Accepted Revisions must exceed those Rejected by others to leave review. See ADR 0013
+#[derive(Clone, Copy)]
+struct ReviewThreshold(i64);
+
+/// The review threshold when `REVIEW_THRESHOLD` is unset.
+pub const DEFAULT_REVIEW_THRESHOLD: i64 = 10;
+
 #[derive(Clone)]
 struct InternalState {
     db: PgPool,
     tokens: TokenCheck,
     terms_version: TermsVersion,
+    review_threshold: ReviewThreshold,
 }
 
 impl FromRef<InternalState> for PgPool {
@@ -153,6 +164,12 @@ impl FromRef<InternalState> for TokenCheck {
 impl FromRef<InternalState> for TermsVersion {
     fn from_ref(state: &InternalState) -> Self {
         state.terms_version.clone()
+    }
+}
+
+impl FromRef<InternalState> for ReviewThreshold {
+    fn from_ref(state: &InternalState) -> Self {
+        state.review_threshold
     }
 }
 
@@ -202,6 +219,7 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
             db,
             tokens: config.tokens,
             terms_version: TermsVersion(config.terms_version.into()),
+            review_threshold: ReviewThreshold(config.review_threshold),
         })
 }
 

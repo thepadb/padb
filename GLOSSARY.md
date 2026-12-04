@@ -135,7 +135,7 @@ A protection on a field so only Trusted Contributors, Moderators and Admins can 
 _Avoid_: Freeze, Protect.
 
 **Contributor**:
-Any signed-in account that has been through Onboarding, known publicly by its username. Can create records and edit them, except Locked fields; edits go live, except that a new Contributor's Revisions are Pending until enough are Accepted or a Moderator promotes them; a Moderator can return them to review.
+Any signed-in account that has been through Onboarding, known publicly by its username. Can create records and edit them, except Locked fields; edits go live, except that a new Contributor's Revisions are Pending until they pass review: on the Accept that brings their Revisions Accepted, less those Rejected by someone else (one Rejected by its own Contributor counts for neither), to the threshold, or when a Moderator promotes them. Passing is recorded, so a later Rejection or a changed threshold doesn't undo it; only a Moderator returning them to review does.
 _Avoid_: User (when meaning an editor), Editor.
 
 **Onboarding**:

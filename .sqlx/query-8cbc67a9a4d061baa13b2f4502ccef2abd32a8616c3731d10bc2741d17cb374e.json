@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT FROM contributor WHERE id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8cbc67a9a4d061baa13b2f4502ccef2abd32a8616c3731d10bc2741d17cb374e"
+}

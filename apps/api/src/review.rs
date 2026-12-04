@@ -13,6 +13,7 @@ use sqlx::types::Json as JsonColumn;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::ReviewThreshold;
 use crate::auth::Caller;
 use crate::contributor::{ContributorId, Onboarded, Role, SavingContributor};
 use crate::error::{ApiError, ErrorBody, Forbidden};
@@ -254,6 +255,7 @@ pub async fn list_revisions(
 )]
 pub async fn accept_revision(
     State(db): State<PgPool>,
+    State(ReviewThreshold(threshold)): State<ReviewThreshold>,
     SavingContributor(reviewer, role): SavingContributor,
     Path(id): Path<Uuid>,
 ) -> Result<Json<AcceptedRevision>, ApiError> {
@@ -301,6 +303,7 @@ pub async fn accept_revision(
     )
     .execute(&mut *tx)
     .await?;
+    pass_review_at_threshold(&mut tx, found.contributor_id, threshold).await?;
     tx.commit().await?;
     Ok(Json(AcceptedRevision {
         id,
@@ -377,4 +380,33 @@ pub async fn reject_revision(
         id,
         state: RevisionState::Rejected,
     }))
+}
+
+/// Passes `contributor` through review if they're in it and their Revisions Accepted and not later Rejected, less
+/// those Rejected by someone else, now reach `threshold`. See ADR 0013
+async fn pass_review_at_threshold(
+    tx: &mut sqlx::PgConnection,
+    contributor: ContributorId,
+    threshold: i64,
+) -> Result<(), ApiError> {
+    // Held until the Accept ends, so a concurrent Accept of their Revisions counts once this one's is in
+    sqlx::query!(
+        "SELECT FROM contributor WHERE id = $1 FOR UPDATE",
+        contributor as _,
+    )
+    .execute(&mut *tx)
+    .await?;
+    // Counted as the queue's ContributorStanding counts them
+    sqlx::query!(
+        "UPDATE contributor SET review_passed_at = now()
+         WHERE id = $1 AND review_passed_at IS NULL
+             AND (SELECT count(*) FILTER (WHERE state = 'accepted')
+                      - count(*) FILTER (WHERE state = 'rejected' AND rejected_by <> contributor_id)
+                  FROM revision WHERE contributor_id = $1) >= $2",
+        contributor as _,
+        threshold,
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
