@@ -27,7 +27,8 @@ export type ReviewEntry = {
  * A field a Revision changes, worded. A value: before the save (null on creation), proposed and current (null with no
  * record yet). A list: entry by entry, then the list as it is now (null with no record yet). Either way, whether it has
  * changed since, as the API works it out: for a Pending Revision, so Accepting would skip it; for an Accepted one, so
- * Rejecting would leave it as it is, as it would one never applied. See ADR 0012
+ * Rejecting would leave it as it is, as it would one never applied; for a Rejected one, so Rejecting left it, or it was
+ * never applied. See ADR 0012
  */
 export type ReviewField = { field: string; changedSince: boolean } & (
     | { kind: 'value'; before: string | null; proposed: string | null; current: string | null }
@@ -88,7 +89,8 @@ export function reviewFields({
     kept_fields,
 }: RevisionToReview): Array<ReviewField> {
     const fields: Array<ReviewField> = [];
-    const left = state === 'accepted' ? [...superseded_fields, ...kept_fields] : superseded_fields;
+    // Once Accepted, and once Rejected after, those Rejecting would leave, or left
+    const left = state === 'pending' ? superseded_fields : [...superseded_fields, ...kept_fields];
     const changedSince = (key: keyof RevisionToReview['changes']) => left.includes(key);
     const value = (
         field: string,

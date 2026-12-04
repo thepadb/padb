@@ -1,11 +1,12 @@
-// The review page's lists: Pending Revisions and recent Accepted ones, each with its record, who made it and how their
-// Revisions have fared, and each field before, proposed or after, and now, lists entry by entry. Pending ones have
-// Accept and Promote for Moderators and Admins, and Reject with an optional reason, or Withdraw on the reviewer's own;
-// Accepted ones have Reject, and Demote beside it for Moderators and Admins. See ADR 0012 and ADR 0013
+// The review page's lists: Pending Revisions and recent Accepted and Rejected ones, each with its record, who made it
+// and how their Revisions have fared, and each field before, proposed or after, and now, lists entry by entry. Pending
+// ones have Accept and Promote for Moderators and Admins, and Reject with an optional reason, or Withdraw on the
+// reviewer's own; Accepted ones have Reject, and Demote beside it for Moderators and Admins; Rejected ones are read
+// only, saying who Rejected each, when and why. See ADR 0003, ADR 0012 and ADR 0013
 import { Form } from '@base-ui/react/form';
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AccountAlert, AccountStatus } from '@/components/account-form';
 import { quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
@@ -26,10 +27,11 @@ import {
     acceptRevision,
     getAcceptedRevisions,
     getPendingRevisions,
+    getRejectedRevisions,
     promoteContributor,
     demoteContributor,
 } from '@/lib/review-queue';
-import { acceptedOn, keptNote, savedOn, supersededNote } from '@/lib/revisions';
+import { acceptedOn, keptNote, rejectedBy, savedOn, supersededNote } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 import { type Page, usePages } from '@/lib/use-pages';
 
@@ -56,9 +58,15 @@ const lists = {
         failed: 'Recent Revisions could not be loaded.',
         fetchPage: (after: string | undefined) => getAcceptedRevisions({ data: after }),
     },
+    rejected: {
+        label: 'Rejected Revisions',
+        empty: 'Nothing has been Rejected yet.',
+        failed: 'Rejected Revisions could not be loaded.',
+        fetchPage: (after: string | undefined) => getRejectedRevisions({ data: after }),
+    },
 } as const;
 
-/** What the reviewer may do, shared by both lists. */
+/** What the reviewer may do, shared by the lists that offer anything. */
 type Reviewer = {
     /** The reviewer's username, whose own Revisions they can't Accept, nor promote or Demote themselves */
     username: string | null | undefined;
@@ -69,31 +77,58 @@ type Reviewer = {
 
 /**
  * Pending Revisions from `firstPage`, oldest first, with "Load more" for the rest. `onAccepted` runs on each Accept, so
- * the Recent list can be brought up to date.
+ * the Recent list can be brought up to date, and `onRejected` on each Reject, so the Rejected list can.
  */
 export function PendingRevisions({
     firstPage,
     onAccepted,
+    onRejected,
     ...reviewer
-}: Reviewer & { firstPage: Page<RevisionToReview> | null; onAccepted: () => void }) {
-    return <RevisionList list="pending" firstPage={firstPage} reviewer={reviewer} onAccepted={onAccepted} />;
+}: Reviewer & { firstPage: Page<RevisionToReview> | null; onAccepted: () => void; onRejected: () => void }) {
+    return (
+        <RevisionList
+            list="pending"
+            firstPage={firstPage}
+            reviewer={reviewer}
+            onAccepted={onAccepted}
+            onRejected={onRejected}
+        />
+    );
 }
 
-/** Recent Accepted Revisions from `firstPage`, most recently Accepted first, with "Load more" for the rest. */
-export function RecentRevisions({ firstPage, ...reviewer }: Reviewer & { firstPage: Page<RevisionToReview> | null }) {
-    return <RevisionList list="accepted" firstPage={firstPage} reviewer={reviewer} />;
+/**
+ * Recent Accepted Revisions from `firstPage`, most recently Accepted first, with "Load more" for the rest. `onRejected`
+ * runs on each Reject, so the Rejected list can be brought up to date.
+ */
+export function RecentRevisions({
+    firstPage,
+    onRejected,
+    ...reviewer
+}: Reviewer & { firstPage: Page<RevisionToReview> | null; onRejected: () => void }) {
+    return <RevisionList list="accepted" firstPage={firstPage} reviewer={reviewer} onRejected={onRejected} />;
+}
+
+/**
+ * Recent Rejected Revisions from `firstPage`, less Withdrawals, most recently Rejected first, with "Load more" for the
+ * rest. Read only: nothing here changes a Revision.
+ */
+export function RejectedRevisions({ firstPage }: { firstPage: Page<RevisionToReview> | null }) {
+    return <RevisionList list="rejected" firstPage={firstPage} />;
 }
 
 function RevisionList({
     list,
     firstPage,
-    reviewer: { username, moderates, standings },
+    reviewer,
     onAccepted,
+    onRejected,
 }: {
     list: keyof typeof lists;
     firstPage: Page<RevisionToReview> | null;
-    reviewer: Reviewer;
+    /** Left out for the Rejected list, which offers nothing to do */
+    reviewer?: Reviewer;
     onAccepted?: () => void;
+    onRejected?: () => void;
 }) {
     const hydrated = useHydrated();
     const element = useRef<HTMLUListElement>(null);
@@ -110,6 +145,10 @@ function RevisionList({
             {items.length > 0 && (
                 <ul ref={element} aria-label={label} className="grid gap-4">
                     {items.map(revision => {
+                        if (list === 'rejected' || !reviewer) {
+                            return <RejectedRevisionItem key={revision.id} revision={revision} />;
+                        }
+                        const { username, moderates, standings } = reviewer;
                         const author = revision.contributor.username;
                         const own = author === username;
                         const inReview = standings.inReview.get(author) ?? revision.contributor.in_review;
@@ -124,6 +163,7 @@ function RevisionList({
                                 promotes={pending && moderates && !own && inReview}
                                 demotes={!pending && moderates && !own && !inReview && revision.contributor.has_account}
                                 onAccepted={onAccepted}
+                                onRejected={onRejected}
                                 onStanding={inReview => standings.set(author, inReview)}
                             />
                         );
@@ -165,6 +205,7 @@ function RevisionToReviewItem({
     promotes,
     demotes,
     onAccepted,
+    onRejected,
     onStanding,
 }: {
     revision: RevisionToReview;
@@ -174,6 +215,7 @@ function RevisionToReviewItem({
     promotes: boolean;
     demotes: boolean;
     onAccepted?: () => void;
+    onRejected?: () => void;
     onStanding: (inReview: boolean) => void;
 }) {
     const hydrated = useHydrated();
@@ -229,6 +271,7 @@ function RevisionToReviewItem({
         setRejected(kept ? `${done} ${kept}` : done);
         // As the API keeps it, so the reviewer sees what the Contributor will
         setRejectedReason(reason.trim());
+        onRejected?.();
         item.current?.focus();
     };
     const cancelRejecting = () => {
@@ -269,46 +312,23 @@ function RevisionToReviewItem({
             aria-labelledby={headingId}
             className="grid gap-4 rounded-lg border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-            <div className="grid gap-1">
-                <h2 id={headingId} className="text-base font-semibold">
-                    {linked ? (
-                        <Link
-                            to="/parks/$park"
-                            params={{ park: parkParam({ id: revision.record.id, name }) }}
-                            className={cn(textLink, touchTarget)}
-                        >
-                            {name}
-                        </Link>
-                    ) : (
-                        name
-                    )}
-                    {creation && <span className="ml-2 text-sm font-normal text-muted-foreground">New Park</span>}
-                </h2>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <p className="text-sm">
-                        By <span className="font-medium">{username}</span> ({contributorStanding(revision.contributor)})
-                    </p>
-                    {/* Only once hydrated: pressed before then, it would do nothing. See ADR 0013 */}
-                    {hydrated && promotes && (
-                        <Button
-                            variant="outline"
-                            disabled={busy}
-                            focusableWhenDisabled
-                            onClick={() => changeStanding(false)}
-                        >
-                            Promote
-                            <span className="sr-only"> {username}</span>
-                        </Button>
-                    )}
-                </div>
-                <p className={quietNote}>
-                    {savedOn(revision.created_at)}
-                    {revision.accepted_at && `, ${acceptedOn(revision.accepted_at)}`}
-                </p>
-            </div>
+            <RevisionHeader revision={revision} headingId={headingId} name={name} linked={linked} creation={creation}>
+                {/* Only once hydrated: pressed before then, it would do nothing. See ADR 0013 */}
+                {hydrated && promotes && (
+                    <Button
+                        variant="outline"
+                        disabled={busy}
+                        focusableWhenDisabled
+                        onClick={() => changeStanding(false)}
+                    >
+                        Promote
+                        <span className="sr-only"> {username}</span>
+                    </Button>
+                )}
+            </RevisionHeader>
             <div className="grid gap-4">
                 {fields.map(field => (
-                    <FieldChange key={field.field} field={field} pending={pending} />
+                    <FieldChange key={field.field} field={field} wording={fieldWording(revision)} />
                 ))}
             </div>
             {!rejecting && <AccountAlert>{failure}</AccountAlert>}
@@ -388,6 +408,128 @@ function RevisionToReviewItem({
 }
 
 /**
+ * One Rejected Revision, labelled by its record, read only: who Rejected it and when, whether it had been Accepted
+ * first, any reason, and any fields left as they were. One erased by an Admin Delete is marked "Deleted", shows no
+ * changes, and gives the Delete's public reason. See ADR 0003 and ADR 0012
+ */
+function RejectedRevisionItem({ revision }: { revision: RevisionToReview }) {
+    const headingId = `revision-${revision.id}`;
+    const erased = revision.erased_at !== null;
+    const creation = revision.changes.name?.from === null;
+    const name =
+        revision.record.name
+        ?? (erased ? 'A deleted Park' : revision.current === null ? 'A removed Park' : 'A Park with no name');
+    const fields = erased ? [] : reviewFields(revision);
+    // An Admin Delete leaves `kept_fields`, but what they name is gone with the rest
+    const kept = erased ? '' : keptNote(revision.kept_fields);
+    return (
+        // Focusable from script only, so "Load more" can move focus to it
+        <li
+            tabIndex={-1}
+            aria-labelledby={headingId}
+            className="grid gap-4 rounded-lg border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            <RevisionHeader
+                revision={revision}
+                headingId={headingId}
+                name={name}
+                linked={revision.current !== null}
+                creation={creation}
+                deleted={erased}
+            />
+            <div className="grid gap-1 text-sm">
+                <p className="font-medium">
+                    {revision.rejected_by && revision.rejected_at
+                        ? rejectedBy(revision.rejected_by, revision.rejected_at)
+                        : 'Rejected'}
+                </p>
+                {revision.accepted_at && <p>Accepted, later Rejected</p>}
+                {kept && <p>{kept}</p>}
+                {revision.rejected_reason && <p>Reason: {revision.rejected_reason}</p>}
+            </div>
+            {fields.length > 0 && (
+                <div className="grid gap-4">
+                    {fields.map(field => (
+                        <FieldChange key={field.field} field={field} wording={fieldWording(revision)} />
+                    ))}
+                </div>
+            )}
+        </li>
+    );
+}
+
+/** How a mark beside a record's name, "New Park" or "Deleted", is set. */
+const nameMark = 'ml-2 text-sm font-normal text-muted-foreground';
+
+/**
+ * The top of a Revision's block: its `h2`, `headingId`, the record's `name`, linked to its sheet when `linked`, marked
+ * "New Park" for a `creation` and "Deleted" when `deleted`; then "By" its Contributor with their counts, and any
+ * `children` beside it; then the days it was saved and Accepted.
+ */
+function RevisionHeader({
+    revision,
+    headingId,
+    name,
+    linked,
+    creation,
+    deleted = false,
+    children,
+}: {
+    revision: RevisionToReview;
+    headingId: string;
+    name: string;
+    linked: boolean;
+    creation: boolean;
+    deleted?: boolean;
+    children?: ReactNode;
+}) {
+    return (
+        <div className="grid gap-1">
+            <h2 id={headingId} className="text-base font-semibold">
+                {linked ? (
+                    <Link
+                        to="/parks/$park"
+                        params={{ park: parkParam({ id: revision.record.id, name }) }}
+                        className={cn(textLink, touchTarget)}
+                    >
+                        {name}
+                    </Link>
+                ) : (
+                    name
+                )}
+                {creation && <span className={nameMark}>New Park</span>}
+                {deleted && <span className={nameMark}>Deleted</span>}
+            </h2>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="text-sm">
+                    By <span className="font-medium">{revision.contributor.username}</span> (
+                    {contributorStanding(revision.contributor)})
+                </p>
+                {children}
+            </div>
+            <p className={quietNote}>
+                {savedOn(revision.created_at)}
+                {revision.accepted_at && `, ${acceptedOn(revision.accepted_at)}`}
+            </p>
+        </div>
+    );
+}
+
+/** How fields are worded, by where a Revision is in review. */
+const fieldWordings = {
+    pending: { after: 'Proposed', changedSince: '(changed since, so it would be skipped)' },
+    accepted: { after: 'After', changedSince: '(changed since, so Rejecting leaves it)' },
+    rejectedOnceAccepted: { after: 'After', changedSince: '(changed since, so Rejecting left it)' },
+    rejectedPending: { after: 'Proposed', changedSince: '(changed since)' },
+} as const satisfies Record<string, FieldWording>;
+
+/** How `revision`'s fields are worded: Proposed until Accepted, After once, and what being changed since meant. */
+function fieldWording({ state, accepted_at }: RevisionToReview): FieldWording {
+    if (state !== 'rejected') return fieldWordings[state];
+    return accepted_at ? fieldWordings.rejectedOnceAccepted : fieldWordings.rejectedPending;
+}
+
+/**
  * Rejecting a Revision by `username`, in place: an optional public reason, then Reject and Cancel. Opens with the reason
  * focused. `removedName` is the record's name when it's an Accepted creation, so Rejecting it removes the record.
  */
@@ -447,10 +589,16 @@ function RejectForm({
 }
 
 /**
+ * How a field is worded on a list: what its value after the Revision is called, "Proposed" or, once Accepted, "After";
+ * and the note on one changed since.
+ */
+type FieldWording = { after: 'Proposed' | 'After'; changedSince: string };
+
+/**
  * One field a Revision changes: a value before, proposed (or, once Accepted, after) and now, or a list entry by entry
  * then as it is now.
  */
-function FieldChange({ field, pending }: { field: ReviewField; pending: boolean }) {
+function FieldChange({ field, wording }: { field: ReviewField; wording: FieldWording }) {
     return (
         <section aria-label={field.field} className="grid gap-1.5">
             <h3 className={sectionHeading}>{field.field}</h3>
@@ -458,12 +606,12 @@ function FieldChange({ field, pending }: { field: ReviewField; pending: boolean 
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
                     <dt className="text-muted-foreground">Before</dt>
                     <dd>{field.before ?? 'None'}</dd>
-                    <dt className="text-muted-foreground">{pending ? 'Proposed' : 'After'}</dt>
+                    <dt className="text-muted-foreground">{wording.after}</dt>
                     <dd className="font-medium">{field.proposed ?? 'None'}</dd>
                     <dt className="text-muted-foreground">Current</dt>
                     <dd>
                         {field.current ?? 'None yet'}
-                        <ChangedSince field={field} pending={pending} />
+                        <ChangedSince field={field} note={wording.changedSince} />
                     </dd>
                 </dl>
             ) : (
@@ -483,7 +631,7 @@ function FieldChange({ field, pending }: { field: ReviewField; pending: boolean 
                             : field.current.length === 0
                               ? 'None'
                               : field.current.join('; ')}
-                        <ChangedSince field={field} pending={pending} />
+                        <ChangedSince field={field} note={wording.changedSince} />
                     </p>
                 </>
             )}
@@ -491,13 +639,9 @@ function FieldChange({ field, pending }: { field: ReviewField; pending: boolean 
     );
 }
 
-function ChangedSince({ field, pending }: { field: ReviewField; pending: boolean }) {
+function ChangedSince({ field, note }: { field: ReviewField; note: string }) {
     if (!field.changedSince) return null;
-    return (
-        <span className="ml-2 text-muted-foreground">
-            {pending ? '(changed since, so it would be skipped)' : '(changed since, so Rejecting leaves it)'}
-        </span>
-    );
+    return <span className="ml-2 text-muted-foreground">{note}</span>;
 }
 
 function EntryChange({ entry }: { entry: ReviewEntry }) {

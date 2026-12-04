@@ -8,8 +8,8 @@ import { expect, test } from './test';
 import { parkParam } from '@/lib/park';
 
 // Reviewing Revisions on /review: linked for Trusted Contributors and above, who Reject Pending and recent Accepted
-// ones, with Accept and Promote, and Demote, for Moderators and Admins.
-// See ADR 0012, ADR 0013 and docs/agents/design.md
+// ones, with Accept and Promote, and Demote, for Moderators and Admins, and read recent Rejections.
+// See ADR 0003, ADR 0012, ADR 0013 and docs/agents/design.md
 
 // Rate limits count per client address, so each test comes from its own
 test.beforeEach(async ({ page }) => {
@@ -26,6 +26,12 @@ const recent = (page: Page) => sheet(page).getByRole('list', { name: 'Recent Rev
 const editsOf = (page: Page, name: string) =>
     recent(page).getByRole('listitem', { name }).filter({ hasNotText: 'New Park' });
 
+const rejectedList = (page: Page) => sheet(page).getByRole('list', { name: 'Rejected Revisions' });
+
+/** Today, as the review page words a day. */
+const today = () =>
+    new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 /** Goes to the Recent tab of /review, once hydrated, before which choosing a tab does nothing. */
 async function openRecent(page: Page) {
     await page.goto('/review');
@@ -33,7 +39,7 @@ async function openRecent(page: Page) {
     await chooseTab(page, 'Recent');
 }
 
-async function chooseTab(page: Page, name: 'Pending' | 'Recent') {
+async function chooseTab(page: Page, name: 'Pending' | 'Recent' | 'Rejected') {
     await sheet(page).getByRole('tab', { name }).click();
     await expect(sheet(page).getByRole('tab', { name, selected: true })).toBeVisible();
 }
@@ -48,7 +54,7 @@ async function editor(browser: Browser) {
 }
 
 /** Onboards on `page` with `role`, past review, returning the username. */
-async function onboardAs(page: Page, role: 'trusted_contributor' | 'moderator') {
+async function onboardAs(page: Page, role: 'trusted_contributor' | 'moderator' | 'admin') {
     const username = newUsername();
     await onboardPastReview(page, newEmail(), username);
     await admin(['set-role', username, role]);
@@ -309,13 +315,7 @@ test('a Moderator Rejecting an Accepted creation removes the Park, whose page sa
     expect(response?.status()).toBe(410);
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { level: 1, name: 'Removed' })).toBeVisible();
-    const today = new Date().toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-    });
-    await expect(main).toContainText(`This Park was removed on ${today}.`);
+    await expect(main).toContainText(`This Park was removed on ${today()}.`);
     await expectShell(page);
     await expectAccessible(page);
 });
@@ -491,11 +491,76 @@ test('a Moderator isn’t offered Promote on their own Revision', async ({ page 
     await expect(revisionOf(page, name).getByRole('button', { name: /^Promote/ })).toHaveCount(0);
 });
 
+test('the Rejected tab lists Rejections, by whom, when and why, offering nothing to do', async ({ page, browser }) => {
+    const park = await addPark({ name: 'Twice Rejected Park', country: 'GB' });
+    const author = await editor(browser);
+    await author.page.goto(`/parks/${parkParam(park)}`);
+    await changeCountry(author.page, 'irel');
+    await author.page.context().close();
+    const late = await newcomer(browser);
+    await late.page.goto(`/parks/${parkParam(park)}`);
+    await changeCountry(late.page, 'fran');
+    await late.page.context().close();
+
+    const moderator = await onboardAs(page, 'moderator');
+    await page.goto('/review');
+    await expect(accountMenuButton(page)).toBeVisible();
+    // Opened first, so Rejected was shown before the Rejections
+    await chooseTab(page, 'Rejected');
+    await expect(rejectedList(page).getByRole('listitem', { name: park.name })).toHaveCount(0);
+    await chooseTab(page, 'Pending');
+    const pendingEdit = revisionOf(page, park.name);
+    await pendingEdit.getByRole('button', { name: 'Reject' }).click();
+    await pendingEdit.getByRole('textbox', { name: 'Reason' }).fill('It isn’t in France.');
+    await pendingEdit.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+    await expect(pendingEdit.getByRole('status').filter({ hasText: 'Rejected' })).toBeVisible();
+    await chooseTab(page, 'Recent');
+    const liveEdit = editsOf(page, park.name);
+    await liveEdit.getByRole('button', { name: 'Reject' }).click();
+    await liveEdit.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+    await expect(liveEdit.getByRole('status').filter({ hasText: 'Rejected' })).toBeVisible();
+
+    await chooseTab(page, 'Rejected');
+    const items = rejectedList(page).getByRole('listitem', { name: park.name });
+    await expect(items).toHaveCount(2);
+    // Most recently Rejected first
+    await expect(items.nth(0)).toContainText(`Rejected by ${moderator} on ${today()}`);
+    await expect(items.nth(0)).toContainText('Accepted, later Rejected');
+    await expect(items.nth(0)).not.toContainText('Reason:');
+    await expect(items.nth(0).getByRole('region', { name: 'Country' })).toContainText('AfterIreland');
+    await expect(items.nth(1)).toContainText(`Rejected by ${moderator} on ${today()}`);
+    await expect(items.nth(1)).toContainText('Reason: It isn’t in France.');
+    await expect(items.nth(1)).not.toContainText('Accepted, later Rejected');
+    await expect(items.nth(1).getByRole('region', { name: 'Country' })).toContainText('ProposedFrance');
+    await expect(rejectedList(page).getByRole('button')).toHaveCount(0);
+    await expectAccessible(page);
+});
+
+test('a Park Deleted by an Admin is on the Rejected tab as Deleted, with its reason and no changes', async ({
+    page,
+}) => {
+    const park = await addPark({ name: 'Deleted Park', country: 'GB' });
+    const username = await onboardAs(page, 'admin');
+    const reason = `Copyright ${park.id}`;
+    await admin(['delete', 'park', park.id, '--as', username, '--reason', reason]);
+
+    await page.goto('/review');
+    await expect(accountMenuButton(page)).toBeVisible();
+    await chooseTab(page, 'Rejected');
+    const deleted = rejectedList(page).getByRole('listitem').filter({ hasText: reason });
+    await expect(deleted.getByRole('heading', { level: 2 })).toHaveText('A deleted ParkDeleted');
+    await expect(deleted).toContainText(`Rejected by ${username} on ${today()}`);
+    await expect(deleted).toContainText(`Reason: ${reason}`);
+    await expect(deleted.getByRole('region')).toHaveCount(0);
+    await expect(deleted.getByRole('link')).toHaveCount(0);
+    await expectAccessible(page);
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(`in ${colorScheme}`, () => {
         test.use({ colorScheme, viewport: { width: 320, height: 800 }, hasTouch: true });
 
-        test('the Pending and Recent tabs pass axe and never scroll sideways', async ({ page, browser }) => {
+        test('the Pending, Recent and Rejected tabs pass axe and never scroll sideways', async ({ page, browser }) => {
             const park = await addPark({
                 name: 'Narrow Reviewed Park',
                 country: 'GB',
@@ -519,6 +584,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await expect(accountMenuButton(page)).toBeVisible();
             await chooseTab(page, 'Recent');
             await expect(recent(page).getByRole('listitem', { name: park.name }).first()).toBeVisible();
+            await expectAccessible(page);
+            expect(await scrollable()).toBe(false);
+
+            await chooseTab(page, 'Pending');
+            const edit = revisionOf(page, park.name);
+            await edit.getByRole('button', { name: 'Reject' }).click();
+            await edit.getByRole('textbox', { name: 'Reason' }).fill('Alton Towers is in England, not Ireland.');
+            await edit.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+            await expect(edit.getByRole('status').filter({ hasText: 'Rejected' })).toBeVisible();
+            await chooseTab(page, 'Rejected');
+            await expect(rejectedList(page).getByRole('listitem', { name: park.name })).toBeVisible();
             await expectAccessible(page);
             expect(await scrollable()).toBe(false);
         });
