@@ -1,11 +1,12 @@
-// "Your Revisions" in settings: every save the Contributor has made, newest first, with what review made of it. See
-// ADR 0012 and ADR 0013
+// "Your Revisions" in settings: every save the Contributor has made, newest first, with what review made of it, and
+// Withdraw for those still Pending. See ADR 0012 and ADR 0013
 import type { MyRevision } from '@padb/api-client/internal';
-import { useRef } from 'react';
-import { AccountStatus } from '@/components/account-form';
+import { useRef, useState } from 'react';
+import { AccountAlert, AccountStatus } from '@/components/account-form';
 import { quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { getMyRevisions } from '@/lib/my-revisions';
+import { rejectRevision } from '@/lib/reject-revision';
 import { revisionStateName, savedOn, supersededNote } from '@/lib/revisions';
 import { type Page, usePages } from '@/lib/use-pages';
 import { useHydrated } from '@/lib/use-hydrated';
@@ -32,14 +33,7 @@ export function YourRevisions({ firstPage, created }: { firstPage: Page<MyRevisi
             {items.length > 0 && (
                 <ul ref={list} aria-label="Your Revisions" className="grid max-w-xl divide-y border-y">
                     {items.map(revision => (
-                        // Focusable from script only, so "Load more" can move focus to what it brought
-                        <li
-                            key={revision.id}
-                            tabIndex={-1}
-                            className="grid gap-1 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                            <RevisionSummary revision={revision} />
-                        </li>
+                        <YourRevision key={revision.id} revision={revision} />
                     ))}
                 </ul>
             )}
@@ -63,17 +57,50 @@ export function YourRevisions({ firstPage, created }: { firstPage: Page<MyRevisi
     );
 }
 
-function RevisionSummary({ revision }: { revision: MyRevision }) {
+/** One of the Contributor's Revisions; once Withdrawn it says so in place, and focus moves to it. */
+function YourRevision({ revision }: { revision: MyRevision }) {
+    const hydrated = useHydrated();
+    const item = useRef<HTMLLIElement>(null);
+    const [busy, setBusy] = useState(false);
+    const [withdrawn, setWithdrawn] = useState(false);
+    const [failure, setFailure] = useState('');
+    const state = withdrawn ? 'rejected' : revision.state;
     const superseded = supersededNote(revision.superseded_fields);
+    // Withdrawing is Rejecting their own Revision, as the API's reject does
+    const withdraw = async () => {
+        setBusy(true);
+        setFailure('');
+        const result = await rejectRevision({ data: { id: revision.id } });
+        setBusy(false);
+        if ('failure' in result) return setFailure(result.failure);
+        setWithdrawn(true);
+        // The button goes, so focus moves to the Revision, whose status says what happened
+        item.current?.focus();
+    };
     return (
-        <>
+        // Focusable from script only, so "Load more" and Withdraw can move focus to it
+        <li
+            ref={item}
+            tabIndex={-1}
+            className="grid gap-1 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <p className="font-medium">{revision.record.name ?? 'A removed Park'}</p>
-                <p className="text-sm">{revisionStateName(revision.state)}</p>
+                <p className="text-sm">{revisionStateName(state)}</p>
             </div>
             <p className={quietNote}>{savedOn(revision.created_at)}</p>
             {revision.rejected_reason && <p className="text-sm">Reason: {revision.rejected_reason}</p>}
             {superseded && <p className={quietNote}>{superseded}</p>}
-        </>
+            <AccountStatus>{withdrawn && 'Withdrawn.'}</AccountStatus>
+            <AccountAlert>{failure}</AccountAlert>
+            {/* Only once hydrated: pressed before then, it would do nothing */}
+            {hydrated && state === 'pending' && (
+                <div className="mt-1">
+                    <Button variant="outline" disabled={busy} focusableWhenDisabled onClick={withdraw}>
+                        Withdraw
+                    </Button>
+                </div>
+            )}
+        </li>
     );
 }

@@ -1,11 +1,16 @@
 // The review page's Pending Revisions: each with its record, who made it and how their Revisions have fared, and each
-// field before, proposed and now, lists entry by entry; Accept for Moderators and Admins. See ADR 0012 and ADR 0013
+// field before, proposed and now, lists entry by entry; Accept for Moderators and Admins, and Reject with an optional
+// reason, or Withdraw on the reviewer's own. See ADR 0012 and ADR 0013
+import { Form } from '@base-ui/react/form';
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AccountAlert, AccountStatus } from '@/components/account-form';
 import { quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { parkParam } from '@/lib/park';
 import {
     appliesNothing,
@@ -15,6 +20,7 @@ import {
     type RevisionToReview,
     reviewFields,
 } from '@/lib/review';
+import { maxReasonLength, rejectRevision } from '@/lib/reject-revision';
 import { acceptRevision, getPendingRevisions } from '@/lib/review-queue';
 import { savedOn, supersededNote } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
@@ -22,7 +28,7 @@ import { type Page, usePages } from '@/lib/use-pages';
 
 /**
  * Pending Revisions from `firstPage`, oldest first, with "Load more" for the rest. `username` is the reviewer's, whose
- * own Revisions they can't Accept; `accepts` is whether their role lets them Accept at all.
+ * own Revisions they can't Accept or Reject, only Withdraw; `accepts` is whether their role lets them Accept at all.
  */
 export function PendingRevisions({
     firstPage,
@@ -46,13 +52,17 @@ export function PendingRevisions({
             {items.length === 0 && !failed && <p className={quietNote}>Nothing is awaiting review.</p>}
             {items.length > 0 && (
                 <ul ref={list} aria-label="Pending Revisions" className="grid gap-4">
-                    {items.map(revision => (
-                        <PendingRevision
-                            key={revision.id}
-                            revision={revision}
-                            accepts={accepts && revision.contributor.username !== username}
-                        />
-                    ))}
+                    {items.map(revision => {
+                        const own = revision.contributor.username === username;
+                        return (
+                            <PendingRevision
+                                key={revision.id}
+                                revision={revision}
+                                own={own}
+                                accepts={accepts && !own}
+                            />
+                        );
+                    })}
                 </ul>
             )}
             <div className="mt-4 flex items-center gap-3 text-sm">
@@ -75,12 +85,18 @@ export function PendingRevisions({
     );
 }
 
-/** One Pending Revision, labelled by its record; once Accepted it says so, and what it skipped, in place. */
-function PendingRevision({ revision, accepts }: { revision: RevisionToReview; accepts: boolean }) {
+/**
+ * One Pending Revision, labelled by its record; once Accepted, Rejected or Withdrawn it says so, and what it skipped, in
+ * place. `own` is whether it's the reviewer's, which they Withdraw rather than Reject.
+ */
+function PendingRevision({ revision, own, accepts }: { revision: RevisionToReview; own: boolean; accepts: boolean }) {
     const hydrated = useHydrated();
     const item = useRef<HTMLLIElement>(null);
     const [busy, setBusy] = useState(false);
     const [accepted, setAccepted] = useState<string>();
+    const [rejected, setRejected] = useState(false);
+    const [rejecting, setRejecting] = useState(false);
+    const rejectButton = useRef<HTMLButtonElement>(null);
     const [failure, setFailure] = useState('');
     const headingId = `revision-${revision.id}`;
     const name = revision.record.name ?? 'A Park with no name';
@@ -98,6 +114,26 @@ function PendingRevision({ revision, accepts }: { revision: RevisionToReview; ac
         // The button goes, so focus moves to the Revision, whose status says what happened
         item.current?.focus();
     };
+    // Withdrawing is Rejecting one's own Revision, with no reason
+    const reject = async (reason = '') => {
+        setBusy(true);
+        setFailure('');
+        const result = await rejectRevision({ data: { id: revision.id, reason } });
+        setBusy(false);
+        if ('failure' in result) return setFailure(result.failure);
+        setRejecting(false);
+        setRejected(true);
+        item.current?.focus();
+    };
+    const cancelRejecting = () => {
+        // Rendered at once, so Reject is back to take focus
+        flushSync(() => {
+            setRejecting(false);
+            setFailure('');
+        });
+        rejectButton.current?.focus();
+    };
+    const reviewed = accepted !== undefined || rejected;
     return (
         // Focusable from script only, so "Load more" and Accept can move focus to it
         <li
@@ -133,29 +169,100 @@ function PendingRevision({ revision, accepts }: { revision: RevisionToReview; ac
                     <FieldChange key={field.field} field={field} />
                 ))}
             </div>
-            <AccountAlert>{failure}</AccountAlert>
-            <AccountStatus className="font-medium">{accepted}</AccountStatus>
+            {!rejecting && <AccountAlert>{failure}</AccountAlert>}
+            <AccountStatus className="font-medium">
+                {rejected ? (own ? 'Withdrawn.' : 'Rejected.') : accepted}
+            </AccountStatus>
+            {rejecting && (
+                <RejectForm
+                    username={revision.contributor.username}
+                    busy={busy}
+                    failure={failure}
+                    reject={reject}
+                    cancel={cancelRejecting}
+                />
+            )}
             {/* Only once hydrated: pressed before then, it would do nothing */}
-            {hydrated && accepts && accepted === undefined && (
+            {hydrated && !reviewed && !rejecting && (
                 <div className="grid justify-items-start gap-2">
                     {/* Accepting still counts for its Contributor, so it can be worth doing. See ADR 0012 and ADR 0013 */}
-                    {appliesNothing(fields) && (
+                    {accepts && appliesNothing(fields) && (
                         <p id={noteId} className="text-sm">
                             Every change here has been changed since, so Accepting applies nothing. It still counts
                             towards {revision.contributor.username} passing review.
                         </p>
                     )}
-                    <Button
-                        disabled={busy}
-                        focusableWhenDisabled
-                        aria-describedby={appliesNothing(fields) ? noteId : undefined}
-                        onClick={accept}
-                    >
-                        Accept
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {accepts && (
+                            <Button
+                                disabled={busy}
+                                focusableWhenDisabled
+                                aria-describedby={appliesNothing(fields) ? noteId : undefined}
+                                onClick={accept}
+                            >
+                                Accept
+                            </Button>
+                        )}
+                        {own ? (
+                            <Button variant="outline" disabled={busy} focusableWhenDisabled onClick={() => reject()}>
+                                Withdraw
+                            </Button>
+                        ) : (
+                            <Button
+                                ref={rejectButton}
+                                variant="outline"
+                                disabled={busy}
+                                focusableWhenDisabled
+                                onClick={() => setRejecting(true)}
+                            >
+                                Reject
+                            </Button>
+                        )}
+                    </div>
                 </div>
             )}
         </li>
+    );
+}
+
+/** Rejecting a Revision by `username`, in place: an optional public reason, then Reject and Cancel. Opens with the reason focused. */
+function RejectForm({
+    username,
+    busy,
+    failure,
+    reject,
+    cancel,
+}: {
+    username: string;
+    busy: boolean;
+    failure: string;
+    reject: (reason: string) => Promise<void>;
+    cancel: () => void;
+}) {
+    const reason = useRef<HTMLInputElement>(null);
+    useEffect(() => reason.current?.focus(), []);
+    return (
+        <Form
+            aria-label="Reject"
+            noValidate
+            className="grid max-w-sm gap-4"
+            onFormSubmit={(values: Record<string, unknown>) => reject(String(values.reason ?? ''))}
+        >
+            <Field name="reason">
+                <FieldLabel>Reason</FieldLabel>
+                <Input ref={reason} type="text" autoComplete="off" maxLength={maxReasonLength} />
+                <FieldDescription>Optional. {username} and anyone else can read it.</FieldDescription>
+            </Field>
+            <AccountAlert>{failure}</AccountAlert>
+            <div className="flex flex-wrap gap-2">
+                <Button type="submit" variant="destructive" disabled={busy} focusableWhenDisabled>
+                    Reject
+                </Button>
+                <Button type="button" variant="outline" disabled={busy} focusableWhenDisabled onClick={cancel}>
+                    Cancel
+                </Button>
+            </div>
+        </Form>
     );
 }
 
