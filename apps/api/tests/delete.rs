@@ -189,6 +189,64 @@ async fn only_admins_delete(db: PgPool) {
     assert_eq!(revisions_of_park(&db, park).await, before);
 }
 
+/// The Admin's reason, which is public, is left on the creation once everything else is erased.
+#[sqlx::test]
+async fn a_reason_is_kept_on_the_creation(db: PgPool) {
+    cast(&db).await;
+    let (park, creation) = edited_park(&db).await;
+
+    padb_api::admin::run(
+        &db,
+        &common::args(&[
+            "delete",
+            "park",
+            &park.to_string(),
+            "--as",
+            ADMIN,
+            "--reason",
+            "  Legal takedown ",
+        ]),
+    )
+    .await
+    .unwrap();
+
+    let revisions = revisions_of_park(&db, park).await;
+    assert_eq!(revisions[0].id, creation);
+    assert_eq!(
+        revisions[0].rejected_reason.as_deref(),
+        Some("Legal takedown")
+    );
+    for revision in &revisions[1..] {
+        assert_eq!(revision.rejected_reason, None, "{revision:?}");
+        assert_eq!(revision.changes, json!({}), "{revision:?}");
+    }
+}
+
+#[sqlx::test]
+async fn a_reason_too_long_or_misplaced_is_refused(db: PgPool) {
+    cast(&db).await;
+    let (park, _) = edited_park(&db).await;
+    let id = park.to_string();
+    let long = "x".repeat(501);
+
+    let error = padb_api::admin::run(
+        &db,
+        &common::args(&["delete", "park", &id, "--as", ADMIN, "--reason", &long]),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.contains("at most 500 characters"), "{error}");
+    let error = padb_api::admin::run(
+        &db,
+        &common::args(&["delete", "park", &id, "--as", ADMIN, "--why", "Spam"]),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.contains("[--reason <reason>]"), "{error}");
+
+    assert_eq!(public_park(&db, park).await.0, StatusCode::OK);
+}
+
 /// A ban refuses every write, so a banned Admin's Delete too. See ADR 0013
 #[sqlx::test]
 async fn a_banned_admin_is_refused(db: PgPool) {
@@ -258,7 +316,11 @@ async fn the_binary_deletes(db: PgPool) {
         (false, format!("{MODERATOR} is not an Admin"))
     );
     assert_eq!(
-        run_admin_binary(&db, &["delete", "park", &id, "--as", ADMIN]).await,
+        run_admin_binary(
+            &db,
+            &["delete", "park", &id, "--as", ADMIN, "--reason", "Spam"]
+        )
+        .await,
         (true, format!("Park {park} is Deleted"))
     );
     assert_eq!(public_park(&db, park).await.0, StatusCode::GONE);

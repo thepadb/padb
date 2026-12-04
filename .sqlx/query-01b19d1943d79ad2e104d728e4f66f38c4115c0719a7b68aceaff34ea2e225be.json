@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE revision SET changes = '{}', rejected_reason = CASE WHEN id = $3 THEN $4 END,\n             erased_by = coalesce(erased_by, $2), erased_at = coalesce(erased_at, clock_timestamp())\n         WHERE record_type = 'park' AND record_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "01b19d1943d79ad2e104d728e4f66f38c4115c0719a7b68aceaff34ea2e225be"
+}
