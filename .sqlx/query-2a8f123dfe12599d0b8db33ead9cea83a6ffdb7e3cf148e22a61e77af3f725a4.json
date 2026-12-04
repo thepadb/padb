@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char(creation.rejected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS rejected_at,\n             EXISTS (\n                 SELECT FROM revision accepted\n                 WHERE accepted.record_type = 'park' AND accepted.record_id = $1 AND accepted.accepted_at IS NOT NULL\n             ) AS \"ever_accepted!\"\n         FROM revision creation\n         WHERE creation.record_type = 'park' AND creation.record_id = $1\n         ORDER BY creation.id\n         LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rejected_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "ever_accepted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "2a8f123dfe12599d0b8db33ead9cea83a6ffdb7e3cf148e22a61e77af3f725a4"
+}

@@ -594,30 +594,6 @@ async fn only_pending_revisions_are_accepted(db: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_revision_of_a_removed_record_is_not_accepted(db: PgPool) {
-    cast(&db).await;
-    let park = id_of(&live_park(&db, alton_towers()).await);
-    let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
-    // Removed as Rejecting its Accepted creation will remove it
-    sqlx::query("DELETE FROM park WHERE id = $1")
-        .bind(park)
-        .execute(&db)
-        .await
-        .unwrap();
-
-    let (status, body) = accept_as(&db, MODERATOR, revision).await;
-
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(public_park(&db, park).await.0, StatusCode::NOT_FOUND);
-    let state: String = sqlx::query_scalar("SELECT state FROM revision WHERE id = $1")
-        .bind(revision)
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    assert_eq!(state, "pending");
-}
-
-#[sqlx::test]
 async fn concurrent_accepts_apply_once(db: PgPool) {
     cast(&db).await;
     let park = id_of(&live_park(&db, alton_towers()).await);

@@ -22,6 +22,8 @@ pub enum ApiError {
     /// The request clashes with what is already saved, naming the field at fault when one is.
     Conflict(Option<&'static str>, String),
     NotFound(&'static str),
+    /// The record was public once but has been removed, at the given time in UTC. See ADR 0012
+    Gone(&'static str, String),
     /// No valid token was sent. See ADR 0013
     Unauthorized,
     /// The caller may not do this, with why, for a client to act on.
@@ -44,6 +46,15 @@ pub struct ErrorBody {
     /// Why a `403` refused the request, for a client to act on
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<Forbidden>,
+}
+
+/// A record that was public once but has been removed, answered with `410` so consumers can tell a deliberate removal
+/// from a broken link. See ADR 0003 and ADR 0012
+#[derive(Serialize, ToSchema)]
+pub struct RemovedBody {
+    pub error: String,
+    /// When it was removed, in UTC, e.g. `2026-12-03T10:15:00Z`
+    pub removed_at: String,
 }
 
 /// Why a Contributor may not do what they asked. See ADR 0013
@@ -116,6 +127,7 @@ impl ApiError {
                 (StatusCode::CONFLICT, message)
             }
             Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{what} not found")),
+            Self::Gone(what, _) => (StatusCode::GONE, format!("This {what} has been removed")),
             Self::Unauthorized => (
                 StatusCode::UNAUTHORIZED,
                 "Sign in again: no valid token was sent".to_owned(),
@@ -152,6 +164,12 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        // Answered with when, so needs a body of its own
+        if let Self::Gone(_, removed_at) = &self {
+            let removed_at = removed_at.clone();
+            let (status, ErrorBody { error, .. }) = self.answer();
+            return (status, Json(RemovedBody { error, removed_at })).into_response();
+        }
         let (status, body) = self.answer();
         (status, Json(body)).into_response()
     }

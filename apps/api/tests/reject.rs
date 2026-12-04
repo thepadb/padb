@@ -227,19 +227,6 @@ async fn only_trusted_contributors_and_above_reject_accepted_revisions_their_own
 }
 
 #[sqlx::test]
-async fn an_accepted_creation_is_not_rejected_yet(db: PgPool) {
-    cast(&db).await;
-    let park = id_of(&live_park(&db, alton_towers()).await);
-    let creation = newest_revision_of(&db, EDITOR).await;
-
-    let (status, body) = reject_as(&db, MODERATOR, creation, json!({})).await;
-
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(public_park(&db, park).await.0, StatusCode::OK);
-    assert_eq!(revisions_of(&db, EDITOR).await[0]["state"], "accepted");
-}
-
-#[sqlx::test]
 async fn concurrent_rejections_of_an_accepted_revision_set_it_back_once(db: PgPool) {
     cast(&db).await;
     let park = id_of(&live_park(&db, alton_towers()).await);
