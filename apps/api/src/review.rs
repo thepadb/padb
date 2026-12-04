@@ -1,6 +1,6 @@
-//! Review of Revisions: the queue of Pending ones and the list of recent Accepted ones Trusted Contributors and above
-//! read, Accepting, by Moderators and Admins, and Rejecting, by Trusted Contributors and above or as a withdrawal by a
-//! Pending Revision's own Contributor. See ADR 0012 and ADR 0013
+//! Review of Revisions: the queue of Pending ones and the lists of recent Accepted and Rejected ones Trusted
+//! Contributors and above read, Accepting, by Moderators and Admins, and Rejecting, by Trusted Contributors and above
+//! or as a withdrawal by a Pending Revision's own Contributor. See ADR 0012 and ADR 0013
 
 use std::collections::HashMap;
 
@@ -28,6 +28,8 @@ pub enum ReviewList {
     Pending,
     /// Accepted and not Rejected, most recently Accepted first, so bad edits that went live are spotted
     Accepted,
+    /// Rejected, except Withdrawals, most recently Rejected first, so reviewers see each other's Rejections and why
+    Rejected,
 }
 
 /// What a list of Revisions for review is narrowed and paged by. Read as text so a bad value gets a JSON error.
@@ -86,6 +88,20 @@ pub struct RevisionForReview {
     /// For an Accepted Revision, the fields Rejecting now would leave as they are, as changed since, named as the keys
     /// of `changes`; empty for a Pending one, and for a creation. See ADR 0012
     pub kept_fields: Vec<String>,
+    /// When it was Rejected, in UTC; null unless Rejected
+    #[schema(required)]
+    pub rejected_at: Option<String>,
+    /// Why it was Rejected, public; null when no reason was given. Once erased by an Admin Delete, the Delete's reason,
+    /// kept on its record's creation. See ADR 0003
+    #[schema(required)]
+    pub rejected_reason: Option<String>,
+    /// The username of who Rejected it, as `ContributorStanding` gives one, `deleted-…` for a deleted account; null
+    /// unless Rejected
+    #[schema(required)]
+    pub rejected_by: Option<String>,
+    /// When an Admin Delete of its record erased it, in UTC, leaving `changes` empty; null unless erased. See ADR 0003
+    #[schema(required)]
+    pub erased_at: Option<String>,
 }
 
 /// A Revision listed for review, as read before its record is.
@@ -101,6 +117,11 @@ struct ReviewRow {
     changes: JsonColumn<ParkChanges>,
     superseded_fields: Vec<String>,
     creation: bool,
+    rejected_at: Option<String>,
+    rejected_reason: Option<String>,
+    rejected_by: Option<String>,
+    kept_fields: Vec<String>,
+    erased_at: Option<String>,
     username: String,
     in_review: bool,
     has_account: bool,
@@ -167,9 +188,11 @@ fn still_pending(state: &str) -> Result<(), ApiError> {
 
 /// List Revisions for review
 ///
-/// Pending Revisions, oldest first, or recent Accepted ones, most recently Accepted first, each with its record, its
-/// Contributor and their counts, what it changes, and the record as it is now. For Trusted Contributors and above. See
-/// ADR 0012 and ADR 0013
+/// Pending Revisions, oldest first, recent Accepted ones, most recently Accepted first, or recent Rejected ones, most
+/// recently Rejected first, leaving out Withdrawals, each with its record, its Contributor and their counts, what it
+/// changes, and the record as it is now. A Rejected one says who Rejected it, when and why; one erased by an Admin
+/// Delete changes nothing, and gives the Delete's reason. For Trusted Contributors and above. See ADR 0003, ADR 0012
+/// and ADR 0013
 #[utoipa::path(
     get,
     path = "/revisions",
@@ -191,9 +214,10 @@ pub async fn list_revisions(
     let list = match query.state.as_deref() {
         Some("pending") => ReviewList::Pending,
         Some("accepted") => ReviewList::Accepted,
+        Some("rejected") => ReviewList::Rejected,
         state => {
             return Err(ApiError::BadRequest(format!(
-                "state must be pending or accepted, not {state:?}"
+                "state must be pending, accepted or rejected, not {state:?}"
             )));
         }
     };
@@ -222,6 +246,14 @@ pub async fn list_revisions(
                  SELECT FROM revision earlier
                  WHERE earlier.record_type = r.record_type AND earlier.record_id = r.record_id AND earlier.id < r.id
              ) AS "creation!",
+             to_char(r.rejected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS rejected_at,
+             CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (
+                 SELECT creation.rejected_reason FROM revision creation
+                 WHERE creation.record_type = r.record_type AND creation.record_id = r.record_id
+                 ORDER BY creation.id LIMIT 1
+             ) END AS rejected_reason,
+             rejecter.username AS "rejected_by?", r.kept_fields,
+             to_char(r.erased_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS erased_at,
              c.username, c.review_passed_at IS NULL AS "in_review!",
              c.auth_user_id IS NOT NULL AS "has_account!",
              (SELECT count(*) FROM revision mine
@@ -231,6 +263,7 @@ pub async fn list_revisions(
                   AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS "rejected!"
          FROM revision r
          JOIN contributor c ON c.id = r.contributor_id
+         LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
          LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
          WHERE r.state = 'pending' AND ($1::uuid IS NULL OR r.id > $1)
          ORDER BY r.id
@@ -265,6 +298,14 @@ pub async fn list_revisions(
                  SELECT FROM revision earlier
                  WHERE earlier.record_type = r.record_type AND earlier.record_id = r.record_id AND earlier.id < r.id
              ) AS "creation!",
+             to_char(r.rejected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS rejected_at,
+             CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (
+                 SELECT creation.rejected_reason FROM revision creation
+                 WHERE creation.record_type = r.record_type AND creation.record_id = r.record_id
+                 ORDER BY creation.id LIMIT 1
+             ) END AS rejected_reason,
+             rejecter.username AS "rejected_by?", r.kept_fields,
+             to_char(r.erased_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS erased_at,
              c.username, c.review_passed_at IS NULL AS "in_review!",
              c.auth_user_id IS NOT NULL AS "has_account!",
              (SELECT count(*) FROM revision mine
@@ -274,11 +315,68 @@ pub async fn list_revisions(
                   AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS "rejected!"
          FROM revision r
          JOIN contributor c ON c.id = r.contributor_id
+         LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
          LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
          WHERE r.state = 'accepted'
              AND ($1::uuid IS NULL
                  OR (r.accepted_at, r.id) < (SELECT cursor.accepted_at, cursor.id FROM revision cursor WHERE cursor.id = $1))
          ORDER BY r.accepted_at DESC, r.id DESC
+         LIMIT $2"#,
+                after as _,
+                limit + 1,
+            )
+            .fetch_all(&db)
+            .await?
+        }
+        ReviewList::Rejected => {
+            // Pages by when they were Rejected, then by ID, from the cursor's. Withdrawals are left out, as
+            // ContributorStanding's counts leave them
+            if let Some(after) = after {
+                let listed = sqlx::query_scalar!(
+                    r#"SELECT state = 'rejected' AND NOT (accepted_at IS NULL AND rejected_by = contributor_id) AS "listed!"
+                     FROM revision WHERE id = $1"#,
+                    after as _,
+                )
+                .fetch_optional(&db)
+                .await?;
+                if listed != Some(true) {
+                    return Err(ApiError::BadRequest(format!("\"{after}\" is not a cursor")));
+                }
+            }
+            sqlx::query_as!(
+                ReviewRow,
+                r#"SELECT r.id AS "id: RevisionId", r.record_type AS "record_type: RecordType", r.record_id,
+             coalesce(p.name, r.changes -> 'name' ->> 'to') AS record_name,
+             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+             to_char(r.accepted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS accepted_at,
+             r.state, r.schema_version, r.changes AS "changes: JsonColumn<ParkChanges>", r.superseded_fields,
+             NOT EXISTS (
+                 SELECT FROM revision earlier
+                 WHERE earlier.record_type = r.record_type AND earlier.record_id = r.record_id AND earlier.id < r.id
+             ) AS "creation!",
+             to_char(r.rejected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS rejected_at,
+             CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (
+                 SELECT creation.rejected_reason FROM revision creation
+                 WHERE creation.record_type = r.record_type AND creation.record_id = r.record_id
+                 ORDER BY creation.id LIMIT 1
+             ) END AS rejected_reason,
+             rejecter.username AS "rejected_by?", r.kept_fields,
+             to_char(r.erased_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS erased_at,
+             c.username, c.review_passed_at IS NULL AS "in_review!",
+             c.auth_user_id IS NOT NULL AS "has_account!",
+             (SELECT count(*) FROM revision mine
+              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS "accepted!",
+             (SELECT count(*) FROM revision mine
+              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'
+                  AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS "rejected!"
+         FROM revision r
+         JOIN contributor c ON c.id = r.contributor_id
+         LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
+         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
+         WHERE r.state = 'rejected' AND NOT (r.accepted_at IS NULL AND r.rejected_by = r.contributor_id)
+             AND ($1::uuid IS NULL
+                 OR (r.rejected_at, r.id) < (SELECT cursor.rejected_at, cursor.id FROM revision cursor WHERE cursor.id = $1))
+         ORDER BY r.rejected_at DESC, r.id DESC
          LIMIT $2"#,
                 after as _,
                 limit + 1,
@@ -315,6 +413,8 @@ pub async fn list_revisions(
                         .await?;
                 (row.superseded_fields, kept)
             }
+            // As stored when Rejected
+            (_, ReviewList::Rejected) => (row.superseded_fields, row.kept_fields),
             _ => (row.superseded_fields, Vec::new()),
         };
         revisions.push(RevisionForReview {
@@ -338,6 +438,10 @@ pub async fn list_revisions(
             current: park,
             superseded_fields,
             kept_fields,
+            rejected_at: row.rejected_at,
+            rejected_reason: row.rejected_reason,
+            rejected_by: row.rejected_by,
+            erased_at: row.erased_at,
         });
     }
     Ok(Json(RevisionForReviewPage { revisions, next }))
