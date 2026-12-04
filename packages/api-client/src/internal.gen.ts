@@ -190,6 +190,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/revisions/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a Revision
+         * @description Rejects a Pending Revision, so it's never applied: it changes no record and writes no Change Feed entry. For
+         *     Trusted Contributors and above, or its own Contributor, Withdrawing it, whatever their role. An optional `reason` is
+         *     public. See ADR 0012 and ADR 0013
+         */
+        post: operations["reject_revision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -514,6 +536,16 @@ export interface components {
          * @enum {string}
          */
         RecordType: "park";
+        /** @description What Rejecting a Revision did. */
+        RejectedRevision: {
+            /**
+             * Format: uuid
+             * @description UUIDv7. See ADR 0008
+             */
+            id: string;
+            /** @description Always `rejected` */
+            state: components["schemas"]["RevisionState"];
+        };
         /** @description A Revision as a reviewer sees it: what it changes, beside the record as it is now. */
         RevisionForReview: {
             /**
@@ -548,6 +580,11 @@ export interface components {
             /** @description Its name now; with no current record, such as a Pending creation, the name this Revision gave it, if it gave one */
             name: string | null;
             type: components["schemas"]["RecordType"];
+        };
+        /** @description What Rejecting a Revision sends. */
+        RevisionRejection: {
+            /** @description Why, shown to its Contributor and anyone else; left out or blank for none */
+            reason?: string | null;
         };
         /**
          * @description Where a Revision is in review. A Rejected one may have been Accepted first.
@@ -1154,6 +1191,78 @@ export interface operations {
             };
             /** @description It isn't Pending, or its record has since been removed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reject_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Revision's ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionRejection"];
+            };
+        };
+        responses: {
+            /** @description The Revision, Rejected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RejectedRevision"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not Reject it: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Revision has this ID */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It isn't Pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The reason is too long; `field` is `reason` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

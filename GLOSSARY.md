@@ -123,8 +123,12 @@ A field in an Accepted Revision that was not applied because a later Revision ha
 _Avoid_: Overridden, Stale.
 
 **Reject**:
-To cancel a Revision's effect. A Pending one is never applied; an Accepted one has its fields set back to their values before it, except fields a later Revision has since changed. Other Revisions stand. Counts against its Contributor.
+To cancel a Revision's effect. A Pending one is never applied; an Accepted one has its fields set back to their values before it, except fields a later Revision has since changed. Other Revisions stand. Counts against its Contributor, unless they Withdrew it.
 _Avoid_: Revert, Restore, Rollback, Undo.
+
+**Withdraw**:
+To Reject your own Pending Revision. Any Contributor may, whatever their role, and it doesn't count against them.
+_Avoid_: Cancel, Retract, Delete.
 
 **Lock**:
 A protection on a field so only Trusted Contributors, Moderators and Admins can change it; anyone else's save that changes it is refused.

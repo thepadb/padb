@@ -1,10 +1,11 @@
-//! Review of Pending Revisions: the queue Trusted Contributors and above read, and Accepting, by Moderators and Admins.
+//! Review of Pending Revisions: the queue Trusted Contributors and above read, Accepting, by Moderators and Admins,
+//! and Rejecting, by Trusted Contributors and above or as a withdrawal by the Revision's own Contributor.
 //! See ADR 0012 and ADR 0013
 
 use std::collections::HashMap;
 
 use axum::Json;
-use axum::extract::rejection::QueryRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -91,6 +92,40 @@ pub struct AcceptedRevision {
     pub state: RevisionState,
     /// Fields not applied, as they'd changed since the Revision was made
     pub superseded_fields: Vec<String>,
+}
+
+/// The most characters a reason for Rejecting may have.
+pub const MAX_REASON_LENGTH: usize = 500;
+
+/// What Rejecting a Revision sends.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RevisionRejection {
+    /// Why, shown to its Contributor and anyone else; left out or blank for none
+    #[serde(default)]
+    #[schema(max_length = 500)]
+    pub reason: Option<String>,
+}
+
+/// What Rejecting a Revision did.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RejectedRevision {
+    /// UUIDv7. See ADR 0008
+    #[schema(value_type = Uuid)]
+    pub id: RevisionId,
+    /// Always `rejected`
+    pub state: RevisionState,
+}
+
+/// Refuses with `409` a Revision whose `state`, as `revision.state` stores it, isn't Pending: it's been reviewed.
+fn still_pending(state: &str) -> Result<(), ApiError> {
+    if state != RevisionState::Pending.as_str() {
+        return Err(ApiError::Conflict(
+            None,
+            "This Revision isn't Pending: it's been reviewed already.".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// List Revisions for review
@@ -247,12 +282,7 @@ pub async fn accept_revision(
             "Someone else must review your Revisions.".to_owned(),
         ));
     }
-    if found.state != RevisionState::Pending.as_str() {
-        return Err(ApiError::Conflict(
-            None,
-            "This Revision isn't Pending: it's been reviewed already.".to_owned(),
-        ));
-    }
+    still_pending(&found.state)?;
     revision::check_schema(id, found.schema_version)?;
     let superseded = parks::accept_changes(
         &mut tx,
@@ -276,5 +306,75 @@ pub async fn accept_revision(
         id,
         state: RevisionState::Accepted,
         superseded_fields: superseded,
+    }))
+}
+
+/// Reject a Revision
+///
+/// Rejects a Pending Revision, so it's never applied: it changes no record and writes no Change Feed entry. For
+/// Trusted Contributors and above, or its own Contributor, Withdrawing it, whatever their role. An optional `reason` is
+/// public. See ADR 0012 and ADR 0013
+#[utoipa::path(
+    post,
+    path = "/revisions/{id}/reject",
+    params(("id" = Uuid, Path, description = "The Revision's ID")),
+    request_body = RevisionRejection,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The Revision, Rejected", body = RejectedRevision),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 403, description = "You may not Reject it: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed`", body = ErrorBody),
+        (status = 404, description = "No Revision has this ID", body = ErrorBody),
+        (status = 409, description = "It isn't Pending", body = ErrorBody),
+        (status = 422, description = "The reason is too long; `field` is `reason`", body = ErrorBody),
+    ),
+)]
+pub async fn reject_revision(
+    State(db): State<PgPool>,
+    SavingContributor(contributor, role): SavingContributor,
+    Path(id): Path<Uuid>,
+    sent: Result<Json<RevisionRejection>, JsonRejection>,
+) -> Result<Json<RejectedRevision>, ApiError> {
+    let Json(RevisionRejection { reason }) = sent?;
+    let id = RevisionId::from(id);
+    let reason = reason
+        .map(|reason| reason.trim().to_owned())
+        .filter(|reason| !reason.is_empty());
+    if reason
+        .as_ref()
+        .is_some_and(|reason| reason.chars().count() > MAX_REASON_LENGTH)
+    {
+        return Err(ApiError::InvalidField(
+            "reason",
+            format!("Use at most {MAX_REASON_LENGTH} characters."),
+        ));
+    }
+    let mut tx = db.begin().await?;
+    // Held until the Reject ends, so a concurrent Accept or Reject waits, then finds it no longer Pending
+    let found = sqlx::query!(
+        r#"SELECT contributor_id AS "contributor_id: ContributorId", state FROM revision WHERE id = $1 FOR UPDATE"#,
+        id as _,
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(ApiError::NotFound("Revision"))?;
+    // Its own Contributor may Withdraw it, whatever their role
+    if found.contributor_id != contributor {
+        role.at_least(Role::TrustedContributor)?;
+    }
+    // Rejecting an Accepted Revision sets its fields back, which this doesn't do yet
+    still_pending(&found.state)?;
+    sqlx::query!(
+        "UPDATE revision SET rejected_by = $2, rejected_at = clock_timestamp(), rejected_reason = $3 WHERE id = $1",
+        id as _,
+        contributor as _,
+        reason,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(RejectedRevision {
+        id,
+        state: RevisionState::Rejected,
     }))
 }

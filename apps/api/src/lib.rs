@@ -56,7 +56,8 @@ struct PublicApi;
         contributor::accept_terms,
         my_revisions::list_my_revisions,
         review::list_revisions,
-        review::accept_revision
+        review::accept_revision,
+        review::reject_revision
     ),
     modifiers(&BearerToken)
 )]
@@ -196,6 +197,7 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
         )
         .route("/revisions", get(review::list_revisions))
         .route("/revisions/{id}/accept", post(review::accept_revision))
+        .route("/revisions/{id}/reject", post(review::reject_revision))
         .with_state(InternalState {
             db,
             tokens: config.tokens,

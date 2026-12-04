@@ -49,7 +49,8 @@ fn internal_spec_lists_only_internal_routes() {
             "POST /contributors",
             "POST /contributors/me/terms",
             "POST /parks",
-            "POST /revisions/{id}/accept"
+            "POST /revisions/{id}/accept",
+            "POST /revisions/{id}/reject"
         ]
     );
 }
