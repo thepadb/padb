@@ -1,7 +1,15 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { cn } from 'cn';
 import { Link, useRouter, useRouterState } from '@tanstack/react-router';
-import { LayoutGridIcon, ListTreeIcon, LogOutIcon, PlusIcon, SettingsIcon, XIcon } from 'lucide-react';
+import {
+    ClipboardCheckIcon,
+    LayoutGridIcon,
+    ListTreeIcon,
+    LogOutIcon,
+    PlusIcon,
+    SettingsIcon,
+    XIcon,
+} from 'lucide-react';
 import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { touchTarget } from '@/components/text';
@@ -16,7 +24,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { authClient } from '@/lib/auth-client';
-import { accountInitial, canEdit, type Viewer } from '@/lib/viewer';
+import { accountInitial, canEdit, canReview, type Viewer } from '@/lib/viewer';
 import { sourceCodeLink } from '@/lib/source-code';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -82,6 +90,11 @@ function Header({ viewer }: { viewer: Viewer }) {
                         {canEdit(viewer) && (
                             <Link to="/parks/new" className={cn(headerLink, 'py-1')}>
                                 New Park
+                            </Link>
+                        )}
+                        {canReview(viewer) && (
+                            <Link to="/review" className={cn(headerLink, 'py-1')}>
+                                Review
                             </Link>
                         )}
                     </nav>
@@ -177,6 +190,7 @@ const bottomNavItem =
 /** Below `lg`: the main nav at the bottom, with Browse opening the tree full-screen. */
 function BottomNav({ tree, viewer }: { tree: React.ReactNode; viewer: Viewer }) {
     const editable = canEdit(viewer);
+    const reviews = canReview(viewer);
     const [browsing, setBrowsing] = useState(false);
     const hydrated = useHydrated();
     const href = useRouterState({ select: state => state.location.href });
@@ -197,7 +211,7 @@ function BottomNav({ tree, viewer }: { tree: React.ReactNode; viewer: Viewer }) 
             aria-label="Main"
             className={cn(
                 'fixed inset-x-0 bottom-0 z-30 grid border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden',
-                editable ? 'grid-cols-3' : 'grid-cols-2',
+                reviews ? 'grid-cols-4' : editable ? 'grid-cols-3' : 'grid-cols-2',
             )}
         >
             <Dialog.Root open={browsing} onOpenChange={setBrowsing}>
@@ -247,6 +261,12 @@ function BottomNav({ tree, viewer }: { tree: React.ReactNode; viewer: Viewer }) 
                 <Link to="/parks/new" className={bottomNavItem}>
                     <PlusIcon aria-hidden="true" />
                     New Park
+                </Link>
+            )}
+            {reviews && (
+                <Link to="/review" className={bottomNavItem}>
+                    <ClipboardCheckIcon aria-hidden="true" />
+                    Review
                 </Link>
             )}
         </nav>

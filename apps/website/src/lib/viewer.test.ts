@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { accountInitial, canEdit, needsTerms, termsOutdatedFrom, usernameFrom, type Viewer } from './viewer';
+import type { Role } from '@padb/api-client/internal';
+import {
+    accountInitial,
+    canAccept,
+    canEdit,
+    canReview,
+    needsTerms,
+    termsOutdatedFrom,
+    usernameFrom,
+    type Viewer,
+} from './viewer';
 
 /** A signed-in viewer, on the current terms unless told otherwise. */
-function viewer(username: string | null | undefined, termsOutdated = false): NonNullable<Viewer> {
-    return { email: 'a@example.com', username, termsOutdated };
+function viewer(username: string | null | undefined, termsOutdated = false, role?: Role): NonNullable<Viewer> {
+    return { email: 'a@example.com', username, termsOutdated, role };
 }
 
 describe('usernameFrom', () => {
@@ -69,5 +79,21 @@ describe('accountInitial', () => {
 
     it('keeps a character outside the BMP whole', () => {
         expect(accountInitial({ ...viewer(null), email: '😀@example.com' })).toBe('😀');
+    });
+});
+
+describe('canReview and canAccept', () => {
+    it('let Trusted Contributors and above review, and only Moderators and Admins Accept', () => {
+        const can = (role?: Role) => [canReview(viewer('alice', false, role)), canAccept(viewer('alice', false, role))];
+        expect(can('contributor')).toEqual([false, false]);
+        expect(can('trusted_contributor')).toEqual([true, false]);
+        expect(can('moderator')).toEqual([true, true]);
+        expect(can('admin')).toEqual([true, true]);
+    });
+
+    it("are false signed out, before onboarding, or when the internal API can't say", () => {
+        expect([canReview(null), canAccept(null)]).toEqual([false, false]);
+        expect(canReview(viewer(null))).toBe(false);
+        expect(canAccept(viewer(undefined))).toBe(false);
     });
 });

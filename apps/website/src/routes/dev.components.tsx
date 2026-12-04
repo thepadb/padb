@@ -25,6 +25,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { PartialDate } from '@/lib/partial-date';
 import { statusItems, statusLine } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
@@ -99,6 +100,20 @@ function ComponentsPage() {
                 </Example>
                 <Example title="Terms dialog">
                     <TermsDialogSample />
+                </Example>
+                <Example title="Tabs">
+                    <Tabs defaultValue="pending">
+                        <TabsList aria-label="Revisions">
+                            <TabsTrigger value="pending">Pending</TabsTrigger>
+                            <TabsTrigger value="recent">Recent</TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="pending">
+                            <p className={quietNote}>Revisions awaiting review.</p>
+                        </TabsContent>
+                        <TabsContent value="recent">
+                            <p className={quietNote}>Revisions Accepted lately.</p>
+                        </TabsContent>
+                    </Tabs>
                 </Example>
                 <SampleForm />
             </div>
