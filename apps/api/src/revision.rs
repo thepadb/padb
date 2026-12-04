@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::area::AreasChange;
 use crate::country::Country;
+use crate::error::ApiError;
 use crate::name_history::NameHistoryEntry;
 use crate::park_name::ParkName;
 use crate::status_history::StatusHistoryEntry;
@@ -24,6 +25,38 @@ impl RevisionId {
     }
 }
 
+/// How many Revisions a page holds when no `limit` is given.
+pub const DEFAULT_LIMIT: i64 = 50;
+/// The most Revisions a page may hold.
+pub const MAX_LIMIT: i64 = 100;
+
+/// The Revision a page of Revisions starts after, from its `after` cursor: the last listed Revision's ID, which orders
+/// by creation (ADR 0008). Refused if it can't be read.
+pub fn cursor(after: Option<String>) -> Result<Option<RevisionId>, ApiError> {
+    after
+        .map(|cursor| {
+            RevisionId::parse(&cursor)
+                .map_err(|_| ApiError::BadRequest(format!("{cursor:?} is not a cursor")))
+        })
+        .transpose()
+}
+
+/// How many Revisions a page holds, from its `limit`. Refused if it can't be read or is out of range.
+pub fn limit(limit: Option<String>) -> Result<i64, ApiError> {
+    match limit {
+        None => Ok(DEFAULT_LIMIT),
+        Some(limit) => limit
+            .parse()
+            .ok()
+            .filter(|limit| (1..=MAX_LIMIT).contains(limit))
+            .ok_or_else(|| {
+                ApiError::BadRequest(format!(
+                    "limit must be a whole number from 1 to {MAX_LIMIT}, not {limit:?}"
+                ))
+            }),
+    }
+}
+
 impl fmt::Display for RevisionId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)
@@ -36,6 +69,17 @@ impl fmt::Display for RevisionId {
 #[sqlx(type_name = "record_type", rename_all = "snake_case")]
 pub enum RecordType {
     Park,
+}
+
+/// The record a Revision saves.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RevisionRecord {
+    #[serde(rename = "type")]
+    pub record_type: RecordType,
+    pub id: Uuid,
+    /// Its name now; with no current record, such as a Pending creation, the name this Revision gave it, if it gave one
+    #[schema(required)]
+    pub name: Option<String>,
 }
 
 /// Where a Revision is in review. A Rejected one may have been Accepted first.
