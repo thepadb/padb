@@ -66,6 +66,11 @@ export function savedOn(createdAt: string): string {
     return `Saved ${dayOf(createdAt)}`;
 }
 
+/** When a record was Removed, from the API's `removed_at`, e.g. "on 4 December 2026". */
+export function removedOn(removedAt: string): string {
+    return `on ${dayOf(removedAt)}`;
+}
+
 /** When a Revision was Accepted, from its `accepted_at`. */
 export function acceptedOn(acceptedAt: string): string {
     return `Accepted ${dayOf(acceptedAt)}`;

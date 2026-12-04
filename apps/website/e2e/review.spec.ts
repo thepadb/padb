@@ -285,7 +285,7 @@ test('the Recent tab lists Accepted edits, and Rejecting one sets it back', asyn
     await author.page.context().close();
 });
 
-test('a Moderator Rejecting an Accepted creation removes the Park', async ({ page }) => {
+test('a Moderator Rejecting an Accepted creation removes the Park, whose page says so', async ({ page }) => {
     const park = await addPark({ name: 'Spam Park', country: 'GB' });
     await onboardAs(page, 'moderator');
     await openRecent(page);
@@ -306,7 +306,18 @@ test('a Moderator Rejecting an Accepted creation removes the Park', async ({ pag
     await expectAccessible(page);
 
     const response = await page.goto(`/parks/${parkParam(park)}`);
-    expect(response?.status()).toBe(404);
+    expect(response?.status()).toBe(410);
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Removed' })).toBeVisible();
+    const today = new Date().toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
+    await expect(main).toContainText(`This Park was removed on ${today}.`);
+    await expectShell(page);
+    await expectAccessible(page);
 });
 
 test('a Pending Revision of a removed Park can be Rejected, not Accepted', async ({ page, browser }) => {
