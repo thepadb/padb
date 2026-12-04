@@ -11,7 +11,7 @@ function revision(
     return {
         id: '0193a000-0000-7000-8000-000000000001',
         record: { type: 'park', id: '0193a000-0000-7000-8000-000000000002', name: 'Alton Towers' },
-        contributor: { username: 'newcomer', accepted: 0, rejected: 0 },
+        contributor: { username: 'newcomer', accepted: 0, rejected: 0, in_review: true },
         created_at: '2026-12-03T10:15:00Z',
         state: 'pending',
         changes,
@@ -35,8 +35,12 @@ const altonTowers: NonNullable<RevisionForReview['current']> = {
 
 describe('contributorStanding', () => {
     it('counts Accepted and Rejected Revisions', () => {
-        expect(contributorStanding({ username: 'a', accepted: 1, rejected: 0 })).toBe('1 Accepted, 0 Rejected');
-        expect(contributorStanding({ username: 'a', accepted: 12, rejected: 3 })).toBe('12 Accepted, 3 Rejected');
+        expect(contributorStanding({ username: 'a', accepted: 1, rejected: 0, in_review: true })).toBe(
+            '1 Accepted, 0 Rejected',
+        );
+        expect(contributorStanding({ username: 'a', accepted: 12, rejected: 3, in_review: false })).toBe(
+            '12 Accepted, 3 Rejected',
+        );
     });
 });
 

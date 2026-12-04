@@ -1,6 +1,6 @@
 // The review page's Pending Revisions: each with its record, who made it and how their Revisions have fared, and each
-// field before, proposed and now, lists entry by entry; Accept for Moderators and Admins, and Reject with an optional
-// reason, or Withdraw on the reviewer's own. See ADR 0012 and ADR 0013
+// field before, proposed and now, lists entry by entry; Accept and Promote for Moderators and Admins, and Reject with
+// an optional reason, or Withdraw on the reviewer's own. See ADR 0012 and ADR 0013
 import { Form } from '@base-ui/react/form';
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
@@ -21,26 +21,29 @@ import {
     reviewFields,
 } from '@/lib/review';
 import { maxReasonLength, rejectRevision } from '@/lib/reject-revision';
-import { acceptRevision, getPendingRevisions } from '@/lib/review-queue';
+import { acceptRevision, getPendingRevisions, promoteContributor } from '@/lib/review-queue';
 import { savedOn, supersededNote } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 import { type Page, usePages } from '@/lib/use-pages';
 
 /**
  * Pending Revisions from `firstPage`, oldest first, with "Load more" for the rest. `username` is the reviewer's, whose
- * own Revisions they can't Accept or Reject, only Withdraw; `accepts` is whether their role lets them Accept at all.
+ * own Revisions they can't Accept or Reject, only Withdraw, nor promote themselves; `moderates` is whether their role
+ * lets them Accept and promote at all.
  */
 export function PendingRevisions({
     firstPage,
     username,
-    accepts,
+    moderates,
 }: {
     firstPage: Page<RevisionToReview> | null;
     username: string | null | undefined;
-    accepts: boolean;
+    moderates: boolean;
 }) {
     const hydrated = useHydrated();
     const list = useRef<HTMLUListElement>(null);
+    // Contributors promoted from this page, so none of their Revisions offers Promote again
+    const [promoted, setPromoted] = useState<ReadonlySet<string>>(new Set());
     const { items, hasMore, loading, failed, announcement, load } = usePages({
         firstPage,
         fetchPage: after => getPendingRevisions({ data: after }),
@@ -53,13 +56,16 @@ export function PendingRevisions({
             {items.length > 0 && (
                 <ul ref={list} aria-label="Pending Revisions" className="grid gap-4">
                     {items.map(revision => {
-                        const own = revision.contributor.username === username;
+                        const author = revision.contributor.username;
+                        const own = author === username;
                         return (
                             <PendingRevision
                                 key={revision.id}
                                 revision={revision}
                                 own={own}
-                                accepts={accepts && !own}
+                                accepts={moderates && !own}
+                                promotes={moderates && !own && revision.contributor.in_review && !promoted.has(author)}
+                                onPromoted={() => setPromoted(before => new Set(before).add(author))}
                             />
                         );
                     })}
@@ -87,9 +93,22 @@ export function PendingRevisions({
 
 /**
  * One Pending Revision, labelled by its record; once Accepted, Rejected or Withdrawn it says so, and what it skipped, in
- * place. `own` is whether it's the reviewer's, which they Withdraw rather than Reject.
+ * place. `own` is whether it's the reviewer's, which they Withdraw rather than Reject. `promotes` is whether to offer
+ * promoting its Contributor, who is in review; once promoted it says so, and calls `onPromoted`.
  */
-function PendingRevision({ revision, own, accepts }: { revision: RevisionToReview; own: boolean; accepts: boolean }) {
+function PendingRevision({
+    revision,
+    own,
+    accepts,
+    promotes,
+    onPromoted,
+}: {
+    revision: RevisionToReview;
+    own: boolean;
+    accepts: boolean;
+    promotes: boolean;
+    onPromoted: () => void;
+}) {
     const hydrated = useHydrated();
     const item = useRef<HTMLLIElement>(null);
     const [busy, setBusy] = useState(false);
@@ -97,7 +116,9 @@ function PendingRevision({ revision, own, accepts }: { revision: RevisionToRevie
     const [rejected, setRejected] = useState(false);
     const [rejecting, setRejecting] = useState(false);
     const rejectButton = useRef<HTMLButtonElement>(null);
+    const [promotedNote, setPromotedNote] = useState('');
     const [failure, setFailure] = useState('');
+    const { username } = revision.contributor;
     const headingId = `revision-${revision.id}`;
     const name = revision.record.name ?? 'A Park with no name';
     const creation = revision.current === null && revision.changes.name?.from === null;
@@ -134,6 +155,17 @@ function PendingRevision({ revision, own, accepts }: { revision: RevisionToRevie
         rejectButton.current?.focus();
     };
     const reviewed = accepted !== undefined || rejected;
+    const promote = async () => {
+        setBusy(true);
+        setFailure('');
+        const result = await promoteContributor({ data: username });
+        setBusy(false);
+        if ('failure' in result) return setFailure(result.failure);
+        setPromotedNote(`${username} has passed review. Their next save goes live; these Revisions stay Pending.`);
+        onPromoted();
+        // The button goes, so focus moves to the Revision, whose status says what happened
+        item.current?.focus();
+    };
     return (
         // Focusable from script only, so "Load more" and Accept can move focus to it
         <li
@@ -158,10 +190,17 @@ function PendingRevision({ revision, own, accepts }: { revision: RevisionToRevie
                     )}
                     {creation && <span className="ml-2 text-sm font-normal text-muted-foreground">New Park</span>}
                 </h2>
-                <p className="text-sm">
-                    By <span className="font-medium">{revision.contributor.username}</span> (
-                    {contributorStanding(revision.contributor)})
-                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="text-sm">
+                        By <span className="font-medium">{username}</span> ({contributorStanding(revision.contributor)})
+                    </p>
+                    {/* Only once hydrated: pressed before then, it would do nothing. See ADR 0013 */}
+                    {hydrated && promotes && (
+                        <Button variant="outline" disabled={busy} focusableWhenDisabled onClick={promote}>
+                            Promote<span className="sr-only"> {username}</span>
+                        </Button>
+                    )}
+                </div>
                 <p className={quietNote}>{savedOn(revision.created_at)}</p>
             </div>
             <div className="grid gap-4">
@@ -173,6 +212,7 @@ function PendingRevision({ revision, own, accepts }: { revision: RevisionToRevie
             <AccountStatus className="font-medium">
                 {rejected ? (own ? 'Withdrawn.' : 'Rejected.') : accepted}
             </AccountStatus>
+            <AccountStatus>{promotedNote}</AccountStatus>
             {rejecting && (
                 <RejectForm
                     username={revision.contributor.username}
