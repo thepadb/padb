@@ -19,6 +19,10 @@ function revision(
         current,
         superseded_fields: superseded,
         kept_fields: [],
+        rejected_at: null,
+        rejected_reason: null,
+        rejected_by: null,
+        erased_at: null,
     };
 }
 
@@ -205,6 +209,32 @@ describe('reviewFields of an Accepted Revision', () => {
             kept_fields: ['country'],
         };
         expect(reviewFields(accepted).map(field => [field.field, field.changedSince])).toEqual([
+            ['Name', true],
+            ['Country', true],
+            ['Status History', false],
+        ]);
+    });
+});
+
+describe('reviewFields of a Rejected Revision', () => {
+    it('takes whether a field was left from those kept when Rejected, and those never applied as Superseded', () => {
+        const rejected: RevisionForReview = {
+            ...revision(
+                {
+                    country: { from: 'GB', to: 'IE' },
+                    name: { from: 'Alton Towers', to: 'Alton Towers Resort' },
+                    status_history: { removed: [{ position: 0, status: 'operating', began: '1980' }] },
+                },
+                altonTowers,
+                ['name'],
+            ),
+            state: 'rejected',
+            accepted_at: '2026-12-04T09:00:00Z',
+            rejected_at: '2026-12-04T10:00:00Z',
+            rejected_by: 'trusted',
+            kept_fields: ['country'],
+        };
+        expect(reviewFields(rejected).map(field => [field.field, field.changedSince])).toEqual([
             ['Name', true],
             ['Country', true],
             ['Status History', false],

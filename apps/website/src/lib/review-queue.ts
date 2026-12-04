@@ -1,5 +1,5 @@
-// The review page's lists, Pending and recent Accepted Revisions, Accepting, and promoting and returning Contributors to
-// review, through the internal API as the signed-in reviewer. See ADR 0012 and ADR 0013
+// The review page's lists, Pending and recent Accepted and Rejected Revisions, Accepting, and promoting and returning
+// Contributors to review, through the internal API as the signed-in reviewer. See ADR 0012 and ADR 0013
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeaders } from '@tanstack/react-start/server';
 import { internalApiAs, reached } from '@/lib/internal-api.server';
@@ -8,7 +8,7 @@ import type { Page } from '@/lib/use-pages';
 
 /** A page of the Revisions in `state` for review, after the cursor given; null if it can't be had. */
 async function revisionsToReview(
-    state: 'pending' | 'accepted',
+    state: 'pending' | 'accepted' | 'rejected',
     after: string | undefined,
 ): Promise<Page<RevisionToReview> | null> {
     const caller = await internalApiAs(getRequestHeaders());
@@ -30,6 +30,14 @@ export const getPendingRevisions = createServerFn({ method: 'GET' })
 export const getAcceptedRevisions = createServerFn({ method: 'GET' })
     .validator((after: string | undefined) => after)
     .handler(({ data: after }) => revisionsToReview('accepted', after));
+
+/**
+ * A page of Rejected Revisions, less Withdrawals, most recently Rejected first, after the cursor given; null if it can't
+ * be had.
+ */
+export const getRejectedRevisions = createServerFn({ method: 'GET' })
+    .validator((after: string | undefined) => after)
+    .handler(({ data: after }) => revisionsToReview('rejected', after));
 
 /** What Accepting did: the fields Superseded, so not applied, or why it failed, in words for the reviewer. */
 export type AcceptResult = { superseded: Array<string> } | { failure: string };

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { acceptedOn, keptNote, pendingNotice, revisionStateName, savedOn, supersededNote } from './revisions';
+import {
+    acceptedOn,
+    keptNote,
+    pendingNotice,
+    rejectedBy,
+    revisionStateName,
+    savedOn,
+    supersededNote,
+} from './revisions';
 
 describe('revisionStateName', () => {
     it.each([
@@ -65,5 +73,11 @@ describe('acceptedOn', () => {
 describe('savedOn', () => {
     it('says the day it was saved, in UTC, so the server and the browser agree', () => {
         expect(savedOn('2026-12-03T23:30:00Z')).toBe('Saved 3 December 2026');
+    });
+});
+
+describe('rejectedBy', () => {
+    it('says who Rejected it and the day, in UTC', () => {
+        expect(rejectedBy('trusted', '2026-12-04T23:30:00Z')).toBe('Rejected by trusted on 4 December 2026');
     });
 });

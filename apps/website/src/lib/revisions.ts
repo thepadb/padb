@@ -1,5 +1,5 @@
 // How Revisions are worded: their states, the notice on a sheet with Pending ones, fields Superseded on Accepting and
-// kept on Rejecting, and when they were saved and Accepted. See GLOSSARY.md and ADR 0012
+// kept on Rejecting, and when they were saved, Accepted and Rejected. See GLOSSARY.md and ADR 0012
 import type { RevisionState } from '@padb/api-client/internal';
 
 /** The ID of "Your Revisions" in settings, where a Pending creation takes its author. */
@@ -74,4 +74,9 @@ export function removedOn(removedAt: string): string {
 /** When a Revision was Accepted, from its `accepted_at`. */
 export function acceptedOn(acceptedAt: string): string {
     return `Accepted ${dayOf(acceptedAt)}`;
+}
+
+/** Who Rejected a Revision, by username, and when, from its `rejected_by` and `rejected_at`. */
+export function rejectedBy(username: string, rejectedAt: string): string {
+    return `Rejected by ${username} on ${dayOf(rejectedAt)}`;
 }
