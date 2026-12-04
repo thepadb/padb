@@ -21,7 +21,7 @@ State is derived from who accepted and rejected a Revision, never written: `revi
 
 `rejected_by` and `rejected_at` are always set together, and `rejected_reason` is optional and public.
 
-A Revision from a Contributor who has not passed review is Pending and changes nothing anyone else sees. Accepting applies it; any field a later Revision has already changed is skipped and listed in `superseded_fields`, but the Revision still counts as Accepted for its Contributor. A Moderator accepting a Pending Revision applies it even if a field has since been Locked.
+A Revision from a Contributor who has not passed review is Pending and changes nothing anyone else sees. Accepting applies it; any field a later Revision has already changed is skipped and listed in `superseded_fields`, but the Revision still counts as Accepted for its Contributor. A field counts as changed by a later Revision if one was applied to it after this one was made, or Rejected after, even if it was then changed back; a list (Status History, Name History, Areas) counts as one field, and is also Superseded when its diff no longer fits the list as it is. The name goes with its Name History (ADR 0018). A Moderator accepting a Pending Revision applies it even if a field has since been Locked.
 
 Rejecting an Accepted Revision sets its fields back to their values before it, except fields a later Revision has since changed; other Revisions stand. No new Revision is written: the Revision is marked Rejected and the Change Feed records the record as changed (ADR 0011).
 

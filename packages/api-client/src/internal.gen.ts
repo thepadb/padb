@@ -146,10 +146,66 @@ export interface paths {
         patch: operations["update_park"];
         trace?: never;
     };
+    "/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Revisions for review
+         * @description Pending Revisions, oldest first, each with its record, its Contributor and their counts, what it changes, and the
+         *     record as it is now. For Trusted Contributors and above. See ADR 0012 and ADR 0013
+         */
+        get: operations["list_revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/revisions/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a Revision
+         * @description Applies a Pending Revision's `to` values field by field. Any field changed since it was made is skipped and listed
+         *     in `superseded_fields`; Status History, Name History and Areas each count as one field. A creation makes the record
+         *     with the IDs it holds. Writes a Change Feed entry when anything was applied. For Moderators and Admins, never on
+         *     their own Revisions. See ADR 0011, ADR 0012 and ADR 0013
+         */
+        post: operations["accept_revision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description What Accepting a Revision did. */
+        AcceptedRevision: {
+            /**
+             * Format: uuid
+             * @description UUIDv7. See ADR 0008
+             */
+            id: string;
+            /** @description Always `accepted` */
+            state: components["schemas"]["RevisionState"];
+            /** @description Fields not applied, as they'd changed since the Revision was made */
+            superseded_fields: string[];
+        };
         /** @description A named part of one Park. */
         Area: {
             /**
@@ -163,6 +219,12 @@ export interface components {
              */
             name: string;
         };
+        /** @description An Area a save changed, with only its fields that changed. */
+        AreaChange: {
+            /** Format: uuid */
+            id: string;
+            name?: components["schemas"]["FieldChange_Option_String"] | null;
+        };
         /** @description An Area as a save sends it: with the ID of one of the Park's Areas to update it, or without to add it. */
         AreaSave: {
             /**
@@ -173,6 +235,15 @@ export interface components {
             /** @example Forbidden Valley */
             name: string;
         };
+        /** @description How a save changed a Park's Areas, by ID. See ADR 0012 */
+        AreasChange: {
+            /** @description Left out when empty */
+            added?: components["schemas"]["Area"][];
+            /** @description Left out when empty */
+            changed?: components["schemas"]["AreaChange"][];
+            /** @description Left out when empty */
+            removed?: components["schemas"]["Area"][];
+        };
         /** @description A signed-in person's public face on PADB. */
         Contributor: {
             /**
@@ -180,8 +251,23 @@ export interface components {
              * @description UUIDv7. See ADR 0008
              */
             id: string;
+            role: components["schemas"]["Role"];
             /** @description The version of the contributor terms they last accepted, e.g. `2026-12-01` */
             terms_version: string;
+            username: string;
+        };
+        /** @description Who made a Revision, and how their Revisions have fared, so a reviewer can judge how careful to be. */
+        ContributorStanding: {
+            /**
+             * Format: int64
+             * @description Their Revisions Accepted and not later Rejected
+             */
+            accepted: number;
+            /**
+             * Format: int64
+             * @description Their Revisions Rejected by someone else; withdrawn ones aren't counted
+             */
+            rejected: number;
             username: string;
         };
         /** @description What a username change sends. */
@@ -192,6 +278,79 @@ export interface components {
              */
             username: string;
         };
+        /** @description A history entry at its position, as added or removed. */
+        EntryAt_NameHistoryEntry: {
+            /**
+             * @description When the name was first used, as reduced-precision ISO 8601 (`2022`, `2022-11` or `2022-11-06`); null when unknown. See ADR 0010
+             * @example 1924
+             */
+            first_used: string | null;
+            /** @example Alton Park */
+            name: string;
+        } & {
+            /** Format: int32 */
+            position: number;
+        };
+        /** @description A history entry at its position, as added or removed. */
+        EntryAt_StatusHistoryEntry: {
+            /**
+             * @description When the Status began, as reduced-precision ISO 8601 (`2022`, `2022-11` or `2022-11-06`); null when unknown. See ADR 0010
+             * @example 2022-11
+             */
+            began: string | null;
+            status: components["schemas"]["Status"];
+        } & {
+            /** Format: int32 */
+            position: number;
+        };
+        /** @description A history entry that changed, at its position after the save. */
+        EntryChange_NameHistoryEntry: {
+            /** @description One name in a Name History, with the Partial Date it was first used. */
+            from: {
+                /**
+                 * @description When the name was first used, as reduced-precision ISO 8601 (`2022`, `2022-11` or `2022-11-06`); null when unknown. See ADR 0010
+                 * @example 1924
+                 */
+                first_used: string | null;
+                /** @example Alton Park */
+                name: string;
+            };
+            /** Format: int32 */
+            position: number;
+            /** @description One name in a Name History, with the Partial Date it was first used. */
+            to: {
+                /**
+                 * @description When the name was first used, as reduced-precision ISO 8601 (`2022`, `2022-11` or `2022-11-06`); null when unknown. See ADR 0010
+                 * @example 1924
+                 */
+                first_used: string | null;
+                /** @example Alton Park */
+                name: string;
+            };
+        };
+        /** @description A history entry that changed, at its position after the save. */
+        EntryChange_StatusHistoryEntry: {
+            /** @description One Status in a Status History, with the Partial Date it began. */
+            from: {
+                /**
+                 * @description When the Status began, as reduced-precision ISO 8601 (`2022`, `2022-11` or `2022-11-06`); null when unknown. See ADR 0010
+                 * @example 2022-11
+                 */
+                began: string | null;
+                status: components["schemas"]["Status"];
+            };
+            /** Format: int32 */
+            position: number;
+            /** @description One Status in a Status History, with the Partial Date it began. */
+            to: {
+                /**
+                 * @description When the Status began, as reduced-precision ISO 8601 (`2022`, `2022-11` or `2022-11-06`); null when unknown. See ADR 0010
+                 * @example 2022-11
+                 */
+                began: string | null;
+                status: components["schemas"]["Status"];
+            };
+        };
         /** @description What went wrong, in words meant for a person. */
         ErrorBody: {
             code?: components["schemas"]["Forbidden"] | null;
@@ -199,11 +358,42 @@ export interface components {
             /** @description The request field at fault, when it is one field, so a form can show the error beside it */
             field?: string | null;
         };
+        /** @description One changed field: its value before the save and after. `from` is null on creation. */
+        FieldChange_Option_String: {
+            from: null | string;
+            to: null | string;
+        };
         /**
-         * @description Why a Contributor may not save. See ADR 0013
+         * @description Why a Contributor may not do what they asked. See ADR 0013
          * @enum {string}
          */
-        Forbidden: "no_contributor" | "terms_outdated" | "banned";
+        Forbidden: "no_contributor" | "terms_outdated" | "banned" | "not_allowed" | "own_revision";
+        /**
+         * @description How a save changed a history saved whole, such as Status History. Its entries have no IDs, so the lists are matched by their longest run of unchanged entries in order. See ADR 0012
+         *
+         *     Removed entries are at their positions before the save; added and changed entries at their positions after it.
+         */
+        HistoryChange_NameHistoryEntry: {
+            /** @description Left out when empty */
+            added?: components["schemas"]["EntryAt_NameHistoryEntry"][];
+            /** @description Left out when empty */
+            changed?: components["schemas"]["EntryChange_NameHistoryEntry"][];
+            /** @description Left out when empty */
+            removed?: components["schemas"]["EntryAt_NameHistoryEntry"][];
+        };
+        /**
+         * @description How a save changed a history saved whole, such as Status History. Its entries have no IDs, so the lists are matched by their longest run of unchanged entries in order. See ADR 0012
+         *
+         *     Removed entries are at their positions before the save; added and changed entries at their positions after it.
+         */
+        HistoryChange_StatusHistoryEntry: {
+            /** @description Left out when empty */
+            added?: components["schemas"]["EntryAt_StatusHistoryEntry"][];
+            /** @description Left out when empty */
+            changed?: components["schemas"]["EntryChange_StatusHistoryEntry"][];
+            /** @description Left out when empty */
+            removed?: components["schemas"]["EntryAt_StatusHistoryEntry"][];
+        };
         /** @description One of your Revisions and what review made of it. */
         MyRevision: {
             /** @description When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z` */
@@ -287,6 +477,14 @@ export interface components {
             /** @description Every Status the Park has had, in the order saved; the last is its current Status. See ADR 0010 */
             status_history: components["schemas"]["StatusHistoryEntry"][];
         };
+        /** @description Only the Park fields a save changed, each left out when it didn't. Bump `SCHEMA_VERSION` when a field is renamed or reshaped. */
+        ParkChanges: {
+            areas?: components["schemas"]["AreasChange"] | null;
+            country?: components["schemas"]["FieldChange_Option_String"] | null;
+            name?: components["schemas"]["FieldChange_Option_String"] | null;
+            name_history?: components["schemas"]["HistoryChange_NameHistoryEntry"] | null;
+            status_history?: components["schemas"]["HistoryChange_StatusHistoryEntry"] | null;
+        };
         /** @description What a save of an existing Park sends; fields left out keep their values, and fields sent as null are refused. A rename or a corrected name is a changed Name History. See ADR 0018 */
         ParkUpdate: {
             /** @description Every Area the Park keeps: those with IDs are updated, those without added, and any left out removed. See ADR 0012 */
@@ -316,6 +514,33 @@ export interface components {
          * @enum {string}
          */
         RecordType: "park";
+        /** @description A Revision as a reviewer sees it: what it changes, beside the record as it is now. */
+        RevisionForReview: {
+            /**
+             * @description Each changed field's value before the save (`from`, null on creation) and the value it proposes (`to`); lists
+             *     entry by entry. See ADR 0012
+             */
+            changes: components["schemas"]["ParkChanges"];
+            contributor: components["schemas"]["ContributorStanding"];
+            /** @description When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z` */
+            created_at: string;
+            current: components["schemas"]["Park"] | null;
+            /**
+             * Format: uuid
+             * @description UUIDv7. See ADR 0008
+             */
+            id: string;
+            record: components["schemas"]["RevisionRecord"];
+            state: components["schemas"]["RevisionState"];
+            /** @description The fields Accepting now would skip, as changed since it was made, named as the keys of `changes`. See ADR 0012 */
+            superseded_fields: string[];
+        };
+        /** @description One page of Revisions for review. */
+        RevisionForReviewPage: {
+            /** @description Opaque; pass back as `after` for the next page. Null on the last page */
+            next: string | null;
+            revisions: components["schemas"]["RevisionForReview"][];
+        };
         /** @description The record a Revision saves. */
         RevisionRecord: {
             /** Format: uuid */
@@ -329,6 +554,11 @@ export interface components {
          * @enum {string}
          */
         RevisionState: "pending" | "accepted" | "rejected";
+        /**
+         * @description What a Contributor may do beyond editing, from least to most trusted. See ADR 0013
+         * @enum {string}
+         */
+        Role: "contributor" | "trusted_contributor" | "moderator" | "admin";
         /**
          * @description Where something is in its life.
          * @enum {string}
@@ -811,6 +1041,119 @@ export interface operations {
             };
             /** @description The save cannot be made as sent, or changes nothing */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_revisions: {
+        parameters: {
+            query: {
+                /** @description Which Revisions to list */
+                state: "pending";
+                /** @description The `next` cursor from the previous page; leave out for the first page */
+                after?: string;
+                /** @description How many Revisions to return */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of Revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionForReviewPage"];
+                };
+            };
+            /** @description The state, cursor or limit cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not review: `code` is `no_contributor` or `not_allowed` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Revision's ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Revision, Accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedRevision"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not Accept it: `code` is `no_contributor`, `terms_outdated`, `banned`, `not_allowed` or `own_revision` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Revision has this ID */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It isn't Pending, or its record has since been removed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

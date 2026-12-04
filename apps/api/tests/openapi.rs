@@ -43,11 +43,13 @@ fn internal_spec_lists_only_internal_routes() {
             "DELETE /contributors/me",
             "GET /contributors/me",
             "GET /contributors/me/revisions",
+            "GET /revisions",
             "PATCH /contributors/me",
             "PATCH /parks/{id}",
             "POST /contributors",
             "POST /contributors/me/terms",
-            "POST /parks"
+            "POST /parks",
+            "POST /revisions/{id}/accept"
         ]
     );
 }
@@ -66,6 +68,8 @@ fn internal_spec_says_contributor_routes_need_a_token() {
         ("/contributors/me", "delete"),
         ("/contributors/me/terms", "post"),
         ("/contributors/me/revisions", "get"),
+        ("/revisions", "get"),
+        ("/revisions/{id}/accept", "post"),
     ] {
         assert_eq!(
             spec["paths"][path][method]["security"],

@@ -46,7 +46,7 @@ pub struct ErrorBody {
     pub code: Option<Forbidden>,
 }
 
-/// Why a Contributor may not save. See ADR 0013
+/// Why a Contributor may not do what they asked. See ADR 0013
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Forbidden {
@@ -56,6 +56,10 @@ pub enum Forbidden {
     TermsOutdated,
     /// They're banned
     Banned,
+    /// Their role is too low
+    NotAllowed,
+    /// Nobody may Accept their own Revision
+    OwnRevision,
 }
 
 impl From<sqlx::Error> for ApiError {

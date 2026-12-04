@@ -66,10 +66,10 @@ export interface components {
             field?: string | null;
         };
         /**
-         * @description Why a Contributor may not save. See ADR 0013
+         * @description Why a Contributor may not do what they asked. See ADR 0013
          * @enum {string}
          */
-        Forbidden: "no_contributor" | "terms_outdated" | "banned";
+        Forbidden: "no_contributor" | "terms_outdated" | "banned" | "not_allowed" | "own_revision";
         /** @description One name in a Name History, with the Partial Date it was first used. */
         NameHistoryEntry: {
             /**
