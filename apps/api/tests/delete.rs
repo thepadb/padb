@@ -96,6 +96,36 @@ async fn deleting_a_park_removes_it_and_erases_its_revisions(db: PgPool) {
     assert_erased(&db, park, 4, ADMIN).await;
 }
 
+/// Nothing in an erased Revision can be reviewed, so the Pending and Recent lists leave out the Park's; the Rejected
+/// list shows its Rejected ones as Deleted. See ADR 0003
+#[sqlx::test]
+async fn review_lists_leave_out_erased_pending_and_accepted_revisions(db: PgPool) {
+    cast(&db).await;
+    let (park, _) = edited_park(&db).await;
+    // Another Park's, which stay listed
+    let other = id_of(&live_park(&db, alton_towers()).await);
+    pending_update(&db, other, json!({ "country": "IE" })).await;
+
+    delete(&db, park, ADMIN).await.unwrap();
+
+    for state in ["pending", "accepted"] {
+        let (status, page) = common::get_json_as(
+            common::internal_router(db.clone()),
+            &format!("/revisions?state={state}"),
+            Some(&common::tokens::token(MODERATOR)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let records: Vec<&str> = page["revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|revision| revision["record"]["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(records, [other.to_string()], "{state}: {page}");
+    }
+}
+
 /// A Park already Removed keeps its Removal, and when it was, and has its Revisions erased.
 #[sqlx::test]
 async fn deleting_a_removed_park_keeps_its_removal(db: PgPool) {
