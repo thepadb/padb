@@ -1,6 +1,7 @@
-// The review page's Pending Revisions: each with its record, who made it and how their Revisions have fared, and each
-// field before, proposed and now, lists entry by entry; Accept and Promote for Moderators and Admins, and Reject with
-// an optional reason, or Withdraw on the reviewer's own. See ADR 0012 and ADR 0013
+// The review page's lists: Pending Revisions and recent Accepted ones, each with its record, who made it and how their
+// Revisions have fared, and each field before, proposed or after, and now, lists entry by entry. Pending ones have
+// Accept and Promote for Moderators and Admins, and Reject with an optional reason, or Withdraw on the reviewer's own;
+// Accepted ones have Reject, and Demote beside it for Moderators and Admins. See ADR 0012 and ADR 0013
 import { Form } from '@base-ui/react/form';
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { parkParam } from '@/lib/park';
+import { maxReasonLength, rejectRevision } from '@/lib/reject-revision';
 import {
     appliesNothing,
     contributorStanding,
@@ -20,52 +22,108 @@ import {
     type RevisionToReview,
     reviewFields,
 } from '@/lib/review';
-import { maxReasonLength, rejectRevision } from '@/lib/reject-revision';
-import { acceptRevision, getPendingRevisions, promoteContributor } from '@/lib/review-queue';
-import { savedOn, supersededNote } from '@/lib/revisions';
+import {
+    acceptRevision,
+    getAcceptedRevisions,
+    getPendingRevisions,
+    promoteContributor,
+    demoteContributor,
+} from '@/lib/review-queue';
+import { acceptedOn, keptNote, savedOn, supersededNote } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 import { type Page, usePages } from '@/lib/use-pages';
 
 /**
- * Pending Revisions from `firstPage`, oldest first, with "Load more" for the rest. `username` is the reviewer's, whose
- * own Revisions they can't Accept or Reject, only Withdraw, nor promote themselves; `moderates` is whether their role
- * lets them Accept and promote at all.
+ * Whether each Contributor promoted or Demoted from this page is now in review, by username, so every
+ * Revision of theirs, on either tab, offers what fits. Contributors not in it are as the API listed them.
+ */
+export type ReviewStandings = {
+    inReview: ReadonlyMap<string, boolean>;
+    set: (username: string, inReview: boolean) => void;
+};
+
+/** The review page's lists, as each is named and worded. */
+const lists = {
+    pending: {
+        label: 'Pending Revisions',
+        empty: 'Nothing is awaiting review.',
+        failed: 'Pending Revisions could not be loaded.',
+        fetchPage: (after: string | undefined) => getPendingRevisions({ data: after }),
+    },
+    accepted: {
+        label: 'Recent Revisions',
+        empty: 'Nothing has been Accepted yet.',
+        failed: 'Recent Revisions could not be loaded.',
+        fetchPage: (after: string | undefined) => getAcceptedRevisions({ data: after }),
+    },
+} as const;
+
+/** What the reviewer may do, shared by both lists. */
+type Reviewer = {
+    /** The reviewer's username, whose own Revisions they can't Accept, nor promote or Demote themselves */
+    username: string | null | undefined;
+    /** Whether their role lets them Accept, promote and Demote at all */
+    moderates: boolean;
+    standings: ReviewStandings;
+};
+
+/**
+ * Pending Revisions from `firstPage`, oldest first, with "Load more" for the rest. `onAccepted` runs on each Accept, so
+ * the Recent list can be brought up to date.
  */
 export function PendingRevisions({
     firstPage,
-    username,
-    moderates,
+    onAccepted,
+    ...reviewer
+}: Reviewer & { firstPage: Page<RevisionToReview> | null; onAccepted: () => void }) {
+    return <RevisionList list="pending" firstPage={firstPage} reviewer={reviewer} onAccepted={onAccepted} />;
+}
+
+/** Recent Accepted Revisions from `firstPage`, most recently Accepted first, with "Load more" for the rest. */
+export function RecentRevisions({ firstPage, ...reviewer }: Reviewer & { firstPage: Page<RevisionToReview> | null }) {
+    return <RevisionList list="accepted" firstPage={firstPage} reviewer={reviewer} />;
+}
+
+function RevisionList({
+    list,
+    firstPage,
+    reviewer: { username, moderates, standings },
+    onAccepted,
 }: {
+    list: keyof typeof lists;
     firstPage: Page<RevisionToReview> | null;
-    username: string | null | undefined;
-    moderates: boolean;
+    reviewer: Reviewer;
+    onAccepted?: () => void;
 }) {
     const hydrated = useHydrated();
-    const list = useRef<HTMLUListElement>(null);
-    // Contributors promoted from this page, so none of their Revisions offers Promote again
-    const [promoted, setPromoted] = useState<ReadonlySet<string>>(new Set());
+    const element = useRef<HTMLUListElement>(null);
+    const { label, empty, failed: failedNote, fetchPage } = lists[list];
     const { items, hasMore, loading, failed, announcement, load } = usePages({
         firstPage,
-        fetchPage: after => getPendingRevisions({ data: after }),
+        fetchPage,
         announce: count => `${count} more ${count === 1 ? 'Revision' : 'Revisions'} loaded.`,
         focusable: 'li',
     });
     return (
         <>
-            {items.length === 0 && !failed && <p className={quietNote}>Nothing is awaiting review.</p>}
+            {items.length === 0 && !failed && <p className={quietNote}>{empty}</p>}
             {items.length > 0 && (
-                <ul ref={list} aria-label="Pending Revisions" className="grid gap-4">
+                <ul ref={element} aria-label={label} className="grid gap-4">
                     {items.map(revision => {
                         const author = revision.contributor.username;
                         const own = author === username;
+                        const inReview = standings.inReview.get(author) ?? revision.contributor.in_review;
+                        const pending = revision.state === 'pending';
                         return (
-                            <PendingRevision
+                            <RevisionToReviewItem
                                 key={revision.id}
                                 revision={revision}
                                 own={own}
-                                accepts={moderates && !own}
-                                promotes={moderates && !own && revision.contributor.in_review && !promoted.has(author)}
-                                onPromoted={() => setPromoted(before => new Set(before).add(author))}
+                                accepts={pending && moderates && !own}
+                                promotes={pending && moderates && !own && inReview}
+                                demotes={!pending && moderates && !own && !inReview && revision.contributor.has_account}
+                                onAccepted={onAccepted}
+                                onStanding={inReview => standings.set(author, inReview)}
                             />
                         );
                     })}
@@ -78,13 +136,13 @@ export function PendingRevisions({
                         variant="outline"
                         disabled={loading}
                         focusableWhenDisabled
-                        onClick={() => load(list.current)}
+                        onClick={() => load(element.current)}
                     >
                         {failed ? 'Try again' : 'Load more'}
                     </Button>
                 )}
                 <p role="status" className={failed ? 'text-destructive' : 'sr-only'}>
-                    {failed ? 'Pending Revisions could not be loaded.' : announcement}
+                    {failed ? failedNote : announcement}
                 </p>
             </div>
         </>
@@ -92,38 +150,50 @@ export function PendingRevisions({
 }
 
 /**
- * One Pending Revision, labelled by its record; once Accepted, Rejected or Withdrawn it says so, and what it skipped, in
- * place. `own` is whether it's the reviewer's, which they Withdraw rather than Reject. `promotes` is whether to offer
- * promoting its Contributor, who is in review; once promoted it says so, and calls `onPromoted`.
+ * One Revision to review, labelled by its record; once Accepted, Rejected or Withdrawn it says so, and what it skipped
+ * or left, in place. `own` is whether it's the reviewer's, which they Withdraw rather than Reject while Pending. Any
+ * but an Accepted creation, or one whose record has gone, can be Rejected. `promotes` and `demotes` are whether to offer
+ * promoting its Contributor, who is in review, or Demoting them; once done it says so, and calls `onStanding`.
  */
-function PendingRevision({
+function RevisionToReviewItem({
     revision,
     own,
     accepts,
     promotes,
-    onPromoted,
+    demotes,
+    onAccepted,
+    onStanding,
 }: {
     revision: RevisionToReview;
     own: boolean;
     accepts: boolean;
     promotes: boolean;
-    onPromoted: () => void;
+    demotes: boolean;
+    onAccepted?: () => void;
+    onStanding: (inReview: boolean) => void;
 }) {
     const hydrated = useHydrated();
     const item = useRef<HTMLLIElement>(null);
     const [busy, setBusy] = useState(false);
     const [accepted, setAccepted] = useState<string>();
-    const [rejected, setRejected] = useState(false);
+    const [rejected, setRejected] = useState<string>();
+    const [rejectedReason, setRejectedReason] = useState('');
     const [rejecting, setRejecting] = useState(false);
     const rejectButton = useRef<HTMLButtonElement>(null);
-    const [promotedNote, setPromotedNote] = useState('');
+    const [standingNote, setStandingNote] = useState('');
     const [failure, setFailure] = useState('');
     const { username } = revision.contributor;
     const headingId = `revision-${revision.id}`;
     const name = revision.record.name ?? 'A Park with no name';
-    const creation = revision.current === null && revision.changes.name?.from === null;
+    const pending = revision.state === 'pending';
+    const creation = revision.changes.name?.from === null;
     const fields = reviewFields(revision);
     const noteId = `revision-${revision.id}-applies-nothing`;
+    const nothing = appliesNothing(fields);
+    // Rejecting an Accepted creation removes its record, which comes later (#90); one whose record has gone has nothing
+    // to set back
+    const rejects = pending || (!creation && revision.current !== null);
+    const withdraws = own && pending;
     const accept = async () => {
         setBusy(true);
         setFailure('');
@@ -132,18 +202,25 @@ function PendingRevision({
         if ('failure' in result) return setFailure(result.failure);
         const superseded = supersededNote(result.superseded);
         setAccepted(superseded ? `Accepted. ${superseded}` : 'Accepted.');
+        onAccepted?.();
         // The button goes, so focus moves to the Revision, whose status says what happened
         item.current?.focus();
     };
-    // Withdrawing is Rejecting one's own Revision, with no reason
+    // Withdrawing is Rejecting one's own Pending Revision, with no reason
     const reject = async (reason = '') => {
         setBusy(true);
         setFailure('');
-        const result = await rejectRevision({ data: { id: revision.id, reason } });
+        const result = await rejectRevision({ data: { id: revision.id, reason } }).catch(() => ({
+            failure: 'Something went wrong. Try again.',
+        }));
         setBusy(false);
         if ('failure' in result) return setFailure(result.failure);
         setRejecting(false);
-        setRejected(true);
+        const kept = keptNote(result.kept);
+        const done = withdraws ? 'Withdrawn.' : 'Rejected.';
+        setRejected(kept ? `${done} ${kept}` : done);
+        // As the API keeps it, so the reviewer sees what the Contributor will
+        setRejectedReason(reason.trim());
         item.current?.focus();
     };
     const cancelRejecting = () => {
@@ -154,20 +231,28 @@ function PendingRevision({
         });
         rejectButton.current?.focus();
     };
-    const reviewed = accepted !== undefined || rejected;
-    const promote = async () => {
+    const reviewed = accepted !== undefined || rejected !== undefined;
+    // Whether Accept, Reject or Withdraw are still to offer
+    const decides = !reviewed && (accepts || rejects);
+    const changeStanding = async (inReview: boolean) => {
         setBusy(true);
         setFailure('');
-        const result = await promoteContributor({ data: username });
+        const result = inReview
+            ? await demoteContributor({ data: username })
+            : await promoteContributor({ data: username });
         setBusy(false);
         if ('failure' in result) return setFailure(result.failure);
-        setPromotedNote(`${username} has passed review. Their next save goes live; these Revisions stay Pending.`);
-        onPromoted();
+        setStandingNote(
+            inReview
+                ? `${username} is Demoted. Their next save will be Pending.`
+                : `${username} has passed review. Their next save goes live; these Revisions stay Pending.`,
+        );
+        onStanding(inReview);
         // The button goes, so focus moves to the Revision, whose status says what happened
         item.current?.focus();
     };
     return (
-        // Focusable from script only, so "Load more" and Accept can move focus to it
+        // Focusable from script only, so "Load more", Accept and Reject can move focus to it
         <li
             ref={item}
             tabIndex={-1}
@@ -196,66 +281,93 @@ function PendingRevision({
                     </p>
                     {/* Only once hydrated: pressed before then, it would do nothing. See ADR 0013 */}
                     {hydrated && promotes && (
-                        <Button variant="outline" disabled={busy} focusableWhenDisabled onClick={promote}>
-                            Promote<span className="sr-only"> {username}</span>
+                        <Button
+                            variant="outline"
+                            disabled={busy}
+                            focusableWhenDisabled
+                            onClick={() => changeStanding(false)}
+                        >
+                            Promote
+                            <span className="sr-only"> {username}</span>
                         </Button>
                     )}
                 </div>
-                <p className={quietNote}>{savedOn(revision.created_at)}</p>
+                <p className={quietNote}>
+                    {savedOn(revision.created_at)}
+                    {revision.accepted_at && `, ${acceptedOn(revision.accepted_at)}`}
+                </p>
             </div>
             <div className="grid gap-4">
                 {fields.map(field => (
-                    <FieldChange key={field.field} field={field} />
+                    <FieldChange key={field.field} field={field} pending={pending} />
                 ))}
             </div>
             {!rejecting && <AccountAlert>{failure}</AccountAlert>}
             <AccountStatus className="font-medium">
-                {rejected ? (own ? 'Withdrawn.' : 'Rejected.') : accepted}
+                {rejected ?? accepted}
+                {/* In the status, so it's announced with it */}
+                {rejectedReason && <span className="block font-normal"> Reason: {rejectedReason}</span>}
             </AccountStatus>
-            <AccountStatus>{promotedNote}</AccountStatus>
+            <AccountStatus>{standingNote}</AccountStatus>
             {rejecting && (
                 <RejectForm
-                    username={revision.contributor.username}
+                    username={username}
                     busy={busy}
                     failure={failure}
                     reject={reject}
                     cancel={cancelRejecting}
                 />
             )}
-            {/* Only once hydrated: pressed before then, it would do nothing */}
-            {hydrated && !reviewed && !rejecting && (
+            {/* Only once hydrated: pressed before then, it would do nothing. Demote stays once Rejected, as a bad edit
+                is often why */}
+            {hydrated && !rejecting && (decides || demotes) && (
                 <div className="grid justify-items-start gap-2">
-                    {/* Accepting still counts for its Contributor, so it can be worth doing. See ADR 0012 and ADR 0013 */}
-                    {accepts && appliesNothing(fields) && (
+                    {/* Accepting still counts for its Contributor, and Rejecting against them, so either can be worth
+                        doing. See ADR 0012 and ADR 0013 */}
+                    {decides && nothing && (pending ? accepts : rejects) && (
                         <p id={noteId} className="text-sm">
-                            Every change here has been changed since, so Accepting applies nothing. It still counts
-                            towards {revision.contributor.username} passing review.
+                            {pending
+                                ? `Every change here has been changed since, so Accepting applies nothing. It still counts towards ${username} passing review.`
+                                : `Every change here has been changed since, so Rejecting sets nothing back. It still counts against ${username}.`}
                         </p>
                     )}
                     <div className="flex flex-wrap gap-2">
-                        {accepts && (
+                        {decides && accepts && (
                             <Button
                                 disabled={busy}
                                 focusableWhenDisabled
-                                aria-describedby={appliesNothing(fields) ? noteId : undefined}
+                                aria-describedby={nothing ? noteId : undefined}
                                 onClick={accept}
                             >
                                 Accept
                             </Button>
                         )}
-                        {own ? (
+                        {decides && withdraws && (
                             <Button variant="outline" disabled={busy} focusableWhenDisabled onClick={() => reject()}>
                                 Withdraw
                             </Button>
-                        ) : (
+                        )}
+                        {decides && !withdraws && rejects && (
                             <Button
                                 ref={rejectButton}
                                 variant="outline"
                                 disabled={busy}
                                 focusableWhenDisabled
+                                aria-describedby={nothing && !pending ? noteId : undefined}
                                 onClick={() => setRejecting(true)}
                             >
                                 Reject
+                            </Button>
+                        )}
+                        {demotes && (
+                            <Button
+                                variant="outline"
+                                disabled={busy}
+                                focusableWhenDisabled
+                                onClick={() => changeStanding(true)}
+                            >
+                                Demote
+                                <span className="sr-only"> {username}</span>
                             </Button>
                         )}
                     </div>
@@ -306,8 +418,11 @@ function RejectForm({
     );
 }
 
-/** One field a Revision changes: a value before, proposed and now, or a list entry by entry then as it is now. */
-function FieldChange({ field }: { field: ReviewField }) {
+/**
+ * One field a Revision changes: a value before, proposed (or, once Accepted, after) and now, or a list entry by entry
+ * then as it is now.
+ */
+function FieldChange({ field, pending }: { field: ReviewField; pending: boolean }) {
     return (
         <section aria-label={field.field} className="grid gap-1.5">
             <h3 className={sectionHeading}>{field.field}</h3>
@@ -315,12 +430,12 @@ function FieldChange({ field }: { field: ReviewField }) {
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
                     <dt className="text-muted-foreground">Before</dt>
                     <dd>{field.before ?? 'None'}</dd>
-                    <dt className="text-muted-foreground">Proposed</dt>
+                    <dt className="text-muted-foreground">{pending ? 'Proposed' : 'After'}</dt>
                     <dd className="font-medium">{field.proposed ?? 'None'}</dd>
                     <dt className="text-muted-foreground">Current</dt>
                     <dd>
                         {field.current ?? 'None yet'}
-                        <ChangedSince field={field} />
+                        <ChangedSince field={field} pending={pending} />
                     </dd>
                 </dl>
             ) : (
@@ -340,7 +455,7 @@ function FieldChange({ field }: { field: ReviewField }) {
                             : field.current.length === 0
                               ? 'None'
                               : field.current.join('; ')}
-                        <ChangedSince field={field} />
+                        <ChangedSince field={field} pending={pending} />
                     </p>
                 </>
             )}
@@ -348,9 +463,13 @@ function FieldChange({ field }: { field: ReviewField }) {
     );
 }
 
-function ChangedSince({ field }: { field: ReviewField }) {
+function ChangedSince({ field, pending }: { field: ReviewField; pending: boolean }) {
     if (!field.changedSince) return null;
-    return <span className="ml-2 text-muted-foreground">(changed since, so it would be skipped)</span>;
+    return (
+        <span className="ml-2 text-muted-foreground">
+            {pending ? '(changed since, so it would be skipped)' : '(changed since, so Rejecting leaves it)'}
+        </span>
+    );
 }
 
 function EntryChange({ entry }: { entry: ReviewEntry }) {

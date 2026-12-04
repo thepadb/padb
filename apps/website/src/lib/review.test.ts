@@ -188,6 +188,30 @@ describe('reviewFields', () => {
     });
 });
 
+describe('reviewFields of an Accepted Revision', () => {
+    it('takes whether Rejecting would leave a field from those kept, and those never applied as Superseded', () => {
+        const accepted: RevisionForReview = {
+            ...revision(
+                {
+                    country: { from: 'GB', to: 'IE' },
+                    name: { from: 'Alton Towers', to: 'Alton Towers Resort' },
+                    status_history: { removed: [{ position: 0, status: 'operating', began: '1980' }] },
+                },
+                altonTowers,
+                ['name'],
+            ),
+            state: 'accepted',
+            accepted_at: '2026-12-04T09:00:00Z',
+            kept_fields: ['country'],
+        };
+        expect(reviewFields(accepted).map(field => [field.field, field.changedSince])).toEqual([
+            ['Name', true],
+            ['Country', true],
+            ['Status History', false],
+        ]);
+    });
+});
+
 describe('appliesNothing', () => {
     it('is true only when every field a Revision changes would be skipped', () => {
         const changes = {
