@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pendingNotice, revisionStateName, savedOn, supersededNote } from './revisions';
+import { acceptedOn, keptNote, pendingNotice, revisionStateName, savedOn, supersededNote } from './revisions';
 
 describe('revisionStateName', () => {
     it.each([
@@ -40,6 +40,25 @@ describe('supersededNote', () => {
 
     it('shows a field it doesn’t know as the API names it', () => {
         expect(supersededNote(['opened'])).toBe('Not applied, as it changed since: opened.');
+    });
+});
+
+describe('keptNote', () => {
+    it('says nothing when every field was set back', () => {
+        expect(keptNote([])).toBe('');
+    });
+
+    it('names the fields left as they are, as the sheet names them', () => {
+        expect(keptNote(['country'])).toBe('Left as it is, as it changed since: Country.');
+        expect(keptNote(['name', 'name_history'])).toBe(
+            'Left as they are, as they changed since: Name and Name History.',
+        );
+    });
+});
+
+describe('acceptedOn', () => {
+    it('says the day it was Accepted, in UTC', () => {
+        expect(acceptedOn('2026-12-04T23:30:00Z')).toBe('Accepted 4 December 2026');
     });
 });
 

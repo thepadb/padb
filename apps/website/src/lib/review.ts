@@ -26,14 +26,15 @@ export type ReviewEntry = {
 /**
  * A field a Revision changes, worded. A value: before the save (null on creation), proposed and current (null with no
  * record yet). A list: entry by entry, then the list as it is now (null with no record yet). Either way, whether it has
- * changed since, so Accepting would skip it, as the API works it out. See ADR 0012
+ * changed since, as the API works it out: for a Pending Revision, so Accepting would skip it; for an Accepted one, so
+ * Rejecting would leave it as it is, as it would one never applied. See ADR 0012
  */
 export type ReviewField = { field: string; changedSince: boolean } & (
     | { kind: 'value'; before: string | null; proposed: string | null; current: string | null }
     | { kind: 'list'; entries: Array<ReviewEntry>; current: Array<string> | null }
 );
 
-/** Whether Accepting would apply none of `fields`, every one having changed since. */
+/** Whether Accepting would apply none of `fields`, or Rejecting set none back, every one having changed since. */
 export function appliesNothing(fields: Array<ReviewField>): boolean {
     return fields.length > 0 && fields.every(field => field.changedSince);
 }
@@ -79,9 +80,16 @@ function historyEntries<E>(
 }
 
 /** Each field `revision` changes, in the order a Park's sheet shows them. */
-export function reviewFields({ changes, current, superseded_fields }: RevisionToReview): Array<ReviewField> {
+export function reviewFields({
+    state,
+    changes,
+    current,
+    superseded_fields,
+    kept_fields,
+}: RevisionToReview): Array<ReviewField> {
     const fields: Array<ReviewField> = [];
-    const changedSince = (key: keyof RevisionToReview['changes']) => superseded_fields.includes(key);
+    const left = state === 'accepted' ? [...superseded_fields, ...kept_fields] : superseded_fields;
+    const changedSince = (key: keyof RevisionToReview['changes']) => left.includes(key);
     const value = (
         field: string,
         key: 'name' | 'country',
