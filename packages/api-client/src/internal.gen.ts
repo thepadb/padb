@@ -201,7 +201,8 @@ export interface paths {
          * @description Pending Revisions, oldest first, recent Accepted ones, most recently Accepted first, or recent Rejected ones, most
          *     recently Rejected first, leaving out Withdrawals, each with its record, its Contributor and their counts, what it
          *     changes, and the record as it is now. A Rejected one says who Rejected it, when and why; one erased by an Admin
-         *     Delete changes nothing, and gives the Delete's reason. For Trusted Contributors and above. See ADR 0003, ADR 0012
+         *     Delete changes nothing, and gives the Delete's reason. Pending and Accepted ones erased by an Admin Delete aren't
+         *     listed, as nothing in them can be reviewed. For Trusted Contributors and above. See ADR 0003, ADR 0012
          *     and ADR 0013
          */
         get: operations["list_revisions"];

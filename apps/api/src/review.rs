@@ -191,7 +191,8 @@ fn still_pending(state: &str) -> Result<(), ApiError> {
 /// Pending Revisions, oldest first, recent Accepted ones, most recently Accepted first, or recent Rejected ones, most
 /// recently Rejected first, leaving out Withdrawals, each with its record, its Contributor and their counts, what it
 /// changes, and the record as it is now. A Rejected one says who Rejected it, when and why; one erased by an Admin
-/// Delete changes nothing, and gives the Delete's reason. For Trusted Contributors and above. See ADR 0003, ADR 0012
+/// Delete changes nothing, and gives the Delete's reason. Pending and Accepted ones erased by an Admin Delete aren't
+/// listed, as nothing in them can be reviewed. For Trusted Contributors and above. See ADR 0003, ADR 0012
 /// and ADR 0013
 #[utoipa::path(
     get,
@@ -232,7 +233,8 @@ pub async fn list_revisions(
     reviewer.role.at_least(Role::TrustedContributor)?;
 
     // One more than the page holds, to learn whether another page follows. A Pending creation has no Park yet, so is
-    // named from its Revision. Each list has a query of its own, so each uses its own index
+    // named from its Revision. Each list has a query of its own, so each uses its own index. Pending and Accepted
+    // leave out Revisions an Admin Delete erased, as nothing in them can be reviewed; Rejected lists them. See ADR 0003
     let mut rows = match list {
         ReviewList::Pending => {
             sqlx::query_as!(
@@ -265,7 +267,7 @@ pub async fn list_revisions(
          JOIN contributor c ON c.id = r.contributor_id
          LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
          LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
-         WHERE r.state = 'pending' AND ($1::uuid IS NULL OR r.id > $1)
+         WHERE r.state = 'pending' AND r.erased_at IS NULL AND ($1::uuid IS NULL OR r.id > $1)
          ORDER BY r.id
          LIMIT $2"#,
                 after as _,
@@ -317,7 +319,7 @@ pub async fn list_revisions(
          JOIN contributor c ON c.id = r.contributor_id
          LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
          LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
-         WHERE r.state = 'accepted'
+         WHERE r.state = 'accepted' AND r.erased_at IS NULL
              AND ($1::uuid IS NULL
                  OR (r.accepted_at, r.id) < (SELECT cursor.accepted_at, cursor.id FROM revision cursor WHERE cursor.id = $1))
          ORDER BY r.accepted_at DESC, r.id DESC
