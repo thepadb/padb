@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id AS \"id: RevisionId\", r.record_type AS \"record_type: RecordType\", r.record_id,\n             coalesce(p.name, r.changes -> 'name' ->> 'to') AS record_name,\n             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n             r.state, r.schema_version, r.changes AS \"changes: JsonColumn<ParkChanges>\", c.username,\n             (SELECT count(*) FROM revision mine\n              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS \"accepted!\",\n             (SELECT count(*) FROM revision mine\n              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'\n                  AND mine.rejected_by <> mine.contributor_id) AS \"rejected!\"\n         FROM revision r\n         JOIN contributor c ON c.id = r.contributor_id\n         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id\n         WHERE r.state = 'pending' AND ($1::uuid IS NULL OR r.id > $1)\n         ORDER BY r.id\n         LIMIT $2",
+  "query": "SELECT r.id AS \"id: RevisionId\", r.record_type AS \"record_type: RecordType\", r.record_id,\n             coalesce(p.name, r.changes -> 'name' ->> 'to') AS record_name,\n             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n             r.state, r.schema_version, r.changes AS \"changes: JsonColumn<ParkChanges>\", c.username,\n             c.review_passed_at IS NULL AS \"in_review!\",\n             (SELECT count(*) FROM revision mine\n              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS \"accepted!\",\n             (SELECT count(*) FROM revision mine\n              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'\n                  AND mine.rejected_by <> mine.contributor_id) AS \"rejected!\"\n         FROM revision r\n         JOIN contributor c ON c.id = r.contributor_id\n         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id\n         WHERE r.state = 'pending' AND ($1::uuid IS NULL OR r.id > $1)\n         ORDER BY r.id\n         LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -103,12 +103,18 @@
       },
       {
         "ordinal": 9,
+        "name": "in_review!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
         "name": "accepted!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "rejected!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -131,8 +137,9 @@
       false,
       false,
       null,
+      null,
       null
     ]
   },
-  "hash": "ca67af1fd7c7cda9b0ecc64921bb5d98e31f0856f22536b7fb1433f617bfe185"
+  "hash": "c2a24d77c871175466d7b433baa5586a074ec5484e64b0173c47029dd18ae579"
 }

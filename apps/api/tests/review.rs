@@ -175,7 +175,7 @@ async fn the_queue_lists_pending_revisions_oldest_first_with_all_a_reviewer_need
     );
     assert_eq!(
         update["contributor"],
-        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0 })
+        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0, "in_review": true })
     );
     assert_eq!(
         update["changes"],
@@ -331,7 +331,7 @@ async fn the_queue_counts_each_contributors_accepted_and_rejected_revisions(db: 
     assert_eq!(page["revisions"].as_array().unwrap().len(), 1, "{page}");
     assert_eq!(
         page["revisions"][0]["contributor"],
-        json!({ "username": NEWCOMER, "accepted": 2, "rejected": 2 })
+        json!({ "username": NEWCOMER, "accepted": 2, "rejected": 2, "in_review": true })
     );
 }
 
@@ -898,7 +898,7 @@ async fn a_contributor_withdraws_their_own_pending_revision(db: PgPool) {
     let (_, page) = queue_as(&db, MODERATOR).await;
     assert_eq!(
         page["revisions"][0]["contributor"],
-        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0 })
+        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0, "in_review": true })
     );
 }
 

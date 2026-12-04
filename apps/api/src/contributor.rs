@@ -2,7 +2,7 @@
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRef, FromRequestParts, State};
+use axum::extract::{FromRef, FromRequestParts, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use serde::{Deserialize, Serialize};
@@ -171,7 +171,7 @@ pub enum Role {
     Contributor,
     /// Rejects anyone's Revisions, and will Lock fields
     TrustedContributor,
-    /// Accepts Pending Revisions, and promotes and returns Contributors to review
+    /// Accepts Pending Revisions, and promotes and Demotes Contributors
     Moderator,
     /// Manages roles, and Deletes records
     Admin,
@@ -446,6 +446,82 @@ pub async fn accept_terms(
             "Your account is banned from editing.".to_owned(),
         )
     })
+}
+
+/// Promote a Contributor
+///
+/// Passes the Contributor with `username`, in any case, through review, so their saves go live from the next one on;
+/// their Revisions still Pending stay Pending. Promoting again keeps when they first passed. For Moderators and Admins.
+/// See ADR 0013
+#[utoipa::path(
+    post,
+    path = "/contributors/{username}/promote",
+    params(("username" = String, Path, description = "Their username, in any case")),
+    security(("bearer" = [])),
+    responses(
+        (status = 204, description = "They've passed review"),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 403, description = "You may not promote them: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed`", body = ErrorBody),
+        (status = 404, description = "No Contributor has this username", body = ErrorBody),
+    ),
+)]
+pub async fn promote_contributor(
+    State(db): State<PgPool>,
+    SavingContributor(_, role): SavingContributor,
+    Path(username): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    role.at_least(Role::Moderator)?;
+    // Recorded, not calculated. See ADR 0013
+    // Never the system Contributor, nor a deleted one, which have no Better Auth user
+    let updated = sqlx::query!(
+        "UPDATE contributor SET review_passed_at = coalesce(review_passed_at, now())
+         WHERE lower(username) = lower($1) AND auth_user_id IS NOT NULL",
+        username,
+    )
+    .execute(&db)
+    .await?;
+    no_content_if_any(updated.rows_affected())
+}
+
+/// Demote a Contributor
+///
+/// Puts the Contributor with `username`, in any case, back in review, so their saves are Pending from the next one on,
+/// until an Accept reaches the threshold again or a Moderator promotes them. For Moderators and Admins. See ADR 0013
+#[utoipa::path(
+    post,
+    path = "/contributors/{username}/demote",
+    params(("username" = String, Path, description = "Their username, in any case")),
+    security(("bearer" = [])),
+    responses(
+        (status = 204, description = "They're in review"),
+        (status = 401, description = "No valid token was sent", body = ErrorBody),
+        (status = 403, description = "You may not Demote them: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed`", body = ErrorBody),
+        (status = 404, description = "No Contributor has this username", body = ErrorBody),
+    ),
+)]
+pub async fn demote_contributor(
+    State(db): State<PgPool>,
+    SavingContributor(_, role): SavingContributor,
+    Path(username): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    role.at_least(Role::Moderator)?;
+    // As for promoting
+    let updated = sqlx::query!(
+        "UPDATE contributor SET review_passed_at = NULL
+         WHERE lower(username) = lower($1) AND auth_user_id IS NOT NULL",
+        username,
+    )
+    .execute(&db)
+    .await?;
+    no_content_if_any(updated.rows_affected())
+}
+
+/// `204` when a Contributor's row was `updated`, or `404` when none was.
+fn no_content_if_any(updated: u64) -> Result<StatusCode, ApiError> {
+    match updated {
+        0 => Err(ApiError::NotFound("Contributor")),
+        _ => Ok(StatusCode::NO_CONTENT),
+    }
 }
 
 #[cfg(test)]
