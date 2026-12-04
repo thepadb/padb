@@ -84,6 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = padb_api::InternalConfig {
         tokens,
         terms_version: padb_api::CURRENT_TERMS_VERSION.to_owned(),
+        review_threshold: review_threshold()?,
     };
 
     let db = connect().await?;
@@ -104,6 +105,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_graceful_shutdown(shutdown()),
     )?;
     Ok(())
+}
+
+/// `REVIEW_THRESHOLD`, a whole number of at least 1, or the default when it is unset. See ADR 0013
+fn review_threshold() -> Result<i64, String> {
+    match env::var("REVIEW_THRESHOLD") {
+        Err(_) => Ok(padb_api::DEFAULT_REVIEW_THRESHOLD),
+        Ok(value) => value
+            .parse()
+            .ok()
+            .filter(|threshold| *threshold >= 1)
+            .ok_or_else(|| {
+                format!("REVIEW_THRESHOLD is not a whole number of at least 1 ({value})")
+            }),
+    }
 }
 
 fn database_url() -> Result<String, &'static str> {

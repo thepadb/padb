@@ -29,6 +29,17 @@ pub fn internal_router_with_terms(db: PgPool, terms_version: &str) -> Router {
     )
 }
 
+/// The internal router, as `internal_router` but leaving review once Accepted exceeds Rejected by `review_threshold`.
+pub fn internal_router_with_threshold(db: PgPool, review_threshold: i64) -> Router {
+    padb_api::internal_router(
+        db,
+        padb_api::InternalConfig {
+            review_threshold,
+            ..tokens::config()
+        },
+    )
+}
+
 /// `args` as a command's arguments, as `std::env::args` gives them.
 pub fn args(args: &[&str]) -> Vec<String> {
     args.iter().map(|arg| (*arg).to_owned()).collect()

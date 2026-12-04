@@ -8,6 +8,8 @@ use serde::Serialize;
 pub const ISSUER: &str = "http://website.test";
 pub const AUDIENCE: &str = "padb-internal-api";
 pub const TERMS_VERSION: &str = "2026-12-01";
+/// How far Accepted must exceed Rejected to leave review, as the API defaults to.
+pub const REVIEW_THRESHOLD: i64 = 10;
 pub const KEY_ID: &str = "test-key";
 
 /// Signs tokens in tests only; the API is given its public half.
@@ -36,6 +38,7 @@ pub fn config() -> InternalConfig {
     InternalConfig {
         tokens: token_check(Keys::Fixed(jwks())),
         terms_version: TERMS_VERSION.to_owned(),
+        review_threshold: REVIEW_THRESHOLD,
     }
 }
 
