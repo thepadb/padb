@@ -42,7 +42,7 @@ Every page renders inside `Shell` (`src/components/shell.tsx`), applied once in 
 * **Footer**: licences and the link to the running commit (ADR 0011).
 * A "Skip to content" link, the first thing focused, moves focus to the sheet.
 
-The not found page renders inside the shell with a link home, so a bad link never strands anyone.
+The not found page renders inside the shell with a link home, so a bad link never strands anyone. A Removed record's page is the same, answered `410` as the API does, its `h1` "Removed" and its note "This Park was removed on {day}. The link is right, but it’s gone for good." (`Removed` in `src/components/not-found.tsx`), so a stored link is told apart from a wrong one (ADR 0012).
 
 ## Mobile
 

@@ -1,9 +1,8 @@
-import { createRootRoute, HeadContent, Link, Outlet, redirect, Scripts } from '@tanstack/react-router';
-import { cn } from 'cn';
+import { createRootRoute, HeadContent, Outlet, redirect, Scripts } from '@tanstack/react-router';
 import { BrowseTree, BrowseTreePages, getTreeParks } from '@/components/browse-tree';
+import { NotFound } from '@/components/not-found';
 import { Shell } from '@/components/shell';
 import { TermsGateProvider } from '@/components/terms-gate';
-import { pageHeading, textLink, touchTarget } from '@/components/text';
 import { getViewer } from '@/lib/session';
 import { needsTerms } from '@/lib/viewer';
 import appCss from '@/styles.css?url';
@@ -55,19 +54,5 @@ function RootDocument() {
                 <Scripts />
             </body>
         </html>
-    );
-}
-
-function NotFound() {
-    return (
-        <>
-            <h1 className={pageHeading}>Not found</h1>
-            <p className="mt-2 text-muted-foreground">There is nothing at this address. The link may be wrong.</p>
-            <p className="mt-6">
-                <Link to="/" className={cn(textLink, touchTarget)}>
-                    Go to the home page
-                </Link>
-            </p>
-        </>
     );
 }
