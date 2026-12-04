@@ -260,3 +260,29 @@ pub async fn feed_entries(db: &PgPool) -> Vec<(String, Uuid)> {
         .await
         .unwrap()
 }
+
+/// `padb-api admin` as the maintainer runs it, against `db`: what it printed and whether it succeeded.
+pub async fn run_admin_binary(db: &PgPool, args: &[&str]) -> (bool, String) {
+    let name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    // The test database sits beside the one at `DATABASE_URL`, on the same server
+    let server = std::env::var("DATABASE_URL").unwrap();
+    let (server, _) = server.rsplit_once('/').unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_padb-api"))
+        .arg("admin")
+        .args(args)
+        .env("DATABASE_URL", format!("{server}/{name}"))
+        .output()
+        .unwrap();
+    let printed = if output.status.success() {
+        output.stdout
+    } else {
+        output.stderr
+    };
+    (
+        output.status.success(),
+        String::from_utf8(printed).unwrap().trim_end().to_owned(),
+    )
+}

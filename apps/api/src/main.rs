@@ -2,7 +2,7 @@
 //!
 //! `padb-api openapi public` or `padb-api openapi internal` prints that OpenAPI document instead, for generating clients.
 //! `padb-api system ...` saves the JSON on standard input as the system Contributor, for imports and seeding (`padb_api::system`).
-//! `padb-api admin ...` sets a Contributor's role, or bans or unbans them (`padb_api::admin`).
+//! `padb-api admin ...` sets a Contributor's role, bans or unbans them, or Deletes a Park (`padb_api::admin`).
 
 use std::env;
 use std::io::Read;

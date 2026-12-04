@@ -19,7 +19,7 @@ async fn insert(db: &PgPool, columns: &str, values: &str) -> bool {
 
 #[sqlx::test]
 async fn allowed_states_are_stored(db: PgPool) {
-    let allowed: [(&str, &str, &str); 9] = [
+    let allowed: [(&str, &str, &str); 10] = [
         ("Pending", "", ""),
         ("Accepted automatically", ", accepted_at", ", now()"),
         (
@@ -57,6 +57,11 @@ async fn allowed_states_are_stored(db: PgPool) {
             ", accepted_at, rejected_at, rejected_by, kept_fields",
             &format!(", now() - interval '1 day', now(), {SYSTEM}, '{{name}}'"),
         ),
+        (
+            "Rejected, then erased by a Delete",
+            ", rejected_at, rejected_by, erased_at, erased_by",
+            &format!(", now(), {SYSTEM}, now(), {SYSTEM}"),
+        ),
     ];
     for (state, columns, values) in allowed {
         assert!(insert(&db, columns, values).await, "{state} was refused");
@@ -65,7 +70,7 @@ async fn allowed_states_are_stored(db: PgPool) {
 
 #[sqlx::test]
 async fn other_states_are_refused(db: PgPool) {
-    let refused: [(&str, &str, &str); 8] = [
+    let refused: [(&str, &str, &str); 10] = [
         (
             "Accepted by someone with no acceptance time",
             ", accepted_by",
@@ -101,6 +106,13 @@ async fn other_states_are_refused(db: PgPool) {
             "Kept fields when Rejected while Pending",
             ", rejected_at, rejected_by, kept_fields",
             &format!(", now(), {SYSTEM}, '{{name}}'"),
+        ),
+        // Erased by a Delete, which records who and when together
+        ("Erasure time with no eraser", ", erased_at", ", now()"),
+        (
+            "Eraser with no erasure time",
+            ", erased_by",
+            &format!(", {SYSTEM}"),
         ),
     ];
     for (state, columns, values) in refused {
