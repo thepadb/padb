@@ -149,10 +149,10 @@ ban username:
 unban username:
     cargo run --quiet -p padb-api -- admin unban {{ quote(username) }}
 
-# Delete a Park that should never have existed (spam, legal takedown, personal data) as an Admin: it's Removed and its Revisions' content erased, e.g. `just delete-park 0193... coaster_fan`
+# Delete a Park that should never have existed as an Admin, with an optional public reason: it's Removed and its Revisions' content erased, e.g. `just delete-park 0193... coaster_fan "Legal takedown"`
 [group("Admin")]
-delete-park id username:
-    cargo run --quiet -p padb-api -- admin delete park {{ quote(id) }} --as {{ quote(username) }}
+delete-park id username reason="":
+    cargo run --quiet -p padb-api -- admin delete park {{ quote(id) }} --as {{ quote(username) }} {{ if reason == "" { "" } else { "--reason " + quote(reason) } }}
 
 
 ##### Docker #####

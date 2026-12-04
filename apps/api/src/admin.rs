@@ -10,7 +10,7 @@ use crate::review;
 use crate::revision::{RevisionId, RevisionState};
 
 /// How to call `padb-api admin`.
-const USAGE: &str = "padb-api admin set-role <username> <role>\npadb-api admin promote <username>\npadb-api admin ban <username>\npadb-api admin unban <username>\npadb-api admin delete park <id> --as <username>";
+const USAGE: &str = "padb-api admin set-role <username> <role>\npadb-api admin promote <username>\npadb-api admin ban <username>\npadb-api admin unban <username>\npadb-api admin delete park <id> --as <username> [--reason <reason>]";
 
 /// The `role` enum's values, from least to most trusted.
 pub const ROLES: [&str; 4] = ["contributor", "trusted_contributor", "moderator", "admin"];
@@ -25,8 +25,9 @@ pub const ROLES: [&str; 4] = ["contributor", "trusted_contributor", "moderator",
 /// * `ban <username>` refuses their every write from the next one on, with no new sign-in needed, since each write
 ///   checks. Banning again keeps when they were first banned.
 /// * `unban <username>` lets them write again.
-/// * `delete park <id> --as <username>` Deletes the Park `id` as the Admin `username`: Rejects its creation, unless
-///   Rejected already, which Removes it, then erases the content of every Revision of it. See ADR 0003 and ADR 0012
+/// * `delete park <id> --as <username> [--reason <reason>]` Deletes the Park `id` as the Admin `username`: Rejects its
+///   creation, unless Rejected already, which Removes it, then erases the content of every Revision of it, leaving
+///   `reason`, which is public, as the creation's `rejected_reason`. See ADR 0003 and ADR 0012
 pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
     match args {
         [command, username, role] if command == "set-role" => {
@@ -80,9 +81,14 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
             .map_err(|error| error.to_string())?;
             Ok(format!("{} is no longer banned", found.username))
         }
-        [command, kind, id, flag, username]
+        [command, kind, id, flag, username, rest @ ..]
             if command == "delete" && kind == "park" && flag == "--as" =>
         {
+            let reason = match rest {
+                [] => None,
+                [flag, reason] if flag == "--reason" => deletion_reason(reason)?,
+                _ => return Err(format!("unknown command; use one of:\n{USAGE}")),
+            };
             let admin = named(db, username).await?;
             if admin.role != Role::Admin {
                 return Err(format!("{} is not an Admin", admin.username));
@@ -92,17 +98,35 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
                 return Err(format!("{} is banned", admin.username));
             }
             let id: Uuid = id.parse().map_err(|_| format!("{id:?} is not an ID"))?;
-            delete_park(db, ParkId::from(id), admin.id).await?;
+            delete_park(db, ParkId::from(id), admin.id, reason.as_deref()).await?;
             Ok(format!("Park {id} is Deleted"))
         }
         _ => Err(format!("unknown command; use one of:\n{USAGE}")),
     }
 }
 
+/// `reason` trimmed, None if blank, or refused when longer than a Rejection's reason may be.
+fn deletion_reason(reason: &str) -> Result<Option<String>, String> {
+    let reason = reason.trim();
+    if reason.chars().count() > review::MAX_REASON_LENGTH {
+        return Err(format!(
+            "the reason is too long; use at most {} characters",
+            review::MAX_REASON_LENGTH
+        ));
+    }
+    Ok(Some(reason.to_owned()).filter(|reason| !reason.is_empty()))
+}
+
 /// Deletes the Park `id` as the Admin `admin`, in one transaction: Rejects its creation unless Rejected already, which
 /// Removes the Park if it was Accepted, then empties `changes` and `rejected_reason` on every Revision of it, recording
-/// who erased them and when. Deleting again keeps the first erasure. See ADR 0003 and ADR 0012
-async fn delete_park(db: &PgPool, id: ParkId, admin: ContributorId) -> Result<(), String> {
+/// who erased them and when, and leaves `reason` as the creation's public `rejected_reason`. Deleting again keeps the
+/// first erasure. See ADR 0003 and ADR 0012
+async fn delete_park(
+    db: &PgPool,
+    id: ParkId,
+    admin: ContributorId,
+    reason: Option<&str>,
+) -> Result<(), String> {
     let to_message = |error: sqlx::Error| error.to_string();
     let mut tx = db.begin().await.map_err(to_message)?;
     // Every Revision of it, held until the Delete ends, so a concurrent Accept or Reject waits, then finds the Park
@@ -129,11 +153,13 @@ async fn delete_park(db: &PgPool, id: ParkId, admin: ContributorId) -> Result<()
             .map_err(to_message)?;
     }
     sqlx::query!(
-        "UPDATE revision SET changes = '{}', rejected_reason = NULL,
+        "UPDATE revision SET changes = '{}', rejected_reason = CASE WHEN id = $3 THEN $4 END,
              erased_by = coalesce(erased_by, $2), erased_at = coalesce(erased_at, clock_timestamp())
          WHERE record_type = 'park' AND record_id = $1",
         id as _,
         admin as _,
+        creation.id,
+        reason,
     )
     .execute(&mut *tx)
     .await
