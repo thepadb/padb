@@ -198,8 +198,9 @@ export interface paths {
         };
         /**
          * List Revisions for review
-         * @description Pending Revisions, oldest first, each with its record, its Contributor and their counts, what it changes, and the
-         *     record as it is now. For Trusted Contributors and above. See ADR 0012 and ADR 0013
+         * @description Pending Revisions, oldest first, or recent Accepted ones, most recently Accepted first, each with its record, its
+         *     Contributor and their counts, what it changes, and the record as it is now. For Trusted Contributors and above. See
+         *     ADR 0012 and ADR 0013
          */
         get: operations["list_revisions"];
         put?: never;
@@ -244,9 +245,11 @@ export interface paths {
         put?: never;
         /**
          * Reject a Revision
-         * @description Rejects a Pending Revision, so it's never applied: it changes no record and writes no Change Feed entry. For
-         *     Trusted Contributors and above, or its own Contributor, Withdrawing it, whatever their role. An optional `reason` is
-         *     public. See ADR 0012 and ADR 0013
+         * @description Rejects a Revision, with an optional public `reason`. A Pending one is never applied: it changes no record and writes
+         *     no Change Feed entry. An Accepted one has the fields it applied set back to their values before it, except any
+         *     changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. No Revision
+         *     is written, and a Change Feed entry is when anything was set back. For Trusted Contributors and above, or a Pending
+         *     Revision's own Contributor, Withdrawing it, whatever their role. See ADR 0011, ADR 0012 and ADR 0013
          */
         post: operations["reject_revision"];
         delete?: never;
@@ -328,11 +331,16 @@ export interface components {
              * @description Their Revisions Accepted and not later Rejected
              */
             accepted: number;
+            /**
+             * @description Whether they have an account, so can be promoted or Demoted: not the system Contributor, nor a
+             *     deleted one
+             */
+            has_account: boolean;
             /** @description Whether their saves are Pending: they haven't passed review, or were returned to it. See ADR 0013 */
             in_review: boolean;
             /**
              * Format: int64
-             * @description Their Revisions Rejected by someone else; withdrawn ones aren't counted
+             * @description Their Revisions Rejected, except those they Withdrew
              */
             rejected: number;
             username: string;
@@ -588,11 +596,15 @@ export interface components {
              * @description UUIDv7. See ADR 0008
              */
             id: string;
+            /** @description For an Accepted Revision, the fields not set back, as they'd changed since; empty for a Pending one */
+            kept_fields: string[];
             /** @description Always `rejected` */
             state: components["schemas"]["RevisionState"];
         };
         /** @description A Revision as a reviewer sees it: what it changes, beside the record as it is now. */
         RevisionForReview: {
+            /** @description When it was Accepted, in UTC; null while Pending */
+            accepted_at: string | null;
             /**
              * @description Each changed field's value before the save (`from`, null on creation) and the value it proposes (`to`); lists
              *     entry by entry. See ADR 0012
@@ -607,9 +619,17 @@ export interface components {
              * @description UUIDv7. See ADR 0008
              */
             id: string;
+            /**
+             * @description For an Accepted Revision, the fields Rejecting now would leave as they are, as changed since, named as the keys
+             *     of `changes`; empty for a Pending one, and for a creation. See ADR 0012
+             */
+            kept_fields: string[];
             record: components["schemas"]["RevisionRecord"];
             state: components["schemas"]["RevisionState"];
-            /** @description The fields Accepting now would skip, as changed since it was made, named as the keys of `changes`. See ADR 0012 */
+            /**
+             * @description Named as the keys of `changes`: for a Pending Revision, the fields Accepting now would skip, as changed since it
+             *     was made; for an Accepted one, those it skipped when Accepted, so never applied. See ADR 0012
+             */
             superseded_fields: string[];
         };
         /** @description One page of Revisions for review. */
@@ -1232,7 +1252,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Which Revisions to list */
-                state: "pending";
+                state: "pending" | "accepted";
                 /** @description The `next` cursor from the previous page; leave out for the first page */
                 after?: string;
                 /** @description How many Revisions to return */
@@ -1393,7 +1413,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description It isn't Pending */
+            /** @description It's been Rejected already, it's an Accepted creation, which can't be Rejected yet, or its record has been removed */
             409: {
                 headers: {
                     [name: string]: unknown;

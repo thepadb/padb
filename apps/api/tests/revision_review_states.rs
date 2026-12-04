@@ -19,7 +19,7 @@ async fn insert(db: &PgPool, columns: &str, values: &str) -> bool {
 
 #[sqlx::test]
 async fn allowed_states_are_stored(db: PgPool) {
-    let allowed: [(&str, &str, &str); 8] = [
+    let allowed: [(&str, &str, &str); 9] = [
         ("Pending", "", ""),
         ("Accepted automatically", ", accepted_at", ", now()"),
         (
@@ -52,6 +52,11 @@ async fn allowed_states_are_stored(db: PgPool) {
             ", accepted_at, superseded_fields",
             ", now(), '{name}'",
         ),
+        (
+            "Accepted, later Rejected, with fields kept",
+            ", accepted_at, rejected_at, rejected_by, kept_fields",
+            &format!(", now() - interval '1 day', now(), {SYSTEM}, '{{name}}'"),
+        ),
     ];
     for (state, columns, values) in allowed {
         assert!(insert(&db, columns, values).await, "{state} was refused");
@@ -60,7 +65,7 @@ async fn allowed_states_are_stored(db: PgPool) {
 
 #[sqlx::test]
 async fn other_states_are_refused(db: PgPool) {
-    let refused: [(&str, &str, &str); 6] = [
+    let refused: [(&str, &str, &str); 8] = [
         (
             "Accepted by someone with no acceptance time",
             ", accepted_by",
@@ -86,6 +91,16 @@ async fn other_states_are_refused(db: PgPool) {
             "Superseded fields while Pending",
             ", superseded_fields",
             ", '{name}'",
+        ),
+        (
+            "Kept fields while Accepted",
+            ", accepted_at, kept_fields",
+            ", now(), '{name}'",
+        ),
+        (
+            "Kept fields when Rejected while Pending",
+            ", rejected_at, rejected_by, kept_fields",
+            &format!(", now(), {SYSTEM}, '{{name}}'"),
         ),
     ];
     for (state, columns, values) in refused {

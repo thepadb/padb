@@ -45,7 +45,7 @@ async fn the_queue_lists_pending_revisions_oldest_first_with_all_a_reviewer_need
     );
     assert_eq!(
         update["contributor"],
-        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0, "in_review": true })
+        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0, "in_review": true, "has_account": true })
     );
     assert_eq!(
         update["changes"],
@@ -201,7 +201,7 @@ async fn the_queue_counts_each_contributors_accepted_and_rejected_revisions(db: 
     assert_eq!(page["revisions"].as_array().unwrap().len(), 1, "{page}");
     assert_eq!(
         page["revisions"][0]["contributor"],
-        json!({ "username": NEWCOMER, "accepted": 2, "rejected": 2, "in_review": true })
+        json!({ "username": NEWCOMER, "accepted": 2, "rejected": 2, "in_review": true, "has_account": true })
     );
 }
 
@@ -733,7 +733,10 @@ async fn a_trusted_contributor_rejects_a_pending_revision_with_a_reason(db: PgPo
     .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body, json!({ "id": revision, "state": "rejected" }));
+    assert_eq!(
+        body,
+        json!({ "id": revision, "state": "rejected", "kept_fields": [] })
+    );
     // Never applied, and nothing public changed
     assert_eq!(public_park(&db, park).await.1["country"], "GB");
     assert_eq!(feed_entries(&db).await.len(), feed_before);
@@ -768,7 +771,7 @@ async fn a_contributor_withdraws_their_own_pending_revision(db: PgPool) {
     let (_, page) = queue_as(&db, MODERATOR).await;
     assert_eq!(
         page["revisions"][0]["contributor"],
-        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0, "in_review": true })
+        json!({ "username": NEWCOMER, "accepted": 0, "rejected": 0, "in_review": true, "has_account": true })
     );
 }
 
@@ -810,7 +813,7 @@ async fn only_trusted_contributors_and_above_reject_others_revisions(db: PgPool)
 }
 
 #[sqlx::test]
-async fn only_pending_revisions_are_rejected_here(db: PgPool) {
+async fn a_rejected_revision_is_not_rejected_again(db: PgPool) {
     cast(&db).await;
     let park = id_of(&live_park(&db, alton_towers()).await);
     let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
@@ -829,21 +832,12 @@ async fn only_pending_revisions_are_rejected_here(db: PgPool) {
         StatusCode::CONFLICT
     );
 
-    // Rejecting an Accepted Revision isn't here yet (#89), so it's refused, and left as it is
-    let accepted = pending_update(&db, park, json!({ "country": "FR" })).await;
-    assert_eq!(accept_as(&db, MODERATOR, accepted).await.0, StatusCode::OK);
-    assert_eq!(
-        reject_as(&db, ADMIN, accepted, json!({})).await.0,
-        StatusCode::CONFLICT
-    );
-    assert_eq!(public_park(&db, park).await.1["country"], "FR");
-
     let (status, _) = reject_as(&db, ADMIN, Uuid::now_v7(), json!({})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test]
-async fn a_concurrent_accept_and_reject_settle_one_way(db: PgPool) {
+async fn a_concurrent_accept_and_reject_leave_it_rejected_and_the_park_as_it_was(db: PgPool) {
     cast(&db).await;
     let park = id_of(&live_park(&db, alton_towers()).await);
     let revision = pending_update(&db, park, json!({ "country": "IE" })).await;
@@ -877,22 +871,16 @@ async fn a_concurrent_accept_and_reject_settle_one_way(db: PgPool) {
     }
     holder.commit().await.unwrap();
 
+    // Rejected first, the Accept is refused; Accepted first, the Rejection sets it back. Either way it ends Rejected,
+    // and the Park as it was
     let (accepted, rejected) = (accept.await.unwrap(), reject.await.unwrap());
-    let state = &revisions_of(&db, NEWCOMER).await[0]["state"];
-    let country = &public_park(&db, park).await.1["country"];
-    if accepted == StatusCode::OK {
-        assert_eq!(rejected, StatusCode::CONFLICT);
-        assert_eq!(
-            (state.as_str(), country.as_str()),
-            (Some("accepted"), Some("IE"))
-        );
-    } else {
-        assert_eq!((accepted, rejected), (StatusCode::CONFLICT, StatusCode::OK));
-        assert_eq!(
-            (state.as_str(), country.as_str()),
-            (Some("rejected"), Some("GB"))
-        );
-    }
+    assert_eq!(rejected, StatusCode::OK);
+    assert!(
+        accepted == StatusCode::OK || accepted == StatusCode::CONFLICT,
+        "{accepted}"
+    );
+    assert_eq!(revisions_of(&db, NEWCOMER).await[0]["state"], "rejected");
+    assert_eq!(public_park(&db, park).await.1["country"], "GB");
 }
 
 #[sqlx::test]

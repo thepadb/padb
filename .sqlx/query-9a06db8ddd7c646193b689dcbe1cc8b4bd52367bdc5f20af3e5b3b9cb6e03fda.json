@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.record_id, r.contributor_id AS \"contributor_id: ContributorId\", r.state, r.schema_version,\n             r.changes AS \"changes: JsonColumn<ParkChanges>\", r.superseded_fields,\n             NOT EXISTS (\n                 SELECT FROM revision earlier\n                 WHERE earlier.record_type = r.record_type AND earlier.record_id = r.record_id AND earlier.id < r.id\n             ) AS \"creation!\"\n         FROM revision r WHERE r.id = $1\n         FOR UPDATE OF r",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "record_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "contributor_id: ContributorId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "contributor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "schema_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "schema_version"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "changes: JsonColumn<ParkChanges>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "changes"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "superseded_fields",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "superseded_fields"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "creation!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "9a06db8ddd7c646193b689dcbe1cc8b4bd52367bdc5f20af3e5b3b9cb6e03fda"
+}

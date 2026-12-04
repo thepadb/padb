@@ -55,7 +55,7 @@ impl fmt::Display for ParkId {
 }
 
 /// A single fixed site with attractions.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Park {
     /// UUIDv7. See ADR 0008
     #[schema(value_type = Uuid)]
@@ -537,6 +537,107 @@ pub(crate) async fn accept_changes(
     Ok(superseded)
 }
 
+/// Sets the fields of the Park `id` that the Accepted Revision `revision` applied back to their values before it, inside
+/// the Rejection's transaction, which holds the Revision's row: the Park's row is held too, so no save or Accept changes
+/// it meanwhile. `changes` are the Revision's, and `superseded` the fields it skipped when Accepted, so never applied.
+/// Any field changed since is left as it is; returns their names, in the order of `changes`. Writes no Revision, and a
+/// Change Feed entry when anything was set back. See ADR 0011 and ADR 0012
+///
+/// Refused with `409` when the Park has since been removed.
+pub(crate) async fn reject_changes(
+    tx: &mut Transaction<'_, Postgres>,
+    revision: RevisionId,
+    id: ParkId,
+    changes: &ParkChanges,
+    superseded: &[String],
+) -> Result<Vec<String>, ApiError> {
+    let current = lock_park(tx, id).await?.ok_or_else(|| {
+        ApiError::Conflict(
+            None,
+            "This Park has been removed since, so there's nothing to set back.".to_owned(),
+        )
+    })?;
+    let (undo, kept) = undo_changes(tx, revision, &current, changes, superseded).await?;
+    if !undo.is_empty() {
+        apply_changes(tx, id, Some(&current), &undo).await?;
+        record_change(tx, id).await?;
+    }
+    Ok(kept)
+}
+
+/// How Rejecting the Accepted Revision `revision`, whose `changes` skipped `superseded` when Accepted, would set the Park
+/// as it is now (`current`) back: the changes that undo what it applied, worked out against `current`, and the fields
+/// it would leave as they are, as changed since, named as `superseded_fields` stores them, in the order of `changes`. A
+/// field counts as changed since when it's no longer as the Revision left it, or a later Revision changed it. Exact
+/// inside a transaction holding the Park's row. See ADR 0012
+pub(crate) async fn undo_changes(
+    db: &mut PgConnection,
+    revision: RevisionId,
+    current: &Park,
+    changes: &ParkChanges,
+    superseded: &[String],
+) -> Result<(ParkChanges, Vec<String>), sqlx::Error> {
+    let since = fields_changed_since(db, revision, current.id).await?;
+    // Superseded fields were never applied, so have nothing to undo or keep
+    let applied = |field: &str| !superseded.iter().any(|skipped| skipped == field);
+    let untouched = |field: &str| applied(field) && !since.iter().any(|changed| changed == field);
+    // Each field's undoing, when it's still as the Revision left it and nothing changed it since
+    let name = changes
+        .name
+        .as_ref()
+        .filter(|change| change.to.as_ref() == Some(&current.name) && untouched("name"))
+        .map(FieldChange::reversed);
+    let country = changes
+        .country
+        .as_ref()
+        .filter(|change| change.to.as_ref() == Some(&current.country) && untouched("country"))
+        .map(FieldChange::reversed);
+    let status_history = changes
+        .status_history
+        .as_ref()
+        .filter(|_| untouched("status_history"))
+        .and_then(|change| change.reverted_from(&current.status_history))
+        .and_then(|before| StatusHistoryChange::between(&current.status_history, &before));
+    let name_history = changes
+        .name_history
+        .as_ref()
+        .filter(|_| untouched("name_history"))
+        .and_then(|change| change.reverted_from(&current.name_history))
+        .and_then(|before| NameHistoryChange::between(&current.name_history, &before));
+    let areas = changes
+        .areas
+        .as_ref()
+        .filter(|_| untouched("areas"))
+        .map(AreasChange::reversed)
+        .filter(|undo| undo.fits(&current.areas));
+    // The name is copied from the last entry of the Name History, so the two go together. See ADR 0018
+    let names_undone = (changes.name.is_none() || !applied("name") || name.is_some())
+        && (changes.name_history.is_none() || !applied("name_history") || name_history.is_some());
+    let (name, name_history) = if names_undone {
+        (name, name_history)
+    } else {
+        (None, None)
+    };
+    let undo = ParkChanges {
+        name,
+        country,
+        status_history,
+        name_history,
+        areas,
+    };
+
+    let mut kept = Vec::new();
+    macro_rules! kept {
+        ($($field:ident),*) => {$(
+            if changes.$field.is_some() && applied(stringify!($field)) && undo.$field.is_none() {
+                kept.push(stringify!($field).to_owned());
+            }
+        )*};
+    }
+    kept!(name, country, status_history, name_history, areas);
+    Ok((undo, kept))
+}
+
 /// Which of `changes`, the Pending Revision `revision`'s to the Park `id` as it is now (`current`), Accepting would skip
 /// as Superseded: what it changed from no longer fits, or a later Revision changed it. Named as `superseded_fields`
 /// stores them, in the order of `changes`. See ADR 0012
@@ -582,7 +683,8 @@ pub(crate) async fn superseded_fields(
 }
 
 /// The fields of the Park `id` that a Revision changed after `revision` was made, applied when saved or since Accepted,
-/// or set back by a Rejection since. Exact inside a transaction holding the Park's row. See ADR 0012
+/// or set back by a Rejection since; fields a Rejection left as they were aren't. Exact inside a transaction holding the
+/// Park's row. See ADR 0012
 async fn fields_changed_since(
     db: &mut PgConnection,
     revision: RevisionId,
@@ -600,7 +702,7 @@ async fn fields_changed_since(
              AND NOT field = ANY(later.superseded_fields)
              AND ((later.accepted_by IS NULL AND later.id > made.id)
                  OR (later.accepted_by IS NOT NULL AND later.accepted_at >= uuid_extract_timestamp(made.id))
-                 OR later.rejected_at >= uuid_extract_timestamp(made.id))"#,
+                 OR (later.rejected_at >= uuid_extract_timestamp(made.id) AND NOT field = ANY(later.kept_fields)))"#,
         revision as _,
         id as _,
     )
