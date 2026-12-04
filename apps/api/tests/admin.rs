@@ -4,7 +4,9 @@ mod common;
 
 use axum::http::StatusCode;
 use common::tokens::token;
-use common::{add_contributor, add_contributor_in_review, internal_router, post_json_as};
+use common::{
+    add_contributor, add_contributor_in_review, internal_router, post_json_as, run_admin_binary,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -166,32 +168,6 @@ async fn set_role_offers_every_role(db: PgPool) {
     assert_eq!(roles, padb_api::admin::ROLES);
 }
 
-/// The binary, as the maintainer runs it, against `db`: what it printed and whether it succeeded.
-async fn run_binary(db: &PgPool, args: &[&str]) -> (bool, String) {
-    let name: String = sqlx::query_scalar("SELECT current_database()")
-        .fetch_one(db)
-        .await
-        .unwrap();
-    // The test database sits beside the one at `DATABASE_URL`, on the same server
-    let server = std::env::var("DATABASE_URL").unwrap();
-    let (server, _) = server.rsplit_once('/').unwrap();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_padb-api"))
-        .arg("admin")
-        .args(args)
-        .env("DATABASE_URL", format!("{server}/{name}"))
-        .output()
-        .unwrap();
-    let printed = if output.status.success() {
-        output.stdout
-    } else {
-        output.stderr
-    };
-    (
-        output.status.success(),
-        String::from_utf8(printed).unwrap().trim_end().to_owned(),
-    )
-}
-
 #[sqlx::test]
 async fn the_binary_runs_each_command(db: PgPool) {
     add_contributor(&db, "user-1", "coaster_fan").await;
@@ -203,11 +179,11 @@ async fn the_binary_runs_each_command(db: PgPool) {
         (&["ban", "coaster_fan"], "coaster_fan is banned"),
         (&["unban", "coaster_fan"], "coaster_fan is no longer banned"),
     ] {
-        assert_eq!(run_binary(&db, args).await, (true, said.to_owned()));
+        assert_eq!(run_admin_binary(&db, args).await, (true, said.to_owned()));
     }
     assert_eq!(role_of(&db, "coaster_fan").await, "admin");
     assert_eq!(
-        run_binary(&db, &["ban", "nobody"]).await,
+        run_admin_binary(&db, &["ban", "nobody"]).await,
         (
             false,
             "no Contributor has the username \"nobody\"".to_owned()

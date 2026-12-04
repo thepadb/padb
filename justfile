@@ -149,6 +149,11 @@ ban username:
 unban username:
     cargo run --quiet -p padb-api -- admin unban {{ quote(username) }}
 
+# Delete a Park that should never have existed (spam, legal takedown, personal data) as an Admin: it's Removed and its Revisions' content erased, e.g. `just delete-park 0193... coaster_fan`
+[group("Admin")]
+delete-park id username:
+    cargo run --quiet -p padb-api -- admin delete park {{ quote(id) }} --as {{ quote(username) }}
+
 
 ##### Docker #####
 

@@ -1,11 +1,16 @@
-//! The maintainer's commands for roles, review and bans, from `padb-api admin`, until moderation has a UI: only in-process,
-//! never over HTTP. See ADR 0013 and ADR 0014
+//! The maintainer's commands for roles, review, bans and Deletes, from `padb-api admin`, until moderation has a UI: only
+//! in-process, never over HTTP. See ADR 0003, ADR 0013 and ADR 0014
 
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::contributor::{ContributorId, Role};
+use crate::parks::{self, ParkId};
+use crate::review;
+use crate::revision::{RevisionId, RevisionState};
+
 /// How to call `padb-api admin`.
-const USAGE: &str = "padb-api admin set-role <username> <role>\npadb-api admin promote <username>\npadb-api admin ban <username>\npadb-api admin unban <username>";
+const USAGE: &str = "padb-api admin set-role <username> <role>\npadb-api admin promote <username>\npadb-api admin ban <username>\npadb-api admin unban <username>\npadb-api admin delete park <id> --as <username>";
 
 /// The `role` enum's values, from least to most trusted.
 pub const ROLES: [&str; 4] = ["contributor", "trusted_contributor", "moderator", "admin"];
@@ -20,6 +25,8 @@ pub const ROLES: [&str; 4] = ["contributor", "trusted_contributor", "moderator",
 /// * `ban <username>` refuses their every write from the next one on, with no new sign-in needed, since each write
 ///   checks. Banning again keeps when they were first banned.
 /// * `unban <username>` lets them write again.
+/// * `delete park <id> --as <username>` Deletes the Park `id` as the Admin `username`: Rejects its creation, unless
+///   Rejected already, which Removes it, then erases the content of every Revision of it. See ADR 0003 and ADR 0012
 pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
     match args {
         [command, username, role] if command == "set-role" => {
@@ -32,7 +39,7 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
             let found = named(db, username).await?;
             sqlx::query!(
                 "UPDATE contributor SET role = $2::text::role WHERE id = $1",
-                found.id,
+                found.id as _,
                 role,
             )
             .execute(db)
@@ -44,7 +51,7 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
             let found = named(db, username).await?;
             sqlx::query!(
                 "UPDATE contributor SET review_passed_at = coalesce(review_passed_at, now()) WHERE id = $1",
-                found.id,
+                found.id as _,
             )
             .execute(db)
             .await
@@ -55,7 +62,7 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
             let found = named(db, username).await?;
             sqlx::query!(
                 "UPDATE contributor SET banned_at = coalesce(banned_at, now()) WHERE id = $1",
-                found.id,
+                found.id as _,
             )
             .execute(db)
             .await
@@ -66,21 +73,80 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
             let found = named(db, username).await?;
             sqlx::query!(
                 "UPDATE contributor SET banned_at = NULL WHERE id = $1",
-                found.id,
+                found.id as _,
             )
             .execute(db)
             .await
             .map_err(|error| error.to_string())?;
             Ok(format!("{} is no longer banned", found.username))
         }
+        [command, kind, id, flag, username]
+            if command == "delete" && kind == "park" && flag == "--as" =>
+        {
+            let admin = named(db, username).await?;
+            if admin.role != Role::Admin {
+                return Err(format!("{} is not an Admin", admin.username));
+            }
+            // As every write over HTTP checks. See ADR 0013
+            if admin.banned {
+                return Err(format!("{} is banned", admin.username));
+            }
+            let id: Uuid = id.parse().map_err(|_| format!("{id:?} is not an ID"))?;
+            delete_park(db, ParkId::from(id), admin.id).await?;
+            Ok(format!("Park {id} is Deleted"))
+        }
         _ => Err(format!("unknown command; use one of:\n{USAGE}")),
     }
 }
 
+/// Deletes the Park `id` as the Admin `admin`, in one transaction: Rejects its creation unless Rejected already, which
+/// Removes the Park if it was Accepted, then empties `changes` and `rejected_reason` on every Revision of it, recording
+/// who erased them and when. Deleting again keeps the first erasure. See ADR 0003 and ADR 0012
+async fn delete_park(db: &PgPool, id: ParkId, admin: ContributorId) -> Result<(), String> {
+    let to_message = |error: sqlx::Error| error.to_string();
+    let mut tx = db.begin().await.map_err(to_message)?;
+    // Every Revision of it, held until the Delete ends, so a concurrent Accept or Reject waits, then finds the Park
+    // gone. The first is its creation
+    let revisions = sqlx::query!(
+        "SELECT id, state FROM revision WHERE record_type = 'park' AND record_id = $1 ORDER BY id FOR UPDATE",
+        id as _,
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(to_message)?;
+    let creation = revisions
+        .first()
+        .ok_or_else(|| format!("no Park has the ID {id}"))?;
+    let state: RevisionState = creation.state.parse()?;
+    if state != RevisionState::Rejected {
+        if state == RevisionState::Accepted {
+            parks::remove_park(&mut tx, id)
+                .await
+                .map_err(|error| error.into_message())?;
+        }
+        review::mark_rejected(&mut tx, RevisionId::from(creation.id), admin, None, &[])
+            .await
+            .map_err(to_message)?;
+    }
+    sqlx::query!(
+        "UPDATE revision SET changes = '{}', rejected_reason = NULL,
+             erased_by = coalesce(erased_by, $2), erased_at = coalesce(erased_at, clock_timestamp())
+         WHERE record_type = 'park' AND record_id = $1",
+        id as _,
+        admin as _,
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(to_message)?;
+    tx.commit().await.map_err(to_message)
+}
+
 /// A Contributor found by username, with the username in the case they chose.
 struct Found {
-    id: Uuid,
+    id: ContributorId,
     username: String,
+    role: Role,
+    banned: bool,
 }
 
 /// The Contributor with `username`, in any case, or that no Contributor has it. Never the system Contributor, which
@@ -88,8 +154,9 @@ struct Found {
 async fn named(db: &PgPool, username: &str) -> Result<Found, String> {
     sqlx::query_as!(
         Found,
-        "SELECT id, username FROM contributor
-         WHERE lower(username) = lower($1) AND auth_user_id IS NOT NULL",
+        r#"SELECT id AS "id: ContributorId", username, role AS "role: Role", banned_at IS NOT NULL AS "banned!"
+         FROM contributor
+         WHERE lower(username) = lower($1) AND auth_user_id IS NOT NULL"#,
         username,
     )
     .fetch_optional(db)

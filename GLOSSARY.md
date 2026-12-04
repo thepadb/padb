@@ -166,7 +166,7 @@ A record whose Accepted creation a Moderator or Admin has Rejected, so it no lon
 _Avoid_: Deleted (unless it was a Delete), Hidden, Archived.
 
 **Delete**:
-An Admin permanently removing a record that should never have existed (spam, legal takedown, personal data). Its ID reports the record as gone, not unknown, and the content of its Revisions is erased. Rare and logged.
+An Admin permanently removing a record that should never have existed (spam, legal takedown, personal data). Its ID reports the record as gone, not unknown, if it was ever public, and the content of its Revisions is erased, leaving who erased them and when. Rare and logged.
 _Avoid_: Merge (for duplicates), Remove (which keeps the Revisions).
 
 ## Integration
