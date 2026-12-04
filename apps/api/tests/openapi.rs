@@ -48,6 +48,8 @@ fn internal_spec_lists_only_internal_routes() {
             "PATCH /parks/{id}",
             "POST /contributors",
             "POST /contributors/me/terms",
+            "POST /contributors/{username}/demote",
+            "POST /contributors/{username}/promote",
             "POST /parks",
             "POST /revisions/{id}/accept",
             "POST /revisions/{id}/reject"
@@ -69,6 +71,8 @@ fn internal_spec_says_contributor_routes_need_a_token() {
         ("/contributors/me", "delete"),
         ("/contributors/me/terms", "post"),
         ("/contributors/me/revisions", "get"),
+        ("/contributors/{username}/promote", "post"),
+        ("/contributors/{username}/demote", "post"),
         ("/revisions", "get"),
         ("/revisions/{id}/accept", "post"),
     ] {

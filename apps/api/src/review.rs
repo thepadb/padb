@@ -51,6 +51,8 @@ pub struct ContributorStanding {
     pub accepted: i64,
     /// Their Revisions Rejected by someone else; withdrawn ones aren't counted
     pub rejected: i64,
+    /// Whether their saves are Pending: they haven't passed review, or were returned to it. See ADR 0013
+    pub in_review: bool,
 }
 
 /// A Revision as a reviewer sees it: what it changes, beside the record as it is now.
@@ -176,6 +178,7 @@ pub async fn list_revisions(
              coalesce(p.name, r.changes -> 'name' ->> 'to') AS record_name,
              to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
              r.state, r.schema_version, r.changes AS "changes: JsonColumn<ParkChanges>", c.username,
+             c.review_passed_at IS NULL AS "in_review!",
              (SELECT count(*) FROM revision mine
               WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS "accepted!",
              (SELECT count(*) FROM revision mine
@@ -223,6 +226,7 @@ pub async fn list_revisions(
                 username: row.username,
                 accepted: row.accepted,
                 rejected: row.rejected,
+                in_review: row.in_review,
             },
             created_at: row.created_at,
             state: row.state.parse().map_err(ApiError::Internal)?,

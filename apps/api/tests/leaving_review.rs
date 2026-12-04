@@ -1,4 +1,5 @@
-//! Leaving review: passing on an Accept once Accepted exceeds Rejected by the threshold. See ADR 0013
+//! Leaving review: passing on an Accept once Accepted exceeds Rejected by the threshold, and Moderators promoting and
+//! Demoting Contributors with `POST /contributors/{username}/promote` and `/demote`. See ADR 0013
 
 mod common;
 
@@ -6,7 +7,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use common::tokens::token;
 use common::{
-    add_contributor, add_contributor_in_review, get_json, internal_router,
+    add_contributor, add_contributor_in_review, get_json, get_json_as, internal_router,
     internal_router_with_threshold, patch_json_as, post_json_as,
 };
 use serde_json::{Value, json};
@@ -152,6 +153,27 @@ async fn state_of(db: &PgPool, revision: Uuid) -> String {
         .unwrap()
 }
 
+/// Every Revision's state and when it was Accepted and Rejected, to show a request changed none.
+async fn revisions_as_stored(db: &PgPool) -> Vec<(Uuid, String)> {
+    sqlx::query_as(
+        "SELECT id, concat_ws(' ', state, accepted_by, accepted_at, rejected_by, rejected_at) FROM revision ORDER BY id",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+}
+
+async fn post_as(db: &PgPool, user: Option<&str>, uri: &str) -> (StatusCode, Value) {
+    let token = user.map(token);
+    post_json_as(
+        internal_router(db.clone()),
+        uri,
+        token.as_deref(),
+        &json!({}),
+    )
+    .await
+}
+
 #[sqlx::test]
 async fn a_contributor_passes_review_on_the_accept_that_reaches_the_threshold(db: PgPool) {
     cast(&db).await;
@@ -220,7 +242,7 @@ async fn revisions_pending_when_a_contributor_passes_stay_pending(db: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_later_rejection_does_not_return_a_contributor_to_review(db: PgPool) {
+async fn a_later_rejection_does_not_demote_a_contributor(db: PgPool) {
     cast(&db).await;
     let park = live_park(&db).await;
     let moderator = contributor_id(&db, MODERATOR).await;
@@ -276,4 +298,186 @@ async fn the_threshold_defaults_to_ten(db: PgPool) {
 
     accept(&router, more[9]).await;
     assert!(!newcomer_in_review(&db, &router, park).await);
+}
+
+#[sqlx::test]
+async fn a_moderator_or_admin_promotes_a_contributor_whose_pending_revisions_stay_pending(
+    db: PgPool,
+) {
+    cast(&db).await;
+    add_contributor_in_review(&db, "second", "second").await;
+    let park = live_park(&db).await;
+    let router = internal_router(db.clone());
+    let made = pending_updates(&router, park, 1).await;
+    let before = revisions_as_stored(&db).await;
+
+    // In any case, as usernames are unique ignoring case
+    let (status, body) = post_as(&db, Some(MODERATOR), "/contributors/NewComer/promote").await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, body) = post_as(&db, Some(ADMIN), "/contributors/second/promote").await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    assert_eq!(revisions_as_stored(&db).await, before);
+    assert_eq!(state_of(&db, made[0]).await, "pending");
+    assert!(!newcomer_in_review(&db, &router, park).await);
+    let (status, body) = patch_json_as(
+        router,
+        &format!("/parks/{park}"),
+        Some(&token("second")),
+        &json!({ "country": "IE" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[sqlx::test]
+async fn promoting_again_keeps_when_they_first_passed(db: PgPool) {
+    cast(&db).await;
+    let passed_at = || async {
+        sqlx::query_scalar::<_, Option<String>>(
+            "SELECT review_passed_at::text FROM contributor WHERE username = $1",
+        )
+        .bind(NEWCOMER)
+        .fetch_one(&db)
+        .await
+        .unwrap()
+    };
+    post_as(&db, Some(MODERATOR), "/contributors/newcomer/promote").await;
+    let first = passed_at().await;
+    assert!(first.is_some());
+
+    let (status, _) = post_as(&db, Some(ADMIN), "/contributors/newcomer/promote").await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(passed_at().await, first);
+}
+
+#[sqlx::test]
+async fn a_moderator_or_admin_demotes_a_contributor(db: PgPool) {
+    cast(&db).await;
+    let park = live_park(&db).await;
+    let router = internal_router(db.clone());
+    let before = revisions_as_stored(&db).await;
+
+    for demoter in [MODERATOR, ADMIN] {
+        let (status, body) = post_as(&db, Some(demoter), "/contributors/editor/demote").await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{demoter}: {body}");
+    }
+
+    assert_eq!(revisions_as_stored(&db).await, before);
+    let (status, body) = patch_json_as(
+        router,
+        &format!("/parks/{park}"),
+        Some(&token(EDITOR)),
+        &json!({ "country": "IE" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+}
+
+#[sqlx::test]
+async fn a_demoted_contributor_passes_again_on_reaching_the_threshold(db: PgPool) {
+    cast(&db).await;
+    let park = live_park(&db).await;
+    let router = internal_router_with_threshold(db.clone(), 1);
+    let made = pending_updates(&router, park, 2).await;
+    accept(&router, made[0]).await;
+    post_as(&db, Some(MODERATOR), "/contributors/newcomer/demote").await;
+    assert!(newcomer_in_review(&db, &router, park).await);
+
+    accept(&router, made[1]).await;
+
+    assert!(!newcomer_in_review(&db, &router, park).await);
+}
+
+#[sqlx::test]
+async fn only_moderators_and_admins_promote_or_demote(db: PgPool) {
+    cast(&db).await;
+    let park = live_park(&db).await;
+    let router = internal_router(db.clone());
+    pending_updates(&router, park, 1).await;
+    let before = revisions_as_stored(&db).await;
+
+    for action in ["promote", "demote"] {
+        let uri = format!("/contributors/newcomer/{action}");
+        for user in [NEWCOMER, EDITOR, TRUSTED] {
+            let (status, body) = post_as(&db, Some(user), &uri).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{action} as {user}: {body}");
+            assert_eq!(body["code"], "not_allowed", "{action} as {user}");
+        }
+        let (status, _) = post_as(&db, None, &uri).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{action}");
+    }
+
+    assert_eq!(revisions_as_stored(&db).await, before);
+    assert!(newcomer_in_review(&db, &router, park).await);
+    let (status, _) = patch_json_as(
+        router,
+        &format!("/parks/{park}"),
+        Some(&token(EDITOR)),
+        &json!({ "country": "IE" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn promoting_or_demoting_no_one_is_not_found(db: PgPool) {
+    cast(&db).await;
+    for action in ["promote", "demote"] {
+        // The system Contributor is no one's account, so isn't found
+        for username in ["nobody_here", "system"] {
+            let (status, body) = post_as(
+                &db,
+                Some(MODERATOR),
+                &format!("/contributors/{username}/{action}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{action} {username}: {body}");
+        }
+    }
+}
+
+#[sqlx::test]
+async fn the_queue_says_whether_each_contributor_is_in_review(db: PgPool) {
+    cast(&db).await;
+    let park = live_park(&db).await;
+    let router = internal_router(db.clone());
+    pending_updates(&router, park, 2).await;
+    post_as(&db, Some(MODERATOR), "/contributors/newcomer/promote").await;
+    // A Pending Revision of someone still in review
+    add_contributor_in_review(&db, "second", "second").await;
+    let (status, body) = patch_json_as(
+        router.clone(),
+        &format!("/parks/{park}"),
+        Some(&token("second")),
+        &json!({ "country": "FR" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+
+    let (_, page) = get_json_as(router, "/revisions?state=pending", Some(&token(MODERATOR))).await;
+
+    let in_review: Vec<(String, bool)> = page["revisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|revision| {
+            (
+                revision["contributor"]["username"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+                revision["contributor"]["in_review"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        in_review,
+        [
+            (NEWCOMER.to_owned(), false),
+            (NEWCOMER.to_owned(), false),
+            ("second".to_owned(), true),
+        ]
+    );
 }

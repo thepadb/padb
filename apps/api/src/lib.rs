@@ -54,6 +54,8 @@ struct PublicApi;
         contributor::update_my_contributor,
         contributor::delete_my_contributor,
         contributor::accept_terms,
+        contributor::promote_contributor,
+        contributor::demote_contributor,
         my_revisions::list_my_revisions,
         review::list_revisions,
         review::accept_revision,
@@ -208,6 +210,14 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
                 .delete(contributor::delete_my_contributor),
         )
         .route("/contributors/me/terms", post(contributor::accept_terms))
+        .route(
+            "/contributors/{username}/promote",
+            post(contributor::promote_contributor),
+        )
+        .route(
+            "/contributors/{username}/demote",
+            post(contributor::demote_contributor),
+        )
         .route(
             "/contributors/me/revisions",
             get(my_revisions::list_my_revisions),

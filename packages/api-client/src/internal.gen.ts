@@ -101,6 +101,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contributors/{username}/demote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Demote a Contributor
+         * @description Puts the Contributor with `username`, in any case, back in review, so their saves are Pending from the next one on,
+         *     until an Accept reaches the threshold again or a Moderator promotes them. For Moderators and Admins. See ADR 0013
+         */
+        post: operations["demote_contributor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contributors/{username}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote a Contributor
+         * @description Passes the Contributor with `username`, in any case, through review, so their saves go live from the next one on;
+         *     their Revisions still Pending stay Pending. Promoting again keeps when they first passed. For Moderators and Admins.
+         *     See ADR 0013
+         */
+        post: operations["promote_contributor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/parks": {
         parameters: {
             query?: never;
@@ -285,6 +328,8 @@ export interface components {
              * @description Their Revisions Accepted and not later Rejected
              */
             accepted: number;
+            /** @description Whether their saves are Pending: they haven't passed review, or were returned to it. See ADR 0013 */
+            in_review: boolean;
             /**
              * Format: int64
              * @description Their Revisions Rejected by someone else; withdrawn ones aren't counted
@@ -928,6 +973,102 @@ export interface operations {
             };
             /** @description The terms version is not current (`field` is `terms_version`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    demote_contributor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their username, in any case */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They're in review */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not Demote them: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Contributor has this username */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    promote_contributor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their username, in any case */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They've passed review */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not promote them: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Contributor has this username */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contributor SET review_passed_at = NULL\n         WHERE lower(username) = lower($1) AND auth_user_id IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "61090d8cf40ada0371f800365b7cba0a84609270301c53989b3a47510680d38d"
+}
