@@ -514,6 +514,24 @@ pub async fn reject_revision(
             .await?
         }
     };
+    mark_rejected(&mut tx, id, contributor, reason.as_deref(), &kept_fields).await?;
+    tx.commit().await?;
+    Ok(Json(RejectedRevision {
+        id,
+        state: RevisionState::Rejected,
+        kept_fields,
+    }))
+}
+
+/// Marks the Revision `id` Rejected by `contributor`, with `reason` and the fields it left as they were, `kept_fields`,
+/// once whatever Rejecting it changes is done. Shared with an Admin Delete (`crate::admin`). See ADR 0012
+pub(crate) async fn mark_rejected(
+    tx: &mut sqlx::PgConnection,
+    id: RevisionId,
+    contributor: ContributorId,
+    reason: Option<&str>,
+    kept_fields: &[String],
+) -> Result<(), sqlx::Error> {
     // The clock, not the transaction's start, so it's when the Park's row was held. See parks::fields_changed_since
     sqlx::query!(
         "UPDATE revision SET rejected_by = $2, rejected_at = clock_timestamp(), rejected_reason = $3, kept_fields = $4
@@ -521,16 +539,11 @@ pub async fn reject_revision(
         id as _,
         contributor as _,
         reason,
-        &kept_fields,
-    )
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(RejectedRevision {
-        id,
-        state: RevisionState::Rejected,
         kept_fields,
-    }))
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
 }
 
 /// Passes `contributor` through review if they're in it and their Revisions Accepted and not later Rejected, less
