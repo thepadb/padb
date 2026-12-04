@@ -1,5 +1,5 @@
-// Review of Pending Revisions, for Trusted Contributors and above: a tab of them, oldest first, with Accept for
-// Moderators and Admins. See ADR 0012 and ADR 0013
+// Review of Pending Revisions, for Trusted Contributors and above: a tab of them, oldest first, with Accept and Promote
+// for Moderators and Admins. See ADR 0012 and ADR 0013
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { PendingRevisions } from '@/components/review-queue';
 import { pageHeading } from '@/components/text';
@@ -29,7 +29,7 @@ function ReviewPage() {
                     <TabsTrigger value="pending">Pending</TabsTrigger>
                 </TabsList>
                 <TabsContent value="pending">
-                    <PendingRevisions firstPage={firstPage} username={viewer?.username} accepts={canAccept(viewer)} />
+                    <PendingRevisions firstPage={firstPage} username={viewer?.username} moderates={canAccept(viewer)} />
                 </TabsContent>
             </Tabs>
         </>

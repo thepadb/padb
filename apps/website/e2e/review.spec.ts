@@ -77,6 +77,7 @@ test('Review is linked only for Trusted Contributors and above, who see Pending 
     await expect(sheet(page).getByRole('tab', { name: 'Pending', selected: true })).toBeVisible();
     await expectShell(page);
     await expect(sheet(page).getByRole('button', { name: 'Accept' })).toHaveCount(0);
+    await expect(sheet(page).getByRole('button', { name: /^Promote/ })).toHaveCount(0);
 });
 
 test('a Moderator sees an edit before, proposed and now, and Accepts it, skipping a field changed since', async ({
@@ -209,6 +210,58 @@ test('a Moderator can’t Accept their own Revision, but can Withdraw it', async
     await expect(revision).toBeFocused();
     await expect(revision.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
     await expectAccessible(page);
+});
+
+test('a Moderator promotes a Contributor, whose Pending Revisions stay Pending while their next save goes live', async ({
+    page,
+    browser,
+}) => {
+    const park = await addPark({ name: 'Promotion Park', country: 'GB' });
+    const author = await newcomer(browser);
+    await author.page.goto(`/parks/${parkParam(park)}`);
+    await changeCountry(author.page, 'irel');
+    const created = `Promoted Park ${crypto.randomUUID().slice(0, 8)}`;
+    await createPark(author.page, created);
+    await expect(author.page).toHaveURL('/settings?created=pending#your-revisions');
+
+    await onboardAs(page, 'moderator');
+    await page.goto('/review');
+    const revision = revisionOf(page, park.name);
+    const promote = revision.getByRole('button', { name: `Promote ${author.username}` });
+    await expect(revisionOf(page, created).getByRole('button', { name: `Promote ${author.username}` })).toBeVisible();
+    await promote.click();
+
+    await expect(revision.getByRole('status').filter({ hasText: 'passed review' })).toHaveText(
+        `${author.username} has passed review. Their next save goes live; these Revisions stay Pending.`,
+    );
+    await expect(revision).toBeFocused();
+    await expect(promote).toHaveCount(0);
+    // Promoted once, so offered on none of their Revisions
+    await expect(revisionOf(page, created).getByRole('button', { name: /^Promote/ })).toHaveCount(0);
+    await expectAccessible(page);
+
+    await page.reload();
+    await expect(revisionOf(page, park.name)).toBeVisible();
+    await expect(revisionOf(page, created)).toBeVisible();
+    await expect(sheet(page).getByRole('button', { name: `Promote ${author.username}` })).toHaveCount(0);
+
+    // Their next save goes live, while their earlier one still awaits review
+    await author.page.goto(`/parks/${parkParam(park)}`);
+    await changeCountry(author.page, 'fran');
+    await expect(sheet(author.page)).toContainText('France');
+    await expect(sheet(author.page).getByRole('status').filter({ hasText: 'awaiting review' })).toBeVisible();
+    await author.page.context().close();
+});
+
+test('a Moderator isn’t offered Promote on their own Revision', async ({ page }) => {
+    const username = newUsername();
+    await onboard(page, newEmail(), username);
+    await admin(['set-role', username, 'moderator']);
+    const name = `Own Promotion Park ${crypto.randomUUID().slice(0, 8)}`;
+    await createPark(page, name);
+    await page.goto('/review');
+    await expect(revisionOf(page, name)).toBeVisible();
+    await expect(revisionOf(page, name).getByRole('button', { name: /^Promote/ })).toHaveCount(0);
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
