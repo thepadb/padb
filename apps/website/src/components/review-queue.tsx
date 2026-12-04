@@ -5,7 +5,7 @@
 import { Form } from '@base-ui/react/form';
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AccountAlert, AccountStatus } from '@/components/account-form';
 import { quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
@@ -120,6 +120,7 @@ function RevisionList({
                                 revision={revision}
                                 own={own}
                                 accepts={pending && moderates && !own}
+                                removes={moderates}
                                 promotes={pending && moderates && !own && inReview}
                                 demotes={!pending && moderates && !own && !inReview && revision.contributor.has_account}
                                 onAccepted={onAccepted}
@@ -152,13 +153,15 @@ function RevisionList({
 /**
  * One Revision to review, labelled by its record; once Accepted, Rejected or Withdrawn it says so, and what it skipped
  * or left, in place. `own` is whether it's the reviewer's, which they Withdraw rather than Reject while Pending. Any
- * but an Accepted creation, or one whose record has gone, can be Rejected. `promotes` and `demotes` are whether to offer
+ * whose record hasn't gone can be Rejected; an Accepted creation's removes it, so only when `removes`, for Moderators
+ * and Admins. One whose record has gone can't be Accepted either. `promotes` and `demotes` are whether to offer
  * promoting its Contributor, who is in review, or Demoting them; once done it says so, and calls `onStanding`.
  */
 function RevisionToReviewItem({
     revision,
     own,
-    accepts,
+    accepts: mayAccept,
+    removes: mayRemove,
     promotes,
     demotes,
     onAccepted,
@@ -167,6 +170,7 @@ function RevisionToReviewItem({
     revision: RevisionToReview;
     own: boolean;
     accepts: boolean;
+    removes: boolean;
     promotes: boolean;
     demotes: boolean;
     onAccepted?: () => void;
@@ -184,15 +188,18 @@ function RevisionToReviewItem({
     const [failure, setFailure] = useState('');
     const { username } = revision.contributor;
     const headingId = `revision-${revision.id}`;
-    const name = revision.record.name ?? 'A Park with no name';
     const pending = revision.state === 'pending';
     const creation = revision.changes.name?.from === null;
+    // A record removed since, by Rejecting its creation, has nothing to apply to or set back. See ADR 0012
+    const gone = !creation && revision.current === null;
+    const name = revision.record.name ?? (gone ? 'A removed Park' : 'A Park with no name');
+    const accepts = mayAccept && !gone;
     const fields = reviewFields(revision);
     const noteId = `revision-${revision.id}-applies-nothing`;
     const nothing = appliesNothing(fields);
-    // Rejecting an Accepted creation removes its record, which comes later (#90); one whose record has gone has nothing
-    // to set back
-    const rejects = pending || (!creation && revision.current !== null);
+    // Rejecting an Accepted creation removes its record, which only Moderators and Admins may. See GLOSSARY.md
+    const removes = creation && !pending;
+    const rejects = pending || (!gone && (!removes || mayRemove));
     const withdraws = own && pending;
     const accept = async () => {
         setBusy(true);
@@ -217,7 +224,8 @@ function RevisionToReviewItem({
         if ('failure' in result) return setFailure(result.failure);
         setRejecting(false);
         const kept = keptNote(result.kept);
-        const done = withdraws ? 'Withdrawn.' : 'Rejected.';
+        let done = withdraws ? 'Withdrawn.' : 'Rejected.';
+        if (removes) done = `Rejected. ${name} is removed.`;
         setRejected(kept ? `${done} ${kept}` : done);
         // As the API keeps it, so the reviewer sees what the Contributor will
         setRejectedReason(reason.trim());
@@ -232,6 +240,8 @@ function RevisionToReviewItem({
         rejectButton.current?.focus();
     };
     const reviewed = accepted !== undefined || rejected !== undefined;
+    // A creation has a page once Accepted, until Rejecting it removes it
+    const linked = (revision.current !== null && !(removes && rejected !== undefined)) || accepted !== undefined;
     // Whether Accept, Reject or Withdraw are still to offer
     const decides = !reviewed && (accepts || rejects);
     const changeStanding = async (inReview: boolean) => {
@@ -261,8 +271,7 @@ function RevisionToReviewItem({
         >
             <div className="grid gap-1">
                 <h2 id={headingId} className="text-base font-semibold">
-                    {/* A creation has a page once Accepted */}
-                    {revision.current || accepted !== undefined ? (
+                    {linked ? (
                         <Link
                             to="/parks/$park"
                             params={{ park: parkParam({ id: revision.record.id, name }) }}
@@ -312,6 +321,7 @@ function RevisionToReviewItem({
             {rejecting && (
                 <RejectForm
                     username={username}
+                    removedName={removes ? name : undefined}
                     busy={busy}
                     failure={failure}
                     reject={reject}
@@ -377,21 +387,27 @@ function RevisionToReviewItem({
     );
 }
 
-/** Rejecting a Revision by `username`, in place: an optional public reason, then Reject and Cancel. Opens with the reason focused. */
+/**
+ * Rejecting a Revision by `username`, in place: an optional public reason, then Reject and Cancel. Opens with the reason
+ * focused. `removedName` is the record's name when it's an Accepted creation, so Rejecting it removes the record.
+ */
 function RejectForm({
     username,
+    removedName,
     busy,
     failure,
     reject,
     cancel,
 }: {
     username: string;
+    removedName?: string;
     busy: boolean;
     failure: string;
     reject: (reason: string) => Promise<void>;
     cancel: () => void;
 }) {
     const reason = useRef<HTMLInputElement>(null);
+    const warningId = useId();
     useEffect(() => reason.current?.focus(), []);
     return (
         <Form
@@ -405,9 +421,21 @@ function RejectForm({
                 <Input ref={reason} type="text" autoComplete="off" maxLength={maxReasonLength} />
                 <FieldDescription>Optional. {username} and anyone else can read it.</FieldDescription>
             </Field>
+            {removedName && (
+                <p id={warningId} className="text-sm">
+                    This created {removedName}, so Rejecting it removes {removedName} for everyone. Its later Revisions
+                    stay.
+                </p>
+            )}
             <AccountAlert>{failure}</AccountAlert>
             <div className="flex flex-wrap gap-2">
-                <Button type="submit" variant="destructive" disabled={busy} focusableWhenDisabled>
+                <Button
+                    type="submit"
+                    variant="destructive"
+                    disabled={busy}
+                    focusableWhenDisabled
+                    aria-describedby={removedName ? warningId : undefined}
+                >
                     Reject
                 </Button>
                 <Button type="button" variant="outline" disabled={busy} focusableWhenDisabled onClick={cancel}>

@@ -16,7 +16,8 @@ const getPark = createServerFn({ method: 'GET' })
     .validator((id: string) => id)
     .handler(async ({ data: id }) => {
         const { data, response } = await api.GET('/v1/parks/{id}', { params: { path: { id } } });
-        if (response.status === 404) {
+        // A removed Park is gone for good. See ADR 0012
+        if (response.status === 404 || response.status === 410) {
             return null;
         }
         if (!data) {

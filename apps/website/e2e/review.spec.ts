@@ -253,7 +253,7 @@ test('the Recent tab lists Accepted edits, and Rejecting one sets it back', asyn
     await expect(country).toContainText('BeforeUnited Kingdom');
     await expect(country).toContainText('AfterIreland');
     await expect(country).toContainText('CurrentIreland');
-    // Its creation can't be Rejected yet, and only Moderators and Admins Demote anyone
+    // Only Moderators and Admins Remove a Park by Rejecting its creation, or Demote anyone
     await expect(
         recent(page).getByRole('listitem', { name: park.name }).filter({ hasText: 'New Park' }).getByRole('button'),
     ).toHaveCount(0);
@@ -283,6 +283,53 @@ test('the Recent tab lists Accepted edits, and Rejecting one sets it back', asyn
     await expect(mine).toContainText('Rejected');
     await expect(mine).toContainText('Reason: Vandalism');
     await author.page.context().close();
+});
+
+test('a Moderator Rejecting an Accepted creation removes the Park', async ({ page }) => {
+    const park = await addPark({ name: 'Spam Park', country: 'GB' });
+    await onboardAs(page, 'moderator');
+    await openRecent(page);
+    const creation = recent(page).getByRole('listitem', { name: park.name }).filter({ hasText: 'New Park' });
+
+    await creation.getByRole('button', { name: 'Reject' }).click();
+    const form = creation.getByRole('form', { name: 'Reject' });
+    await expect(form).toContainText(`This created ${park.name}, so Rejecting it removes ${park.name} for everyone.`);
+    await expectAccessible(page);
+    await form.getByRole('textbox', { name: 'Reason' }).fill('Spam');
+    await form.getByRole('button', { name: 'Reject' }).click();
+    await expect(creation.getByRole('status').filter({ hasText: 'Rejected' })).toHaveText(
+        `Rejected. ${park.name} is removed. Reason: Spam`,
+    );
+    await expect(creation).toBeFocused();
+    // Its page is gone, so it's no longer linked
+    await expect(creation.getByRole('link', { name: park.name })).toHaveCount(0);
+    await expectAccessible(page);
+
+    const response = await page.goto(`/parks/${parkParam(park)}`);
+    expect(response?.status()).toBe(404);
+});
+
+test('a Pending Revision of a removed Park can be Rejected, not Accepted', async ({ page, browser }) => {
+    const park = await addPark({ name: 'Doomed Park', country: 'GB' });
+    const author = await newcomer(browser);
+    await author.page.goto(`/parks/${parkParam(park)}`);
+    await changeCountry(author.page, 'irel');
+    await author.page.context().close();
+    await onboardAs(page, 'moderator');
+    await openRecent(page);
+    const creation = recent(page).getByRole('listitem', { name: park.name }).filter({ hasText: 'New Park' });
+    await creation.getByRole('button', { name: 'Reject' }).click();
+    await creation.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+    await expect(creation.getByRole('status').filter({ hasText: 'Rejected' })).toBeVisible();
+
+    await page.goto('/review');
+    await expect(accountMenuButton(page)).toBeVisible();
+    // It doesn't change the name, so is named for its record having gone
+    const revision = revisionOf(page, 'A removed Park');
+    await expect(revision.getByRole('button', { name: 'Accept' })).toHaveCount(0);
+    await revision.getByRole('button', { name: 'Reject' }).click();
+    await revision.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+    await expect(revision.getByRole('status').filter({ hasText: 'Rejected' })).toHaveText('Rejected.');
 });
 
 test('Rejecting an Accepted edit leaves a field changed since', async ({ page }) => {
