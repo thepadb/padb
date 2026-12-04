@@ -42,6 +42,12 @@ impl std::str::FromStr for ParkId {
     }
 }
 
+impl From<Uuid> for ParkId {
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
+}
+
 impl fmt::Display for ParkId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)
@@ -330,7 +336,7 @@ pub async fn get_park(
 )]
 pub async fn create_park(
     State(db): State<PgPool>,
-    SavingContributor(contributor): SavingContributor,
+    SavingContributor(contributor, _): SavingContributor,
     new: Result<Json<NewPark>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(new) = new?;
@@ -406,7 +412,11 @@ async fn record_save(
     )
     .execute(&mut **tx)
     .await?;
+    record_change(tx, id).await
+}
 
+/// Writes the Park `id`'s Change Feed entry, inside the transaction that changed it. See ADR 0011
+async fn record_change(tx: &mut Transaction<'_, Postgres>, id: ParkId) -> Result<(), ApiError> {
     sqlx::query!(
         "INSERT INTO change (record_type, record_id) VALUES ('park', $1)",
         id as _
@@ -464,7 +474,7 @@ async fn record_pending(
 )]
 pub async fn update_park(
     State(db): State<PgPool>,
-    SavingContributor(contributor): SavingContributor,
+    SavingContributor(contributor, _): SavingContributor,
     Path(id): Path<ParkId>,
     update: Result<Json<ParkUpdate>, JsonRejection>,
 ) -> Result<Response, ApiError> {
@@ -491,6 +501,111 @@ pub(crate) async fn save_park_update(
     let saved = save_changes(&mut tx, id, Some(&current), contributor, changes).await?;
     tx.commit().await?;
     Ok(saved)
+}
+
+/// Applies the Pending Revision `revision`'s `changes` to the Park `id`, inside the Accept's transaction, which holds the
+/// Revision's row: the Park's row is held too, so no save or other Accept changes it meanwhile. A `creation` makes the
+/// Park with the IDs it holds. Any field changed since the Revision was made is skipped; returns their names, as
+/// `superseded_fields` stores them. Writes a Change Feed entry when anything was applied. See ADR 0011 and ADR 0012
+///
+/// Refused with `409` when the Park has since been removed.
+pub(crate) async fn accept_changes(
+    tx: &mut Transaction<'_, Postgres>,
+    revision: RevisionId,
+    id: ParkId,
+    creation: bool,
+    mut changes: ParkChanges,
+) -> Result<Vec<String>, ApiError> {
+    let current = lock_park(tx, id).await?;
+    let Some(current) = current else {
+        if !creation {
+            return Err(ApiError::Conflict(
+                None,
+                "This Park has been removed since, so the Revision can't be applied. Reject it instead.".to_owned(),
+            ));
+        }
+        apply_changes(tx, id, None, &changes).await?;
+        record_change(tx, id).await?;
+        return Ok(Vec::new());
+    };
+    let superseded = superseded_fields(tx, revision, id, &current, &changes).await?;
+    changes.leave_out(&superseded);
+    if !changes.is_empty() {
+        apply_changes(tx, id, Some(&current), &changes).await?;
+        record_change(tx, id).await?;
+    }
+    Ok(superseded)
+}
+
+/// Which of `changes`, the Pending Revision `revision`'s to the Park `id` as it is now (`current`), Accepting would skip
+/// as Superseded: what it changed from no longer fits, or a later Revision changed it. Named as `superseded_fields`
+/// stores them, in the order of `changes`. See ADR 0012
+pub(crate) async fn superseded_fields(
+    db: &mut PgConnection,
+    revision: RevisionId,
+    id: ParkId,
+    current: &Park,
+    changes: &ParkChanges,
+) -> Result<Vec<String>, sqlx::Error> {
+    let since = fields_changed_since(db, revision, id).await?;
+    // Each field is named once, as the key `fields_changed_since` reads from `changes`
+    macro_rules! superseded {
+        ($field:ident, |$change:ident| $fits:expr) => {
+            changes.$field.as_ref().is_some_and(|$change| {
+                !$fits || since.iter().any(|changed| changed == stringify!($field))
+            })
+        };
+    }
+    let name = superseded!(name, |change| change.from.as_ref() == Some(&current.name));
+    let country = superseded!(country, |change| change.from.as_ref()
+        == Some(&current.country));
+    let status_history = superseded!(status_history, |change| change
+        .applied_to(&current.status_history)
+        .is_some());
+    let name_history = superseded!(name_history, |change| change
+        .applied_to(&current.name_history)
+        .is_some());
+    let areas = superseded!(areas, |change| change.fits(&current.areas));
+    // The name is copied from the last entry of the Name History, so the two go together. See ADR 0018
+    let names = name || name_history;
+
+    let mut superseded = Vec::new();
+    macro_rules! list {
+        ($($field:ident if $skipped:expr),*) => {$(
+            if $skipped && changes.$field.is_some() {
+                superseded.push(stringify!($field).to_owned());
+            }
+        )*};
+    }
+    list!(name if names, country if country, status_history if status_history, name_history if names, areas if areas);
+    Ok(superseded)
+}
+
+/// The fields of the Park `id` that a Revision changed after `revision` was made, applied when saved or since Accepted,
+/// or set back by a Rejection since. Exact inside a transaction holding the Park's row. See ADR 0012
+async fn fields_changed_since(
+    db: &mut PgConnection,
+    revision: RevisionId,
+    id: ParkId,
+) -> Result<Vec<String>, sqlx::Error> {
+    // Saves, live and Pending, write their Revisions holding the Park's row, so their IDs are in the order they were
+    // made (ADR 0008). An Accept or Rejection lands later than its Revision was made, so goes by when it did, against
+    // when `revision` was written; any landing in the same millisecond counts as since
+    sqlx::query_scalar!(
+        r#"SELECT DISTINCT field AS "field!"
+         FROM revision made, revision later, jsonb_object_keys(later.changes) AS field
+         WHERE made.id = $1
+             AND later.record_type = 'park' AND later.record_id = $2 AND later.id <> made.id
+             AND later.accepted_at IS NOT NULL
+             AND NOT field = ANY(later.superseded_fields)
+             AND ((later.accepted_by IS NULL AND later.id > made.id)
+                 OR (later.accepted_by IS NOT NULL AND later.accepted_at >= uuid_extract_timestamp(made.id))
+                 OR later.rejected_at >= uuid_extract_timestamp(made.id))"#,
+        revision as _,
+        id as _,
+    )
+    .fetch_all(db)
+    .await
 }
 
 impl From<NewPark> for ParkUpdate {
@@ -572,12 +687,18 @@ async fn apply_changes(
             .await?;
         }
     }
+    // Never unfit for a save, which works the change out against `current`; Accept checks first
+    let unfit = |list| ApiError::Internal(format!("changes to Park {id}'s {list} don't fit it"));
     if let Some(change) = &changes.status_history {
-        let history = change.applied_to(current.map_or(&[], |park| &park.status_history));
+        let history = change
+            .applied_to(current.map_or(&[], |park| &park.status_history))
+            .ok_or_else(|| unfit("Status History"))?;
         replace_status_history(tx, id, &history).await?;
     }
     if let Some(change) = &changes.name_history {
-        let history = change.applied_to(current.map_or(&[], |park| &park.name_history));
+        let history = change
+            .applied_to(current.map_or(&[], |park| &park.name_history))
+            .ok_or_else(|| unfit("Name History"))?;
         replace_name_history(tx, id, &history).await?;
     }
     if let Some(change) = &changes.areas {
@@ -592,6 +713,35 @@ struct ParkRow {
     id: ParkId,
     name: ParkName,
     country: Country,
+}
+
+/// The Parks `ids`, by ID; IDs no Park has are left out.
+pub(crate) async fn load_parks(
+    db: &mut PgConnection,
+    ids: &[ParkId],
+) -> Result<HashMap<ParkId, Park>, sqlx::Error> {
+    let rows = sqlx::query_as!(
+        ParkRow,
+        r#"SELECT id AS "id: ParkId", name AS "name: ParkName", country AS "country: Country"
+         FROM park WHERE id = ANY($1)"#,
+        ids as _
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    let found: Vec<ParkId> = rows.iter().map(|park| park.id).collect();
+    let mut histories = load_histories_by_park(db, &found).await?;
+    let mut areas = load_areas(&mut *db, &found).await?;
+    Ok(rows
+        .into_iter()
+        .map(|park| {
+            let histories = histories.remove(&park.id).unwrap_or_default();
+            let areas = areas.remove(&park.id).unwrap_or_default();
+            (
+                park.id,
+                Park::new(park.id, park.name, park.country, histories, areas),
+            )
+        })
+        .collect())
 }
 
 /// The Park `id`, or none if no Park has it.

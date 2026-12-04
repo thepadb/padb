@@ -7,7 +7,9 @@ export type ErrorBody = components['schemas']['ErrorBody'];
 export type MyRevision = components['schemas']['MyRevision'];
 export type NewPark = components['schemas']['NewPark'];
 export type ParkUpdate = components['schemas']['ParkUpdate'];
+export type RevisionForReview = components['schemas']['RevisionForReview'];
 export type RevisionState = components['schemas']['RevisionState'];
+export type Role = components['schemas']['Role'];
 
 /** A client sending `token`, a Better Auth JWT, with every request, when one is given. See ADR 0013 */
 export function createInternalApiClient(baseUrl: string, token?: string) {

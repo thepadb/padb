@@ -11,6 +11,7 @@ mod name_history;
 mod park_name;
 mod parks;
 mod partial_date;
+mod review;
 mod revision;
 mod status_history;
 pub mod system;
@@ -53,7 +54,9 @@ struct PublicApi;
         contributor::update_my_contributor,
         contributor::delete_my_contributor,
         contributor::accept_terms,
-        my_revisions::list_my_revisions
+        my_revisions::list_my_revisions,
+        review::list_revisions,
+        review::accept_revision
     ),
     modifiers(&BearerToken)
 )]
@@ -191,6 +194,8 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
             "/contributors/me/revisions",
             get(my_revisions::list_my_revisions),
         )
+        .route("/revisions", get(review::list_revisions))
+        .route("/revisions/{id}/accept", post(review::accept_revision))
         .with_state(InternalState {
             db,
             tokens: config.tokens,

@@ -26,8 +26,9 @@ impl ContributorId {
 }
 
 /// The Contributor saving, from a valid bearer token: onboarded, on the current terms and not banned. Any route taking it
-/// answers `401` without a valid token, and `403` with a reason code when its Contributor may not save. See ADR 0013 and ADR 0014
-pub struct SavingContributor(pub ContributorId);
+/// answers `401` without a valid token, and `403` with a reason code when its Contributor may not save. Carries their
+/// role, for routes that need more than a Contributor. See ADR 0013 and ADR 0014
+pub struct SavingContributor(pub ContributorId, pub Role);
 
 impl<S> FromRequestParts<S> for SavingContributor
 where
@@ -63,7 +64,7 @@ where
             ));
         }
         // Whether a save is Pending is decided as it's written, by their review state then. See ADR 0013
-        Ok(Self(contributor.id))
+        Ok(Self(contributor.id, contributor.role))
     }
 }
 
@@ -74,6 +75,7 @@ pub struct Onboarded {
     /// The version of the contributor terms they last accepted
     pub terms_version: String,
     pub banned: bool,
+    pub role: Role,
 }
 
 impl Onboarded {
@@ -83,7 +85,7 @@ impl Onboarded {
         sqlx::query_as!(
             Self,
             r#"SELECT id AS "id: ContributorId", username, terms_version AS "terms_version!",
-                 banned_at IS NOT NULL AS "banned!"
+                 banned_at IS NOT NULL AS "banned!", role AS "role: Role"
              FROM contributor WHERE auth_user_id = $1 AND terms_version IS NOT NULL"#,
             caller.user_id,
         )
@@ -158,6 +160,34 @@ pub struct Contributor {
     pub username: String,
     /// The version of the contributor terms they last accepted, e.g. `2026-12-01`
     pub terms_version: String,
+    pub role: Role,
+}
+
+/// What a Contributor may do beyond editing, from least to most trusted. See ADR 0013
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "role", rename_all = "snake_case")]
+pub enum Role {
+    Contributor,
+    /// Rejects anyone's Revisions, and will Lock fields
+    TrustedContributor,
+    /// Accepts Pending Revisions, and promotes and returns Contributors to review
+    Moderator,
+    /// Manages roles, and Deletes records
+    Admin,
+}
+
+impl Role {
+    /// Refuses with `403` `not_allowed` unless this role is `least` or above.
+    pub fn at_least(self, least: Self) -> Result<(), ApiError> {
+        if self < least {
+            return Err(ApiError::Forbidden(
+                Forbidden::NotAllowed,
+                "Your role doesn't allow this.".to_owned(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// What onboarding sends: a username, and the contributor terms accepted.
@@ -217,7 +247,7 @@ pub async fn create_contributor(
                  terms_accepted_at = excluded.terms_accepted_at,
                  terms_version = excluded.terms_version
              WHERE contributor.terms_version IS NULL
-         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!""#,
+         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!", role AS "role: Role""#,
         caller.user_id,
         username,
         terms_version,
@@ -250,6 +280,7 @@ pub async fn get_my_contributor(
         id,
         username,
         terms_version,
+        role,
         ..
     } = Onboarded::find(&db, &caller)
         .await?
@@ -258,6 +289,7 @@ pub async fn get_my_contributor(
         id,
         username,
         terms_version,
+        role,
     }))
 }
 
@@ -291,7 +323,7 @@ pub struct ContributorUpdate {
 )]
 pub async fn update_my_contributor(
     State(db): State<PgPool>,
-    SavingContributor(id): SavingContributor,
+    SavingContributor(id, _): SavingContributor,
     update: Result<Json<ContributorUpdate>, JsonRejection>,
 ) -> Result<Json<Contributor>, ApiError> {
     let Json(ContributorUpdate { username }) = update?;
@@ -300,7 +332,7 @@ pub async fn update_my_contributor(
         Contributor,
         r#"UPDATE contributor SET username = $2
          WHERE id = $1
-         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!""#,
+         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!", role AS "role: Role""#,
         id as ContributorId,
         username,
     )
@@ -401,7 +433,7 @@ pub async fn accept_terms(
          SET terms_accepted_at = CASE WHEN terms_version = $2 THEN terms_accepted_at ELSE now() END,
              terms_version = $2
          WHERE auth_user_id = $1 AND banned_at IS NULL
-         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!""#,
+         RETURNING id AS "id: ContributorId", username, terms_version AS "terms_version!", role AS "role: Role""#,
         caller.user_id,
         terms_version,
     )

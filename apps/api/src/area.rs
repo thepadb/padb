@@ -68,27 +68,54 @@ pub struct AreaSave {
 }
 
 /// How a save changed a Park's Areas, by ID. See ADR 0012
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
 pub struct AreasChange {
+    /// Left out when empty
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
     pub added: Vec<Area>,
+    /// Left out when empty
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
     pub removed: Vec<Area>,
+    /// Left out when empty
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
     pub changed: Vec<AreaChange>,
 }
 
 /// An Area a save changed, with only its fields that changed.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct AreaChange {
+    #[schema(value_type = Uuid)]
     pub id: AreaId,
+    /// Left out when unchanged
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<FieldChange<Option<String>>>)]
     pub name: Option<FieldChange<AreaName>>,
 }
 
 impl AreasChange {
     fn is_empty(&self) -> bool {
         self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+    }
+
+    /// Whether this change still fits `current`, a Park's Areas: every Area it removes or changes is there as it was, and
+    /// none it adds is. `current` may still differ from the Areas it was worked out against, in Areas it left alone.
+    pub fn fits(&self, current: &[Area]) -> bool {
+        let find = |id| current.iter().find(|area| area.id == id);
+        self.removed
+            .iter()
+            .all(|removed| find(removed.id) == Some(removed))
+            && self.changed.iter().all(|changed| {
+                find(changed.id).is_some_and(|area| {
+                    changed
+                        .name
+                        .as_ref()
+                        .is_none_or(|name| name.from.as_ref() == Some(&area.name))
+                })
+            })
+            && self.added.iter().all(|added| find(added.id).is_none())
     }
 }
 
