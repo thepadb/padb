@@ -81,6 +81,28 @@ test('a Park created in review waits in Your Revisions', async ({ page }) => {
     await expect(sheet(page).getByRole('link', { name })).toHaveCount(0);
 });
 
+test('a Contributor withdraws a Pending Revision from Your Revisions', async ({ page }) => {
+    const park = await addPark({ name: 'Withdrawn Park', country: 'GB' });
+    await onboard(page, newEmail());
+    await page.goto(`/parks/${parkParam(park)}`);
+    await changeCountry(page, 'irel');
+
+    await page.goto('/settings');
+    const revision = yourRevisions(page).getByRole('listitem');
+    await expect(revision).toContainText('Awaiting review');
+    await revision.getByRole('button', { name: 'Withdraw' }).click();
+    await expect(revision.getByRole('status')).toHaveText('Withdrawn.');
+    await expect(revision).toContainText('Rejected');
+    await expect(revision).toBeFocused();
+    await expect(revision.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
+    await expectAccessible(page);
+
+    // Never applied, and no longer awaiting review
+    await page.goto(`/parks/${parkParam(park)}`);
+    await expect(countryFact(page)).toHaveText('United Kingdom');
+    await expect(notice(page)).toHaveCount(0);
+});
+
 test('Your Revisions shows each save, newest first, with its state', async ({ page }) => {
     const park = await addPark({ name: 'Revised Park', country: 'GB' });
     await onboardPastReview(page, newEmail());
@@ -98,6 +120,8 @@ test('Your Revisions shows each save, newest first, with its state', async ({ pa
     await expect(revision).toContainText(park.name);
     await expect(revision).toContainText('Accepted');
     await expect(revision).toContainText(/Saved \d{1,2} \w+ \d{4}/);
+    // Only Pending Revisions can be withdrawn
+    await expect(revision.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
     await expectAccessible(page);
 });
 

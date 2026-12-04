@@ -149,7 +149,49 @@ test('Accepting a new Park makes it public', async ({ page, browser }) => {
     await author.page.context().close();
 });
 
-test('a Moderator can’t Accept their own Revision', async ({ page }) => {
+test('a Trusted Contributor Rejects a Pending Revision with a reason, which its author sees', async ({
+    page,
+    browser,
+}) => {
+    const park = await addPark({ name: 'Rejected Park', country: 'GB' });
+    const author = await newcomer(browser);
+    await author.page.goto(`/parks/${parkParam(park)}`);
+    await changeCountry(author.page, 'irel');
+
+    await onboardAs(page, 'trusted_contributor');
+    await page.goto('/review');
+    const revision = revisionOf(page, park.name);
+    await expect(revision.getByRole('button', { name: 'Accept' })).toHaveCount(0);
+    await revision.getByRole('button', { name: 'Reject' }).click();
+    const form = revision.getByRole('form', { name: 'Reject' });
+    const reason = form.getByRole('textbox', { name: 'Reason' });
+    await expect(reason).toBeFocused();
+    await expect(reason).toHaveAccessibleDescription(`Optional. ${author.username} and anyone else can read it.`);
+    await expectAccessible(page);
+
+    // Cancel leaves it as it was, focus back on Reject
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    await expect(form).toHaveCount(0);
+    await expect(revision.getByRole('button', { name: 'Reject' })).toBeFocused();
+
+    await revision.getByRole('button', { name: 'Reject' }).click();
+    await form.getByRole('textbox', { name: 'Reason' }).fill('Alton Towers is in England.');
+    await form.getByRole('button', { name: 'Reject' }).click();
+    await expect(revision.getByRole('status')).toHaveText('Rejected.');
+    await expect(revision).toBeFocused();
+    await expect(revision.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+    await expectAccessible(page);
+
+    await page.goto('/review');
+    await expect(revisionOf(page, park.name)).toHaveCount(0);
+    await author.page.goto('/settings');
+    const mine = author.page.getByRole('list', { name: 'Your Revisions' }).getByRole('listitem');
+    await expect(mine).toContainText('Rejected');
+    await expect(mine).toContainText('Reason: Alton Towers is in England.');
+    await author.page.context().close();
+});
+
+test('a Moderator can’t Accept their own Revision, but can Withdraw it', async ({ page }) => {
     const username = newUsername();
     // Still in review, so their saves are Pending
     await onboard(page, newEmail(), username);
@@ -159,6 +201,14 @@ test('a Moderator can’t Accept their own Revision', async ({ page }) => {
     await page.goto('/review');
     await expect(revisionOf(page, name)).toBeVisible();
     await expect(revisionOf(page, name).getByRole('button', { name: 'Accept' })).toHaveCount(0);
+    // Their own, so it's Withdrawn, never Rejected
+    const revision = revisionOf(page, name);
+    await expect(revision.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+    await revision.getByRole('button', { name: 'Withdraw' }).click();
+    await expect(revision.getByRole('status')).toHaveText('Withdrawn.');
+    await expect(revision).toBeFocused();
+    await expect(revision.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
+    await expectAccessible(page);
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
