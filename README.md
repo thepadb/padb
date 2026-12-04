@@ -111,7 +111,7 @@ just ban coaster_fan            # refuse their next write, with no new sign-in n
 just unban coaster_fan          # let them write again
 ```
 
-A Contributor in review leaves it on the Accept that brings their Revisions Accepted (and not later Rejected), less those Rejected by someone else, to the API's `REVIEW_THRESHOLD` (default 10) (ADR 0013). Moderators and Admins can also promote a Contributor in review from the review page, and promote or Demote them through the internal API (`POST /contributors/{username}/promote` and `/demote`).
+A Contributor in review leaves it on the Accept that brings their Revisions Accepted (and not later Rejected), less those Rejected, except ones they Withdrew, to the API's `REVIEW_THRESHOLD` (default 10) (ADR 0013). Moderators and Admins can also promote a Contributor in review from the review page, and promote or Demote them through the internal API (`POST /contributors/{username}/promote` and `/demote`).
 
 To make yourself an Admin locally, run `just dev`, sign up on the website, choose a username on the welcome page, then `just set-role <your username> admin`. Like `system`, these don't migrate the database, so run the API once first. A banned Contributor's saves are answered `403` with the code `banned`, and the website shows them that their account is banned from editing.
 

@@ -163,6 +163,14 @@ impl<T> FieldChange<T> {
 }
 
 impl<T: Clone> FieldChange<T> {
+    /// The change that undoes this one, from its `to` back to its `from`.
+    pub fn reversed(&self) -> Self {
+        Self {
+            from: self.to.clone(),
+            to: self.from.clone(),
+        }
+    }
+
     /// The field's value after `change`: its `to` if it changed, otherwise `current`.
     pub fn value_after(change: &Option<Self>, current: Option<&T>) -> Option<T> {
         match change {
@@ -387,6 +395,55 @@ impl<E: Clone + PartialEq> HistoryChange<E> {
             .then_some(history)
     }
 
+    /// The history `after` was before this change, or none if `after` isn't as this change left it: an entry it added or
+    /// changed isn't there as it left it, or a position it names is past the end. Undoes `applied_to`. See ADR 0012
+    pub fn reverted_from(&self, after: &[E]) -> Option<Vec<E>> {
+        let at = |entries: &[EntryAt<E>], position| {
+            entries
+                .iter()
+                .find(|entry| entry.position == position)
+                .map(|entry| entry.entry.clone())
+        };
+        let entry_after = |position: i32| {
+            usize::try_from(position)
+                .ok()
+                .and_then(|index| after.get(index))
+        };
+        let left_as_made = self
+            .added
+            .iter()
+            .all(|added| entry_after(added.position) == Some(&added.entry))
+            && self
+                .changed
+                .iter()
+                .all(|change| entry_after(change.position) == Some(&change.to));
+        if !left_as_made {
+            return None;
+        }
+        // Entries not added keep their order, changed ones as they were, so fill the positions not removed
+        let mut kept = after
+            .iter()
+            .enumerate()
+            .filter(|&(index, _)| at(&self.added, self::position(index)).is_none())
+            .map(|(index, entry)| {
+                self.changed
+                    .iter()
+                    .find(|change| change.position == self::position(index))
+                    .map_or_else(|| entry.clone(), |change| change.from.clone())
+            });
+        let length = (after.len() + self.removed.len()).checked_sub(self.added.len())?;
+        let history = (0..length)
+            .map(self::position)
+            .map(|position| at(&self.removed, position).or_else(|| kept.next()))
+            .collect::<Option<Vec<E>>>()?;
+        // Every entry kept, and every position removed from, was used
+        let removed_fit = self
+            .removed
+            .iter()
+            .all(|removed| usize::try_from(removed.position).is_ok_and(|index| index < length));
+        (kept.next().is_none() && removed_fit).then_some(history)
+    }
+
     /// Records the positions `removed` from `from` and `added` to `to` between two unchanged entries, pairing them in order as changes.
     fn record(&mut self, from: &[E], to: &[E], removed: &mut Vec<usize>, added: &mut Vec<usize>) {
         let paired = removed.len().min(added.len());
@@ -458,6 +515,39 @@ mod tests {
                 "{from:?} -> {to:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_history_change_reverted_from_its_to_gives_its_from() {
+        let cases: &[(&[char], &[char])] = &[
+            (&[], &['a']),
+            (&['a'], &[]),
+            (&['a', 'b', 'c'], &['a', 'c']),
+            (&['a', 'c'], &['a', 'b', 'c']),
+            (&['a', 'b', 'c'], &['x', 'b', 'y']),
+            (&['a', 'b'], &['b', 'a']),
+            (&['a', 'b', 'c', 'd'], &['d', 'x', 'b', 'y', 'z']),
+            (&['a', 'a', 'b'], &['b', 'a']),
+        ];
+        for &(from, to) in cases {
+            let change = HistoryChange::between(from, to).unwrap();
+            assert_eq!(
+                change.reverted_from(to),
+                Some(from.to_vec()),
+                "{from:?} -> {to:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_history_change_does_not_revert_a_history_it_does_not_fit() {
+        let change = HistoryChange::between(&['a', 'b', 'c'], &['a', 'x', 'c', 'd']).unwrap();
+        // An entry it added or changed isn't there as it left it
+        assert_eq!(change.reverted_from(&['a', 'y', 'c', 'd']), None);
+        assert_eq!(change.reverted_from(&['a', 'x', 'c', 'e']), None);
+        // Too short for the positions it names
+        assert_eq!(change.reverted_from(&['a', 'x']), None);
+        assert_eq!(change.reverted_from(&[]), None);
     }
 
     #[test]

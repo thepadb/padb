@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id AS \"id: RevisionId\", r.record_type AS \"record_type: RecordType\", r.record_id,\n             coalesce(p.name, r.changes -> 'name' ->> 'to') AS record_name,\n             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n             r.state, r.schema_version, r.changes AS \"changes: JsonColumn<ParkChanges>\", c.username,\n             c.review_passed_at IS NULL AS \"in_review!\",\n             (SELECT count(*) FROM revision mine\n              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS \"accepted!\",\n             (SELECT count(*) FROM revision mine\n              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'\n                  AND mine.rejected_by <> mine.contributor_id) AS \"rejected!\"\n         FROM revision r\n         JOIN contributor c ON c.id = r.contributor_id\n         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id\n         WHERE r.state = 'pending' AND ($1::uuid IS NULL OR r.id > $1)\n         ORDER BY r.id\n         LIMIT $2",
+  "query": "SELECT r.id AS \"id: RevisionId\", r.record_type AS \"record_type: RecordType\", r.record_id,\n             coalesce(p.name, r.changes -> 'name' ->> 'to') AS record_name,\n             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n             to_char(r.accepted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS accepted_at,\n             r.state, r.schema_version, r.changes AS \"changes: JsonColumn<ParkChanges>\", r.superseded_fields,\n             NOT EXISTS (\n                 SELECT FROM revision earlier\n                 WHERE earlier.record_type = r.record_type AND earlier.record_id = r.record_id AND earlier.id < r.id\n             ) AS \"creation!\",\n             c.username, c.review_passed_at IS NULL AS \"in_review!\",\n             c.auth_user_id IS NOT NULL AS \"has_account!\",\n             (SELECT count(*) FROM revision mine\n              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS \"accepted!\",\n             (SELECT count(*) FROM revision mine\n              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'\n                  AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS \"rejected!\"\n         FROM revision r\n         JOIN contributor c ON c.id = r.contributor_id\n         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id\n         WHERE r.state = 'accepted'\n             AND ($1::uuid IS NULL\n                 OR (r.accepted_at, r.id) < (SELECT cursor.accepted_at, cursor.id FROM revision cursor WHERE cursor.id = $1))\n         ORDER BY r.accepted_at DESC, r.id DESC\n         LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -59,6 +59,12 @@
       },
       {
         "ordinal": 5,
+        "name": "accepted_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
         "name": "state",
         "type_info": "Text",
         "origin": {
@@ -69,7 +75,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "schema_version",
         "type_info": "Int4",
         "origin": {
@@ -80,7 +86,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "changes: JsonColumn<ParkChanges>",
         "type_info": "Jsonb",
         "origin": {
@@ -91,7 +97,24 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
+        "name": "superseded_fields",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "superseded_fields"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "creation!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
         "name": "username",
         "type_info": "Text",
         "origin": {
@@ -102,19 +125,25 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 12,
         "name": "in_review!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 13,
+        "name": "has_account!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
         "name": "accepted!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 15,
         "name": "rejected!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -132,14 +161,18 @@
       false,
       null,
       null,
+      null,
       false,
       false,
       false,
       false,
+      null,
+      false,
+      null,
       null,
       null,
       null
     ]
   },
-  "hash": "c2a24d77c871175466d7b433baa5586a074ec5484e64b0173c47029dd18ae579"
+  "hash": "a5169063e86e12c2d0584d154a5b29464d545a1f30c24340c80dc86991b01908"
 }

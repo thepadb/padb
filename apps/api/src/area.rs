@@ -100,6 +100,23 @@ impl AreasChange {
         self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
     }
 
+    /// The change that undoes this one: Areas it added removed, those it removed added back with their IDs, and names it
+    /// changed changed back. See ADR 0012
+    pub fn reversed(&self) -> Self {
+        Self {
+            added: self.removed.clone(),
+            removed: self.added.clone(),
+            changed: self
+                .changed
+                .iter()
+                .map(|change| AreaChange {
+                    id: change.id,
+                    name: change.name.as_ref().map(FieldChange::reversed),
+                })
+                .collect(),
+        }
+    }
+
     /// Whether this change still fits `current`, a Park's Areas: every Area it removes or changes is there as it was, and
     /// none it adds is. `current` may still differ from the Areas it was worked out against, in Areas it left alone.
     pub fn fits(&self, current: &[Area]) -> bool {

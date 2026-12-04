@@ -127,8 +127,8 @@ pub struct InternalConfig {
     pub tokens: TokenCheck,
     /// The version of the contributor terms onboarding must accept, e.g. `2026-12-01`
     pub terms_version: String,
-    /// How far a Contributor's Accepted Revisions must exceed those Rejected by others for an Accept to pass them
-    /// through review. See ADR 0013
+    /// How far a Contributor's Accepted Revisions must exceed those Rejected, except ones they Withdrew, for an Accept
+    /// to pass them through review. See ADR 0013
     pub review_threshold: i64,
 }
 
@@ -136,7 +136,8 @@ pub struct InternalConfig {
 #[derive(Clone)]
 struct TermsVersion(Arc<str>);
 
-/// How far a Contributor's Accepted Revisions must exceed those Rejected by others to leave review. See ADR 0013
+/// How far a Contributor's Accepted Revisions must exceed those Rejected, except ones they Withdrew, to leave review.
+/// See ADR 0013
 #[derive(Clone, Copy)]
 struct ReviewThreshold(i64);
 

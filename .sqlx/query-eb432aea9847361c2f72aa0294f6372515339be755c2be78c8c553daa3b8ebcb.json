@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE revision SET rejected_by = $2, rejected_at = clock_timestamp(), rejected_reason = $3, kept_fields = $4\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb432aea9847361c2f72aa0294f6372515339be755c2be78c8c553daa3b8ebcb"
+}

@@ -11,12 +11,14 @@ function revision(
     return {
         id: '0193a000-0000-7000-8000-000000000001',
         record: { type: 'park', id: '0193a000-0000-7000-8000-000000000002', name: 'Alton Towers' },
-        contributor: { username: 'newcomer', accepted: 0, rejected: 0, in_review: true },
+        contributor: { username: 'newcomer', accepted: 0, rejected: 0, in_review: true, has_account: true },
         created_at: '2026-12-03T10:15:00Z',
+        accepted_at: null,
         state: 'pending',
         changes,
         current,
         superseded_fields: superseded,
+        kept_fields: [],
     };
 }
 
@@ -35,12 +37,12 @@ const altonTowers: NonNullable<RevisionForReview['current']> = {
 
 describe('contributorStanding', () => {
     it('counts Accepted and Rejected Revisions', () => {
-        expect(contributorStanding({ username: 'a', accepted: 1, rejected: 0, in_review: true })).toBe(
-            '1 Accepted, 0 Rejected',
-        );
-        expect(contributorStanding({ username: 'a', accepted: 12, rejected: 3, in_review: false })).toBe(
-            '12 Accepted, 3 Rejected',
-        );
+        expect(
+            contributorStanding({ username: 'a', accepted: 1, rejected: 0, in_review: true, has_account: true }),
+        ).toBe('1 Accepted, 0 Rejected');
+        expect(
+            contributorStanding({ username: 'a', accepted: 12, rejected: 3, in_review: false, has_account: true }),
+        ).toBe('12 Accepted, 3 Rejected');
     });
 });
 

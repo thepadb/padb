@@ -1,6 +1,6 @@
-//! Review of Pending Revisions: the queue Trusted Contributors and above read, Accepting, by Moderators and Admins,
-//! and Rejecting, by Trusted Contributors and above or as a withdrawal by the Revision's own Contributor.
-//! See ADR 0012 and ADR 0013
+//! Review of Revisions: the queue of Pending ones and the list of recent Accepted ones Trusted Contributors and above
+//! read, Accepting, by Moderators and Admins, and Rejecting, by Trusted Contributors and above or as a withdrawal by a
+//! Pending Revision's own Contributor. See ADR 0012 and ADR 0013
 
 use std::collections::HashMap;
 
@@ -21,11 +21,13 @@ use crate::parks::{self, Park, ParkId};
 use crate::revision::{self, ParkChanges, RecordType, RevisionId, RevisionRecord, RevisionState};
 
 /// Which Revisions a reviewer lists.
-#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewList {
     /// Awaiting review, oldest first, so nobody waits longest
     Pending,
+    /// Accepted and not Rejected, most recently Accepted first, so bad edits that went live are spotted
+    Accepted,
 }
 
 /// What a list of Revisions for review is narrowed and paged by. Read as text so a bad value gets a JSON error.
@@ -49,10 +51,13 @@ pub struct ContributorStanding {
     pub username: String,
     /// Their Revisions Accepted and not later Rejected
     pub accepted: i64,
-    /// Their Revisions Rejected by someone else; withdrawn ones aren't counted
+    /// Their Revisions Rejected, except those they Withdrew
     pub rejected: i64,
     /// Whether their saves are Pending: they haven't passed review, or were returned to it. See ADR 0013
     pub in_review: bool,
+    /// Whether they have an account, so can be promoted or Demoted: not the system Contributor, nor a
+    /// deleted one
+    pub has_account: bool,
 }
 
 /// A Revision as a reviewer sees it: what it changes, beside the record as it is now.
@@ -65,6 +70,9 @@ pub struct RevisionForReview {
     pub contributor: ContributorStanding,
     /// When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z`
     pub created_at: String,
+    /// When it was Accepted, in UTC; null while Pending
+    #[schema(required)]
+    pub accepted_at: Option<String>,
     pub state: RevisionState,
     /// Each changed field's value before the save (`from`, null on creation) and the value it proposes (`to`); lists
     /// entry by entry. See ADR 0012
@@ -72,8 +80,32 @@ pub struct RevisionForReview {
     /// The record as it is now; null when it has none, as for a Pending creation
     #[schema(required)]
     pub current: Option<Park>,
-    /// The fields Accepting now would skip, as changed since it was made, named as the keys of `changes`. See ADR 0012
+    /// Named as the keys of `changes`: for a Pending Revision, the fields Accepting now would skip, as changed since it
+    /// was made; for an Accepted one, those it skipped when Accepted, so never applied. See ADR 0012
     pub superseded_fields: Vec<String>,
+    /// For an Accepted Revision, the fields Rejecting now would leave as they are, as changed since, named as the keys
+    /// of `changes`; empty for a Pending one, and for a creation. See ADR 0012
+    pub kept_fields: Vec<String>,
+}
+
+/// A Revision listed for review, as read before its record is.
+struct ReviewRow {
+    id: RevisionId,
+    record_type: RecordType,
+    record_id: Uuid,
+    record_name: Option<String>,
+    created_at: String,
+    accepted_at: Option<String>,
+    state: String,
+    schema_version: i32,
+    changes: JsonColumn<ParkChanges>,
+    superseded_fields: Vec<String>,
+    creation: bool,
+    username: String,
+    in_review: bool,
+    has_account: bool,
+    accepted: i64,
+    rejected: i64,
 }
 
 /// One page of Revisions for review.
@@ -118,6 +150,8 @@ pub struct RejectedRevision {
     pub id: RevisionId,
     /// Always `rejected`
     pub state: RevisionState,
+    /// For an Accepted Revision, the fields not set back, as they'd changed since; empty for a Pending one
+    pub kept_fields: Vec<String>,
 }
 
 /// Refuses with `409` a Revision whose `state`, as `revision.state` stores it, isn't Pending: it's been reviewed.
@@ -133,8 +167,9 @@ fn still_pending(state: &str) -> Result<(), ApiError> {
 
 /// List Revisions for review
 ///
-/// Pending Revisions, oldest first, each with its record, its Contributor and their counts, what it changes, and the
-/// record as it is now. For Trusted Contributors and above. See ADR 0012 and ADR 0013
+/// Pending Revisions, oldest first, or recent Accepted ones, most recently Accepted first, each with its record, its
+/// Contributor and their counts, what it changes, and the record as it is now. For Trusted Contributors and above. See
+/// ADR 0012 and ADR 0013
 #[utoipa::path(
     get,
     path = "/revisions",
@@ -153,11 +188,12 @@ pub async fn list_revisions(
     query: Result<Query<ListRevisions>, QueryRejection>,
 ) -> Result<Json<RevisionForReviewPage>, ApiError> {
     let Query(query) = query.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
-    let ReviewList::Pending = match query.state.as_deref() {
+    let list = match query.state.as_deref() {
         Some("pending") => ReviewList::Pending,
+        Some("accepted") => ReviewList::Accepted,
         state => {
             return Err(ApiError::BadRequest(format!(
-                "state must be pending, not {state:?}"
+                "state must be pending or accepted, not {state:?}"
             )));
         }
     };
@@ -172,29 +208,85 @@ pub async fn list_revisions(
     reviewer.role.at_least(Role::TrustedContributor)?;
 
     // One more than the page holds, to learn whether another page follows. A Pending creation has no Park yet, so is
-    // named from its Revision
-    let mut rows = sqlx::query!(
-        r#"SELECT r.id AS "id: RevisionId", r.record_type AS "record_type: RecordType", r.record_id,
+    // named from its Revision. Each list has a query of its own, so each uses its own index
+    let mut rows = match list {
+        ReviewList::Pending => {
+            sqlx::query_as!(
+                ReviewRow,
+                r#"SELECT r.id AS "id: RevisionId", r.record_type AS "record_type: RecordType", r.record_id,
              coalesce(p.name, r.changes -> 'name' ->> 'to') AS record_name,
              to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
-             r.state, r.schema_version, r.changes AS "changes: JsonColumn<ParkChanges>", c.username,
-             c.review_passed_at IS NULL AS "in_review!",
+             to_char(r.accepted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS accepted_at,
+             r.state, r.schema_version, r.changes AS "changes: JsonColumn<ParkChanges>", r.superseded_fields,
+             NOT EXISTS (
+                 SELECT FROM revision earlier
+                 WHERE earlier.record_type = r.record_type AND earlier.record_id = r.record_id AND earlier.id < r.id
+             ) AS "creation!",
+             c.username, c.review_passed_at IS NULL AS "in_review!",
+             c.auth_user_id IS NOT NULL AS "has_account!",
              (SELECT count(*) FROM revision mine
               WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS "accepted!",
              (SELECT count(*) FROM revision mine
               WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'
-                  AND mine.rejected_by <> mine.contributor_id) AS "rejected!"
+                  AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS "rejected!"
          FROM revision r
          JOIN contributor c ON c.id = r.contributor_id
          LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
          WHERE r.state = 'pending' AND ($1::uuid IS NULL OR r.id > $1)
          ORDER BY r.id
          LIMIT $2"#,
-        after as _,
-        limit + 1,
-    )
-    .fetch_all(&db)
-    .await?;
+                after as _,
+                limit + 1,
+            )
+            .fetch_all(&db)
+            .await?
+        }
+        ReviewList::Accepted => {
+            // Pages by when they were Accepted, then by ID, from the cursor's, which may have been Rejected since
+            if let Some(after) = after {
+                let accepted = sqlx::query_scalar!(
+                    r#"SELECT accepted_at IS NOT NULL AS "accepted!" FROM revision WHERE id = $1"#,
+                    after as _,
+                )
+                .fetch_optional(&db)
+                .await?;
+                if accepted != Some(true) {
+                    return Err(ApiError::BadRequest(format!("\"{after}\" is not a cursor")));
+                }
+            }
+            sqlx::query_as!(
+                ReviewRow,
+                r#"SELECT r.id AS "id: RevisionId", r.record_type AS "record_type: RecordType", r.record_id,
+             coalesce(p.name, r.changes -> 'name' ->> 'to') AS record_name,
+             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+             to_char(r.accepted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS accepted_at,
+             r.state, r.schema_version, r.changes AS "changes: JsonColumn<ParkChanges>", r.superseded_fields,
+             NOT EXISTS (
+                 SELECT FROM revision earlier
+                 WHERE earlier.record_type = r.record_type AND earlier.record_id = r.record_id AND earlier.id < r.id
+             ) AS "creation!",
+             c.username, c.review_passed_at IS NULL AS "in_review!",
+             c.auth_user_id IS NOT NULL AS "has_account!",
+             (SELECT count(*) FROM revision mine
+              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS "accepted!",
+             (SELECT count(*) FROM revision mine
+              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'
+                  AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS "rejected!"
+         FROM revision r
+         JOIN contributor c ON c.id = r.contributor_id
+         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
+         WHERE r.state = 'accepted'
+             AND ($1::uuid IS NULL
+                 OR (r.accepted_at, r.id) < (SELECT cursor.accepted_at, cursor.id FROM revision cursor WHERE cursor.id = $1))
+         ORDER BY r.accepted_at DESC, r.id DESC
+         LIMIT $2"#,
+                after as _,
+                limit + 1,
+            )
+            .fetch_all(&db)
+            .await?
+        }
+    };
     let next = if rows.len() as i64 > limit {
         rows.truncate(limit as usize);
         rows.last().map(|revision| revision.id.to_string())
@@ -204,16 +296,26 @@ pub async fn list_revisions(
 
     let ids: Vec<ParkId> = rows.iter().map(|row| ParkId::from(row.record_id)).collect();
     let mut db = db.acquire().await?;
-    let mut current: HashMap<ParkId, Park> = parks::load_parks(&mut db, &ids).await?;
+    let current: HashMap<ParkId, Park> = parks::load_parks(&mut db, &ids).await?;
     let mut revisions = Vec::with_capacity(rows.len());
     for row in rows {
         revision::check_schema(row.id, row.schema_version)?;
         let id = ParkId::from(row.record_id);
-        let current = current.remove(&id);
+        // A record with several Revisions listed is read once, and given to each
+        let park = current.get(&id).cloned();
         let changes = row.changes.0;
-        let superseded_fields = match &current {
-            Some(park) => parks::superseded_fields(&mut db, row.id, id, park, &changes).await?,
-            None => Vec::new(),
+        let (superseded_fields, kept_fields) = match (&park, list) {
+            (Some(park), ReviewList::Pending) => (
+                parks::superseded_fields(&mut db, row.id, id, park, &changes).await?,
+                Vec::new(),
+            ),
+            (Some(park), ReviewList::Accepted) if !row.creation => {
+                let (_, kept) =
+                    parks::undo_changes(&mut db, row.id, park, &changes, &row.superseded_fields)
+                        .await?;
+                (row.superseded_fields, kept)
+            }
+            _ => (row.superseded_fields, Vec::new()),
         };
         revisions.push(RevisionForReview {
             id: row.id,
@@ -227,12 +329,15 @@ pub async fn list_revisions(
                 accepted: row.accepted,
                 rejected: row.rejected,
                 in_review: row.in_review,
+                has_account: row.has_account,
             },
             created_at: row.created_at,
+            accepted_at: row.accepted_at,
             state: row.state.parse().map_err(ApiError::Internal)?,
             changes,
-            current,
+            current: park,
             superseded_fields,
+            kept_fields,
         });
     }
     Ok(Json(RevisionForReviewPage { revisions, next }))
@@ -318,9 +423,11 @@ pub async fn accept_revision(
 
 /// Reject a Revision
 ///
-/// Rejects a Pending Revision, so it's never applied: it changes no record and writes no Change Feed entry. For
-/// Trusted Contributors and above, or its own Contributor, Withdrawing it, whatever their role. An optional `reason` is
-/// public. See ADR 0012 and ADR 0013
+/// Rejects a Revision, with an optional public `reason`. A Pending one is never applied: it changes no record and writes
+/// no Change Feed entry. An Accepted one has the fields it applied set back to their values before it, except any
+/// changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. No Revision
+/// is written, and a Change Feed entry is when anything was set back. For Trusted Contributors and above, or a Pending
+/// Revision's own Contributor, Withdrawing it, whatever their role. See ADR 0011, ADR 0012 and ADR 0013
 #[utoipa::path(
     post,
     path = "/revisions/{id}/reject",
@@ -332,7 +439,7 @@ pub async fn accept_revision(
         (status = 401, description = "No valid token was sent", body = ErrorBody),
         (status = 403, description = "You may not Reject it: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed`", body = ErrorBody),
         (status = 404, description = "No Revision has this ID", body = ErrorBody),
-        (status = 409, description = "It isn't Pending", body = ErrorBody),
+        (status = 409, description = "It's been Rejected already, it's an Accepted creation, which can't be Rejected yet, or its record has been removed", body = ErrorBody),
         (status = 422, description = "The reason is too long; `field` is `reason`", body = ErrorBody),
     ),
 )]
@@ -357,25 +464,63 @@ pub async fn reject_revision(
         ));
     }
     let mut tx = db.begin().await?;
-    // Held until the Reject ends, so a concurrent Accept or Reject waits, then finds it no longer Pending
+    // Held until the Reject ends, so a concurrent Accept or Reject waits, then finds it Accepted or Rejected. The first
+    // Revision of a record is its creation
     let found = sqlx::query!(
-        r#"SELECT contributor_id AS "contributor_id: ContributorId", state FROM revision WHERE id = $1 FOR UPDATE"#,
+        r#"SELECT r.record_id, r.contributor_id AS "contributor_id: ContributorId", r.state, r.schema_version,
+             r.changes AS "changes: JsonColumn<ParkChanges>", r.superseded_fields,
+             NOT EXISTS (
+                 SELECT FROM revision earlier
+                 WHERE earlier.record_type = r.record_type AND earlier.record_id = r.record_id AND earlier.id < r.id
+             ) AS "creation!"
+         FROM revision r WHERE r.id = $1
+         FOR UPDATE OF r"#,
         id as _,
     )
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(ApiError::NotFound("Revision"))?;
-    // Its own Contributor may Withdraw it, whatever their role
-    if found.contributor_id != contributor {
+    let state: RevisionState = found.state.parse().map_err(ApiError::Internal)?;
+    // Its own Contributor may Withdraw it while Pending, whatever their role. Only Trusted Contributors and above Reject
+    // Accepted ones, their own too
+    if found.contributor_id != contributor || state == RevisionState::Accepted {
         role.at_least(Role::TrustedContributor)?;
     }
-    // Rejecting an Accepted Revision sets its fields back, which this doesn't do yet
-    still_pending(&found.state)?;
+    let kept_fields = match state {
+        RevisionState::Pending => Vec::new(),
+        RevisionState::Rejected => {
+            return Err(ApiError::Conflict(
+                None,
+                "This Revision has been Rejected already.".to_owned(),
+            ));
+        }
+        RevisionState::Accepted if found.creation => {
+            return Err(ApiError::Conflict(
+                None,
+                "This Revision created its Park, which can't be removed by Rejecting it yet."
+                    .to_owned(),
+            ));
+        }
+        RevisionState::Accepted => {
+            revision::check_schema(id, found.schema_version)?;
+            parks::reject_changes(
+                &mut tx,
+                id,
+                ParkId::from(found.record_id),
+                &found.changes.0,
+                &found.superseded_fields,
+            )
+            .await?
+        }
+    };
+    // The clock, not the transaction's start, so it's when the Park's row was held. See parks::fields_changed_since
     sqlx::query!(
-        "UPDATE revision SET rejected_by = $2, rejected_at = clock_timestamp(), rejected_reason = $3 WHERE id = $1",
+        "UPDATE revision SET rejected_by = $2, rejected_at = clock_timestamp(), rejected_reason = $3, kept_fields = $4
+         WHERE id = $1",
         id as _,
         contributor as _,
         reason,
+        &kept_fields,
     )
     .execute(&mut *tx)
     .await?;
@@ -383,11 +528,12 @@ pub async fn reject_revision(
     Ok(Json(RejectedRevision {
         id,
         state: RevisionState::Rejected,
+        kept_fields,
     }))
 }
 
 /// Passes `contributor` through review if they're in it and their Revisions Accepted and not later Rejected, less
-/// those Rejected by someone else, now reach `threshold`. See ADR 0013
+/// those Rejected except by Withdrawing, now reach `threshold`. See ADR 0013
 async fn pass_review_at_threshold(
     tx: &mut sqlx::PgConnection,
     contributor: ContributorId,
@@ -405,7 +551,8 @@ async fn pass_review_at_threshold(
         "UPDATE contributor SET review_passed_at = now()
          WHERE id = $1 AND review_passed_at IS NULL
              AND (SELECT count(*) FILTER (WHERE state = 'accepted')
-                      - count(*) FILTER (WHERE state = 'rejected' AND rejected_by <> contributor_id)
+                      - count(*) FILTER (WHERE state = 'rejected'
+                          AND NOT (accepted_at IS NULL AND rejected_by = contributor_id))
                   FROM revision WHERE contributor_id = $1) >= $2",
         contributor as _,
         threshold,
