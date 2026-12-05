@@ -320,12 +320,11 @@ test('a Moderator Rejecting an Accepted creation removes the Park, whose page sa
     await expectAccessible(page);
 });
 
-test('a Pending Revision of a removed Park can be Rejected, not Accepted', async ({ page, browser }) => {
+test('removing a Park Rejects its Pending Revisions with it, leaving none to review', async ({ page, browser }) => {
     const park = await addPark({ name: 'Doomed Park', country: 'GB' });
     const author = await newcomer(browser);
     await author.page.goto(`/parks/${parkParam(park)}`);
     await changeCountry(author.page, 'irel');
-    await author.page.context().close();
     await onboardAs(page, 'moderator');
     await openRecent(page);
     const creation = recent(page).getByRole('listitem', { name: park.name }).filter({ hasText: 'New Park' });
@@ -333,14 +332,17 @@ test('a Pending Revision of a removed Park can be Rejected, not Accepted', async
     await creation.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
     await expect(creation.getByRole('status').filter({ hasText: 'Rejected' })).toBeVisible();
 
+    // Its Pending Revision can no longer be Accepted, so it's Rejected with the Park and left out of the queue. See
+    // ADR 0012
     await page.goto('/review');
     await expect(accountMenuButton(page)).toBeVisible();
-    // It doesn't change the name, so is named for its record having gone
-    const revision = revisionOf(page, 'A removed Park');
-    await expect(revision.getByRole('button', { name: 'Accept' })).toHaveCount(0);
-    await revision.getByRole('button', { name: 'Reject' }).click();
-    await revision.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
-    await expect(revision.getByRole('status').filter({ hasText: 'Rejected' })).toHaveText('Rejected.');
+    await expect(revisionOf(page, 'A removed Park')).toHaveCount(0);
+    await expect(revisionOf(page, park.name)).toHaveCount(0);
+    await author.page.goto('/settings');
+    await expect(author.page.getByRole('list', { name: 'Your Revisions' }).getByRole('listitem')).toContainText(
+        'Rejected',
+    );
+    await author.page.context().close();
 });
 
 test('Rejecting an Accepted edit leaves a field changed since', async ({ page }) => {
