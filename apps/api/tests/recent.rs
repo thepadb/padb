@@ -20,15 +20,6 @@ async fn recent_as(db: &PgPool, user: &str, query: &str) -> (StatusCode, Value) 
     .await
 }
 
-fn ids(page: &Value) -> Vec<Uuid> {
-    page["revisions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(id_of)
-        .collect()
-}
-
 #[sqlx::test]
 async fn lists_accepted_revisions_newest_accepted_first(db: PgPool) {
     cast(&db).await;

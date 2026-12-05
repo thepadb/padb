@@ -20,15 +20,6 @@ async fn rejected_as(db: &PgPool, user: &str, query: &str) -> (StatusCode, Value
     .await
 }
 
-fn ids(page: &Value) -> Vec<Uuid> {
-    page["revisions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(id_of)
-        .collect()
-}
-
 async fn rejected(db: &PgPool, user: &str, revision: Uuid, reason: Value) {
     let (status, body) = reject_as(db, user, revision, json!({ "reason": reason })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
