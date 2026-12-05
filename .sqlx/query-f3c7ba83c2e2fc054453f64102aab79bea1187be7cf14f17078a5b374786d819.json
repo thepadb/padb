@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE revision SET rejected_by = $2, rejected_at = clock_timestamp(), rejected_with_record = true\n         WHERE record_type = 'park' AND record_id = $1 AND state = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f3c7ba83c2e2fc054453f64102aab79bea1187be7cf14f17078a5b374786d819"
+}

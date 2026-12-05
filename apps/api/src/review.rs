@@ -28,7 +28,8 @@ pub enum ReviewList {
     Pending,
     /// Accepted and not Rejected, most recently Accepted first, so bad edits that went live are spotted
     Accepted,
-    /// Rejected, except Withdrawals, most recently Rejected first, so reviewers see each other's Rejections and why
+    /// Rejected, except Withdrawals and those Rejected with their record's Removal, most recently Rejected first, so
+    /// reviewers see each other's Rejections and why
     Rejected,
 }
 
@@ -53,7 +54,7 @@ pub struct ContributorStanding {
     pub username: String,
     /// Their Revisions Accepted and not later Rejected
     pub accepted: i64,
-    /// Their Revisions Rejected, except those they Withdrew
+    /// Their Revisions Rejected, except those they Withdrew or Rejected with their record's Removal
     pub rejected: i64,
     /// Whether their saves are Pending: they haven't passed review, or were returned to it. See ADR 0013
     pub in_review: bool,
@@ -189,11 +190,11 @@ fn still_pending(state: &str) -> Result<(), ApiError> {
 /// List Revisions for review
 ///
 /// Pending Revisions, oldest first, recent Accepted ones, most recently Accepted first, or recent Rejected ones, most
-/// recently Rejected first, leaving out Withdrawals, each with its record, its Contributor and their counts, what it
-/// changes, and the record as it is now. A Rejected one says who Rejected it, when and why; one erased by an Admin
-/// Delete changes nothing, and gives the Delete's reason. Pending and Accepted ones erased by an Admin Delete aren't
-/// listed, as nothing in them can be reviewed. For Trusted Contributors and above. See ADR 0003, ADR 0012
-/// and ADR 0013
+/// recently Rejected first, leaving out Withdrawals and those Rejected with their record's Removal, each with its
+/// record, its Contributor and their counts, what it changes, and the record as it is now. A Rejected one says who
+/// Rejected it, when and why; one erased by an Admin Delete changes nothing, and gives the Delete's reason. Pending and
+/// Accepted ones erased by an Admin Delete aren't listed, as nothing in them can be reviewed. For Trusted Contributors
+/// and above. See ADR 0003, ADR 0012 and ADR 0013
 #[utoipa::path(
     get,
     path = "/revisions",
@@ -261,8 +262,7 @@ pub async fn list_revisions(
              (SELECT count(*) FROM revision mine
               WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS "accepted!",
              (SELECT count(*) FROM revision mine
-              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'
-                  AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS "rejected!"
+              WHERE mine.contributor_id = r.contributor_id AND mine.counts_against_contributor) AS "rejected!"
          FROM revision r
          JOIN contributor c ON c.id = r.contributor_id
          LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
@@ -313,8 +313,7 @@ pub async fn list_revisions(
              (SELECT count(*) FROM revision mine
               WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS "accepted!",
              (SELECT count(*) FROM revision mine
-              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'
-                  AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS "rejected!"
+              WHERE mine.contributor_id = r.contributor_id AND mine.counts_against_contributor) AS "rejected!"
          FROM revision r
          JOIN contributor c ON c.id = r.contributor_id
          LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
@@ -331,11 +330,11 @@ pub async fn list_revisions(
             .await?
         }
         ReviewList::Rejected => {
-            // Pages by when they were Rejected, then by ID, from the cursor's. Withdrawals are left out, as
-            // ContributorStanding's counts leave them
+            // Pages by when they were Rejected, then by ID, from the cursor's. Withdrawals and those Rejected with a
+            // Removal are left out, as ContributorStanding's counts leave them
             if let Some(after) = after {
                 let listed = sqlx::query_scalar!(
-                    r#"SELECT state = 'rejected' AND NOT (accepted_at IS NULL AND rejected_by = contributor_id) AS "listed!"
+                    r#"SELECT counts_against_contributor AS "listed!"
                      FROM revision WHERE id = $1"#,
                     after as _,
                 )
@@ -369,13 +368,12 @@ pub async fn list_revisions(
              (SELECT count(*) FROM revision mine
               WHERE mine.contributor_id = r.contributor_id AND mine.state = 'accepted') AS "accepted!",
              (SELECT count(*) FROM revision mine
-              WHERE mine.contributor_id = r.contributor_id AND mine.state = 'rejected'
-                  AND NOT (mine.accepted_at IS NULL AND mine.rejected_by = mine.contributor_id)) AS "rejected!"
+              WHERE mine.contributor_id = r.contributor_id AND mine.counts_against_contributor) AS "rejected!"
          FROM revision r
          JOIN contributor c ON c.id = r.contributor_id
          LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
          LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
-         WHERE r.state = 'rejected' AND NOT (r.accepted_at IS NULL AND r.rejected_by = r.contributor_id)
+         WHERE r.state = 'rejected' AND r.counts_against_contributor
              AND ($1::uuid IS NULL
                  OR (r.rejected_at, r.id) < (SELECT cursor.rejected_at, cursor.id FROM revision cursor WHERE cursor.id = $1))
          ORDER BY r.rejected_at DESC, r.id DESC
@@ -529,13 +527,14 @@ pub async fn accept_revision(
 
 /// Reject a Revision
 ///
-/// Rejects a Revision, with an optional public `reason`. A Pending one is never applied: it changes no record and writes
-/// no Change Feed entry. An Accepted one has the fields it applied set back to their values before it, except any
-/// changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. An Accepted
-/// creation removes its record, whose ID then answers `410`; its later Revisions stay. No Revision is written, and a
-/// Change Feed entry is when anything was set back or removed. For Trusted Contributors and above, but only Moderators
-/// and Admins for an Accepted creation; or a Pending Revision's own Contributor, Withdrawing it, whatever their role. See
-/// ADR 0011, ADR 0012 and ADR 0013
+/// Rejects a Revision, with an optional public `reason`. A Pending one is never applied: it changes no record and
+/// writes no Change Feed entry. An Accepted one has the fields it applied set back to their values before it, except
+/// any changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. An
+/// Accepted creation removes its record, whose ID then answers `410`, and Rejects its Pending Revisions, with no reason
+/// and counting against no one; its later Revisions stay. No Revision is written, and a Change Feed entry is when
+/// anything was set back or removed. For Trusted Contributors and above, but only Moderators and Admins for an Accepted
+/// creation; or a Pending Revision's own Contributor, Withdrawing it, whatever their role. See ADR 0011, ADR 0012 and
+/// ADR 0013
 #[utoipa::path(
     post,
     path = "/revisions/{id}/reject",
@@ -605,7 +604,7 @@ pub async fn reject_revision(
         RevisionState::Accepted if found.creation => {
             // Removing a record is for Moderators and Admins only. See GLOSSARY.md
             role.at_least(Role::Moderator)?;
-            parks::remove_park(&mut tx, ParkId::from(found.record_id)).await?;
+            parks::remove_park(&mut tx, ParkId::from(found.record_id), contributor).await?;
             Vec::new()
         }
         RevisionState::Accepted => {
@@ -653,7 +652,7 @@ pub(crate) async fn mark_rejected(
 }
 
 /// Passes `contributor` through review if they're in it and their Revisions Accepted and not later Rejected, less
-/// those Rejected except by Withdrawing, now reach `threshold`. See ADR 0013
+/// those Rejected except by Withdrawing or with their record's Removal, now reach `threshold`. See ADR 0013
 async fn pass_review_at_threshold(
     tx: &mut sqlx::PgConnection,
     contributor: ContributorId,
@@ -671,8 +670,7 @@ async fn pass_review_at_threshold(
         "UPDATE contributor SET review_passed_at = now()
          WHERE id = $1 AND review_passed_at IS NULL
              AND (SELECT count(*) FILTER (WHERE state = 'accepted')
-                      - count(*) FILTER (WHERE state = 'rejected'
-                          AND NOT (accepted_at IS NULL AND rejected_by = contributor_id))
+                      - count(*) FILTER (WHERE counts_against_contributor)
                   FROM revision WHERE contributor_id = $1) >= $2",
         contributor as _,
         threshold,

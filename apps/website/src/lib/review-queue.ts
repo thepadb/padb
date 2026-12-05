@@ -32,8 +32,8 @@ export const getAcceptedRevisions = createServerFn({ method: 'GET' })
     .handler(({ data: after }) => revisionsToReview('accepted', after));
 
 /**
- * A page of Rejected Revisions, less Withdrawals, most recently Rejected first, after the cursor given; null if it can't
- * be had.
+ * A page of Rejected Revisions, less Withdrawals and those Rejected with a Removal, most recently Rejected first, after
+ * the cursor given; null if it can't be had.
  */
 export const getRejectedRevisions = createServerFn({ method: 'GET' })
     .validator((after: string | undefined) => after)

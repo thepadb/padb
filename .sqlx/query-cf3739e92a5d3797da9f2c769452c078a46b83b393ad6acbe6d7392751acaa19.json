@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT FROM revision WHERE record_type = 'park' AND record_id = $1 AND state = 'pending' ORDER BY id FOR UPDATE",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf3739e92a5d3797da9f2c769452c078a46b83b393ad6acbe6d7392751acaa19"
+}

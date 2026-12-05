@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contributor SET review_passed_at = now()\n         WHERE id = $1 AND review_passed_at IS NULL\n             AND (SELECT count(*) FILTER (WHERE state = 'accepted')\n                      - count(*) FILTER (WHERE counts_against_contributor)\n                  FROM revision WHERE contributor_id = $1) >= $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99b6306e266f4c9dd1041a8d97f25749236f25b26064e6a9b2a80694aa21680f"
+}

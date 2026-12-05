@@ -118,9 +118,9 @@ fn deletion_reason(reason: &str) -> Result<Option<String>, String> {
 }
 
 /// Deletes the Park `id` as the Admin `admin`, in one transaction: Rejects its creation unless Rejected already, which
-/// Removes the Park if it was Accepted, then empties `changes` and `rejected_reason` on every Revision of it, recording
-/// who erased them and when, and leaves `reason` as the creation's public `rejected_reason`. Deleting again keeps the
-/// first erasure. See ADR 0003 and ADR 0012
+/// Removes the Park if it was Accepted, Rejecting its Pending Revisions with it, then empties `changes` and
+/// `rejected_reason` on every Revision of it, recording who erased them and when, and leaves `reason` as the creation's
+/// public `rejected_reason`. Deleting again keeps the first erasure. See ADR 0003 and ADR 0012
 async fn delete_park(
     db: &PgPool,
     id: ParkId,
@@ -144,7 +144,7 @@ async fn delete_park(
     let state: RevisionState = creation.state.parse()?;
     if state != RevisionState::Rejected {
         if state == RevisionState::Accepted {
-            parks::remove_park(&mut tx, id)
+            parks::remove_park(&mut tx, id, admin)
                 .await
                 .map_err(|error| error.into_message())?;
         }

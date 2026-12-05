@@ -199,11 +199,11 @@ export interface paths {
         /**
          * List Revisions for review
          * @description Pending Revisions, oldest first, recent Accepted ones, most recently Accepted first, or recent Rejected ones, most
-         *     recently Rejected first, leaving out Withdrawals, each with its record, its Contributor and their counts, what it
-         *     changes, and the record as it is now. A Rejected one says who Rejected it, when and why; one erased by an Admin
-         *     Delete changes nothing, and gives the Delete's reason. Pending and Accepted ones erased by an Admin Delete aren't
-         *     listed, as nothing in them can be reviewed. For Trusted Contributors and above. See ADR 0003, ADR 0012
-         *     and ADR 0013
+         *     recently Rejected first, leaving out Withdrawals and those Rejected with their record's Removal, each with its
+         *     record, its Contributor and their counts, what it changes, and the record as it is now. A Rejected one says who
+         *     Rejected it, when and why; one erased by an Admin Delete changes nothing, and gives the Delete's reason. Pending and
+         *     Accepted ones erased by an Admin Delete aren't listed, as nothing in them can be reviewed. For Trusted Contributors
+         *     and above. See ADR 0003, ADR 0012 and ADR 0013
          */
         get: operations["list_revisions"];
         put?: never;
@@ -248,13 +248,14 @@ export interface paths {
         put?: never;
         /**
          * Reject a Revision
-         * @description Rejects a Revision, with an optional public `reason`. A Pending one is never applied: it changes no record and writes
-         *     no Change Feed entry. An Accepted one has the fields it applied set back to their values before it, except any
-         *     changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. An Accepted
-         *     creation removes its record, whose ID then answers `410`; its later Revisions stay. No Revision is written, and a
-         *     Change Feed entry is when anything was set back or removed. For Trusted Contributors and above, but only Moderators
-         *     and Admins for an Accepted creation; or a Pending Revision's own Contributor, Withdrawing it, whatever their role. See
-         *     ADR 0011, ADR 0012 and ADR 0013
+         * @description Rejects a Revision, with an optional public `reason`. A Pending one is never applied: it changes no record and
+         *     writes no Change Feed entry. An Accepted one has the fields it applied set back to their values before it, except
+         *     any changed since, listed in `kept_fields`; Status History, Name History and Areas each count as one field. An
+         *     Accepted creation removes its record, whose ID then answers `410`, and Rejects its Pending Revisions, with no reason
+         *     and counting against no one; its later Revisions stay. No Revision is written, and a Change Feed entry is when
+         *     anything was set back or removed. For Trusted Contributors and above, but only Moderators and Admins for an Accepted
+         *     creation; or a Pending Revision's own Contributor, Withdrawing it, whatever their role. See ADR 0011, ADR 0012 and
+         *     ADR 0013
          */
         post: operations["reject_revision"];
         delete?: never;
@@ -345,7 +346,7 @@ export interface components {
             in_review: boolean;
             /**
              * Format: int64
-             * @description Their Revisions Rejected, except those they Withdrew
+             * @description Their Revisions Rejected, except those they Withdrew or Rejected with their record's Removal
              */
             rejected: number;
             username: string;

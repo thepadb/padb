@@ -599,14 +599,23 @@ pub(crate) async fn reject_changes(
     Ok(kept)
 }
 
-/// Removes the Park `id`, with its histories and Areas, inside the Rejection of its Accepted creation, and writes a
-/// Change Feed entry. Its Revisions stay, so its ID answers `410` from then on. See ADR 0011 and ADR 0012
+/// Removes the Park `id`, with its histories and Areas, inside `remover`'s Rejection of its Accepted creation, Rejects
+/// its Pending Revisions as `remover`, with no reason, and writes a Change Feed entry. Its Revisions stay, so its ID answers
+/// `410` from then on. See ADR 0011 and ADR 0012
 ///
 /// Refused with `409` when the Park has been removed already.
 pub(crate) async fn remove_park(
     tx: &mut Transaction<'_, Postgres>,
     id: ParkId,
+    remover: ContributorId,
 ) -> Result<(), ApiError> {
+    // Its Pending Revisions before its row, as an Accept takes them, so a concurrent Accept waits rather than deadlocks
+    sqlx::query!(
+        "SELECT FROM revision WHERE record_type = 'park' AND record_id = $1 AND state = 'pending' ORDER BY id FOR UPDATE",
+        id as _,
+    )
+    .execute(&mut **tx)
+    .await?;
     // Histories and Areas go with it, by ON DELETE CASCADE
     let removed = sqlx::query!("DELETE FROM park WHERE id = $1", id as _)
         .execute(&mut **tx)
@@ -617,6 +626,15 @@ pub(crate) async fn remove_park(
             "This Park has been removed already.".to_owned(),
         ));
     }
+    // See ADR 0012
+    sqlx::query!(
+        "UPDATE revision SET rejected_by = $2, rejected_at = clock_timestamp(), rejected_with_record = true
+         WHERE record_type = 'park' AND record_id = $1 AND state = 'pending'",
+        id as _,
+        remover as _,
+    )
+    .execute(&mut **tx)
+    .await?;
     record_change(tx, id).await
 }
 

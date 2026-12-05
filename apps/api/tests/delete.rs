@@ -93,6 +93,23 @@ async fn deleting_a_park_removes_it_and_erases_its_revisions(db: PgPool) {
     let revisions = revisions_of_park(&db, park).await;
     assert_eq!(revisions[0].id, creation);
     assert_eq!(revisions[0].rejected_by.as_deref(), Some(ADMIN));
+    // Its Pending Revision is Rejected with it, by the Admin. See ADR 0012
+    assert_eq!(revisions[3].rejected_by.as_deref(), Some(ADMIN));
+    let other = id_of(&live_park(&db, alton_towers()).await);
+    pending_update(&db, other, json!({ "country": "IE" })).await;
+    let (_, queue) = queue_as(&db, MODERATOR).await;
+    // Only the other Park's is left in the queue, and only the Rejection for spam counts
+    let listed: Vec<&str> = queue["revisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|revision| revision["record"]["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed, [other.to_string()], "{queue}");
+    assert_eq!(
+        queue["revisions"][0]["contributor"]["rejected"], 1,
+        "{queue}"
+    );
     assert_erased(&db, park, 4, ADMIN).await;
 }
 
