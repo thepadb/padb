@@ -76,14 +76,14 @@ A date known only to year, month or day precision (e.g. opened 1980; closed 2007
 _Avoid_: Approximate date.
 
 **Seasonal**:
-An Attraction that only runs during part of the year (e.g. a Halloween scare maze). Still its own kind (a seasonal Walk-through is a Walk-through) and listed with it; when it ran, and for what season, come from the Occurrences it is linked to.
+Anything placed at a Park, an Attraction, Restaurant or Shop, that only runs during part of the year (e.g. a Halloween scare maze, a Christmas market stall, a summer pop-up shop). Still its own kind (a seasonal Walk-through is a Walk-through, a seasonal Shop is a Shop) and listed with it; when it ran, and for what season, come from the Occurrences it is linked to.
 
 **Event**:
 A recurring happening at one Park (e.g. Fright Nights). Its name covers every Occurrence; renames go in Name History.
 _Avoid_: Season (that is the kind of time of year, e.g. Halloween).
 
 **Occurrence**:
-One dated running of an Event (e.g. 26 September to 2 November 2025), with the Seasonal Attractions that ran.
+One dated running of an Event (e.g. 26 September to 2 November 2025), with everything Seasonal that ran in it.
 _Avoid_: Edition, Instance, Year.
 
 **Name History**:
