@@ -128,6 +128,16 @@ pub async fn revisions_of(db: &PgPool, user: &str) -> Vec<Value> {
     page["revisions"].as_array().unwrap().clone()
 }
 
+/// The IDs of the Revisions on a page of them, in order.
+pub fn ids(page: &Value) -> Vec<Uuid> {
+    page["revisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(id_of)
+        .collect()
+}
+
 pub async fn public_park(db: &PgPool, id: Uuid) -> (StatusCode, Value) {
     get_json(
         padb_api::public_router(db.clone()),
