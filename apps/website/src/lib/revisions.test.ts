@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
     acceptedOn,
-    authoredBy,
     keptNote,
     pendingNotice,
-    rejectedBy,
+    onDay,
+    revisionRecordName,
     revisionStateName,
     savedOn,
     shownState,
@@ -34,12 +34,6 @@ describe('shownState', () => {
 
     it('names a Rejection by its own author "Withdrawn"', () => {
         expect(revisionStateName(shownState({ state: 'rejected', withdrawn: true }))).toBe('Withdrawn');
-    });
-});
-
-describe('authoredBy', () => {
-    it('says who saved it', () => {
-        expect(authoredBy('coaster_fan')).toBe('By coaster_fan');
     });
 });
 
@@ -100,8 +94,27 @@ describe('savedOn', () => {
     });
 });
 
-describe('rejectedBy', () => {
-    it('says who Rejected it and the day, in UTC', () => {
-        expect(rejectedBy('trusted', '2026-12-04T23:30:00Z')).toBe('Rejected by trusted on 4 December 2026');
+describe('onDay', () => {
+    it('says the day, in UTC, to follow who did something', () => {
+        expect(onDay('2026-12-04T23:30:00Z')).toBe('on 4 December 2026');
+    });
+});
+
+describe('revisionRecordName', () => {
+    const revision = (name: string | null, erased_at: string | null = null) => ({
+        record: { type: 'park' as const, id: '0193a5d6-0000-7000-8000-000000000001', name },
+        erased_at,
+    });
+
+    it('names its record as it is now', () => {
+        expect(revisionRecordName(revision('Alton Towers'))).toBe('Alton Towers');
+    });
+
+    it('says the record was removed when it has no name', () => {
+        expect(revisionRecordName(revision(null))).toBe('A removed Park');
+    });
+
+    it('says the record was deleted once its content is erased', () => {
+        expect(revisionRecordName(revision(null, '2026-12-04T23:30:00Z'))).toBe('A deleted Park');
     });
 });

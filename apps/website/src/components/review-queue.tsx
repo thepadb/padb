@@ -9,6 +9,7 @@ import { cn } from 'cn';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AccountAlert, AccountStatus } from '@/components/account-form';
+import { ContributorLink } from '@/components/contributor-link';
 import { quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
@@ -31,7 +32,7 @@ import {
     promoteContributor,
     demoteContributor,
 } from '@/lib/review-queue';
-import { acceptedOn, keptNote, rejectedBy, savedOn, supersededNote } from '@/lib/revisions';
+import { acceptedOn, keptNote, onDay, savedOn, supersededNote } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 import { type Page, usePages } from '@/lib/use-pages';
 
@@ -439,9 +440,14 @@ function RejectedRevisionItem({ revision }: { revision: RevisionToReview }) {
             />
             <div className="grid gap-1 text-sm">
                 <p className="font-medium">
-                    {revision.rejected_by && revision.rejected_at
-                        ? rejectedBy(revision.rejected_by, revision.rejected_at)
-                        : 'Rejected'}
+                    {revision.rejected_by && revision.rejected_at ? (
+                        <>
+                            Rejected by <ContributorLink username={revision.rejected_by} />{' '}
+                            {onDay(revision.rejected_at)}
+                        </>
+                    ) : (
+                        'Rejected'
+                    )}
                 </p>
                 {revision.accepted_at && <p>Accepted, later Rejected</p>}
                 {kept && <p>{kept}</p>}
@@ -502,7 +508,7 @@ function RevisionHeader({
             </h2>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <p className="text-sm">
-                    By <span className="font-medium">{revision.contributor.username}</span> (
+                    By <ContributorLink username={revision.contributor.username} className="font-medium" /> (
                     {contributorStanding(revision.contributor)})
                 </p>
                 {children}

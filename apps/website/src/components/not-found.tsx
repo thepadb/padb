@@ -2,7 +2,7 @@
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { pageHeading, textLink, touchTarget } from '@/components/text';
-import { removedOn } from '@/lib/revisions';
+import { onDay } from '@/lib/revisions';
 
 /** Nothing has ever been at this address, as far as anyone can tell. */
 export function NotFound() {
@@ -21,7 +21,7 @@ export function Removed({ what, removedAt }: { what: string; removedAt: string }
         <>
             <h1 className={pageHeading}>Removed</h1>
             <p className="mt-2 text-muted-foreground">
-                This {what} was removed {removedOn(removedAt)}. The link is right, but it’s gone for good.
+                This {what} was removed {onDay(removedAt)}. The link is right, but it’s gone for good.
             </p>
             <HomeLink />
         </>

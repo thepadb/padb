@@ -21,6 +21,7 @@ import { Route as SignInLinkRouteImport } from './routes/sign-in-link'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as ContributorsUsernameRouteImport } from './routes/contributors.$username'
 import { Route as DevComponentsRouteImport } from './routes/dev.components'
 import { Route as ParksIndexRouteImport } from './routes/parks.index'
 import { Route as ParksParkRouteImport } from './routes/parks.$park'
@@ -87,6 +88,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContributorsUsernameRoute = ContributorsUsernameRouteImport.update({
+  id: '/contributors/$username',
+  path: '/contributors/$username',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevComponentsRoute = DevComponentsRouteImport.update({
   id: '/dev/components',
   path: '/dev/components',
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/sign-up': typeof SignUpRoute
   '/terms': typeof TermsRoute
   '/welcome': typeof WelcomeRoute
+  '/contributors/$username': typeof ContributorsUsernameRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/new': typeof ParksNewRoute
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof SignUpRoute
   '/terms': typeof TermsRoute
   '/welcome': typeof WelcomeRoute
+  '/contributors/$username': typeof ContributorsUsernameRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/new': typeof ParksNewRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/sign-up': typeof SignUpRoute
   '/terms': typeof TermsRoute
   '/welcome': typeof WelcomeRoute
+  '/contributors/$username': typeof ContributorsUsernameRoute
   '/dev/components': typeof DevComponentsRoute
   '/parks/$park': typeof ParksParkRoute
   '/parks/new': typeof ParksNewRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/terms'
     | '/welcome'
+    | '/contributors/$username'
     | '/dev/components'
     | '/parks/$park'
     | '/parks/new'
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/terms'
     | '/welcome'
+    | '/contributors/$username'
     | '/dev/components'
     | '/parks/$park'
     | '/parks/new'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/terms'
     | '/welcome'
+    | '/contributors/$username'
     | '/dev/components'
     | '/parks/$park'
     | '/parks/new'
@@ -244,6 +256,7 @@ export interface RootRouteChildren {
   SignUpRoute: typeof SignUpRoute
   TermsRoute: typeof TermsRoute
   WelcomeRoute: typeof WelcomeRoute
+  ContributorsUsernameRoute: typeof ContributorsUsernameRoute
   DevComponentsRoute: typeof DevComponentsRoute
   ParksParkRoute: typeof ParksParkRoute
   ParksNewRoute: typeof ParksNewRoute
@@ -337,6 +350,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contributors/$username': {
+      id: '/contributors/$username'
+      path: '/contributors/$username'
+      fullPath: '/contributors/$username'
+      preLoaderRoute: typeof ContributorsUsernameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dev/components': {
       id: '/dev/components'
       path: '/dev/components'
@@ -388,6 +408,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignUpRoute: SignUpRoute,
   TermsRoute: TermsRoute,
   WelcomeRoute: WelcomeRoute,
+  ContributorsUsernameRoute: ContributorsUsernameRoute,
   DevComponentsRoute: DevComponentsRoute,
   ParksParkRoute: ParksParkRoute,
   ParksNewRoute: ParksNewRoute,
