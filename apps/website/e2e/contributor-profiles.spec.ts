@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
-import { newClientAddress, newUsername, onboard, onboardPastReview } from './accounts';
+import { newClientAddress, newUsername, onboard, onboardPastReview, openAccountMenu } from './accounts';
 import { expectAccessible, expectShell } from './expectations';
 import { newEmail } from './mail';
 import { sheet } from './park-sheet';
@@ -176,6 +176,15 @@ test('Your Revisions links to your own profile', async ({ page }) => {
     await expect(sheet(page).getByRole('heading', { level: 1, name: username })).toBeVisible();
 });
 
+test('the account menu links to your own profile', async ({ page }) => {
+    const username = newUsername();
+    await onboard(page, newEmail(), username);
+    await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Your profile' }).click();
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(page).toHaveURL(`/contributors/${username}`);
+    await expect(sheet(page).getByRole('heading', { level: 1, name: username })).toBeVisible();
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(`in ${colorScheme}`, () => {
         test.use({ colorScheme, viewport: { width: 320, height: 800 } });
@@ -190,6 +199,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await page.goto(`/contributors/${author.username}`);
             await expect(sheet(page)).toContainText('Trusted Contributor.');
             await expect(revisions(page)).toHaveCount(1);
+            await expectAccessible(page);
+        });
+
+        test('the account menu with Your profile passes axe', async ({ page }) => {
+            await onboard(page, newEmail(), newUsername());
+            const menu = await openAccountMenu(page);
+            await expect(menu.getByRole('menuitem', { name: 'Your profile' })).toBeInViewport({ ratio: 1 });
             await expectAccessible(page);
         });
     });

@@ -36,7 +36,7 @@ async function openSettings(page: Page) {
     await expect(usernameForm(page).getByRole('button', { name: 'Change username' })).toBeVisible();
 }
 
-test("the account menu shows your avatar's initial, username and email, then Settings and Sign out", async ({
+test("the account menu shows your avatar's initial, username and email, then Your profile, Settings and Sign out", async ({
     page,
 }) => {
     const email = newEmail();
@@ -47,7 +47,7 @@ test("the account menu shows your avatar's initial, username and email, then Set
     const menu = await openAccountMenu(page);
     await expect(menu).toContainText(username);
     await expect(menu).toContainText(email);
-    await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Your profile', 'Settings', 'Sign out']);
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(accountMenuButton(page)).toBeFocused();
