@@ -109,8 +109,8 @@ export function RecentRevisions({
 }
 
 /**
- * Recent Rejected Revisions from `firstPage`, less Withdrawals, most recently Rejected first, with "Load more" for the
- * rest. Read only: nothing here changes a Revision.
+ * Recent Rejected Revisions from `firstPage`, less Withdrawals and those Rejected with a Removal, most recently
+ * Rejected first, with "Load more" for the rest. Read only: nothing here changes a Revision.
  */
 export function RejectedRevisions({ firstPage }: { firstPage: Page<RevisionToReview> | null }) {
     return <RevisionList list="rejected" firstPage={firstPage} />;

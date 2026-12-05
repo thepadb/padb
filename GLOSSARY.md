@@ -123,7 +123,7 @@ A field in an Accepted Revision that was not applied because a later Revision ha
 _Avoid_: Overridden, Stale.
 
 **Reject**:
-To cancel a Revision's effect. A Pending one is never applied; an Accepted one has its fields set back to their values before it, except fields a later Revision has since changed. Other Revisions stand. Counts against its Contributor, unless they Withdrew it.
+To cancel a Revision's effect. A Pending one is never applied; an Accepted one has its fields set back to their values before it, except fields a later Revision has since changed. Other Revisions stand. Counts against its Contributor, unless they Withdrew it or it was Pending when its record was Removed.
 _Avoid_: Revert, Restore, Rollback, Undo.
 
 **Withdraw**:
@@ -135,7 +135,7 @@ A protection on a field so only Trusted Contributors, Moderators and Admins can 
 _Avoid_: Freeze, Protect.
 
 **Contributor**:
-Any signed-in account that has been through Onboarding, known publicly by its username. Can create records and edit them, except Locked fields; edits go live, except that a new Contributor's Revisions are Pending until they pass review: on the Accept that brings their Revisions Accepted, less those Rejected (one they Withdrew counts for neither), to the threshold, or when a Moderator promotes them. Passing is recorded, so a later Rejection or a changed threshold doesn't undo it; only a Moderator Demoting them does.
+Any signed-in account that has been through Onboarding, known publicly by its username. Can create records and edit them, except Locked fields; edits go live, except that a new Contributor's Revisions are Pending until they pass review: on the Accept that brings their Revisions Accepted, less those Rejected (one they Withdrew, or Pending when its record was Removed, counts for neither), to the threshold, or when a Moderator promotes them. Passing is recorded, so a later Rejection or a changed threshold doesn't undo it; only a Moderator Demoting them does.
 _Avoid_: User (when meaning an editor), Editor.
 
 **Demote**:
@@ -162,7 +162,7 @@ A Moderator or Admin folding a duplicate record into another of the same kind. T
 _Avoid_: Delete, Combine.
 
 **Removed**:
-A record whose Accepted creation a Moderator or Admin has Rejected, so it no longer exists. Its ID answers as gone, with when, rather than unknown; its Revisions stay. A Delete is a Removal that also erases them.
+A record whose Accepted creation a Moderator or Admin has Rejected, so it no longer exists; its Pending Revisions are Rejected with it. Its ID answers as gone, with when, rather than unknown; its Revisions stay. A Delete is a Removal that also erases them.
 _Avoid_: Deleted (unless it was a Delete), Hidden, Archived.
 
 **Delete**:

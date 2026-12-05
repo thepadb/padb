@@ -177,7 +177,63 @@ async fn a_pending_revision_of_a_removed_park_is_not_accepted(db: PgPool) {
 
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(public_park(&db, park).await.0, StatusCode::GONE);
-    assert_eq!(revisions_of(&db, NEWCOMER).await[0]["state"], "pending");
+    assert_eq!(revisions_of(&db, NEWCOMER).await[0]["state"], "rejected");
+}
+
+/// Removing a Park Rejects its Pending Revisions with it, by whoever Removed it and with no reason, so none waits in
+/// the queue for a Park that's gone. See ADR 0012
+#[sqlx::test]
+async fn removing_a_park_rejects_its_pending_revisions(db: PgPool) {
+    cast(&db).await;
+    let (park, creation, _) = edited_park(&db).await;
+    let pending = pending_update(&db, park, json!({ "country": "FR" })).await;
+    // Another Park's, which stays Pending
+    let other = id_of(&live_park(&db, alton_towers()).await);
+    let kept = pending_update(&db, other, json!({ "country": "DE" })).await;
+
+    remove(&db, creation).await;
+
+    let rejection = rejection_of(&db, pending).await;
+    assert_eq!(rejection.state, "rejected");
+    assert_eq!(rejection.rejected_by.as_deref(), Some(MODERATOR));
+    assert_eq!(rejection.rejected_reason, None);
+    assert!(rejection.rejected_with_record);
+    let (status, queue) = queue_as(&db, MODERATOR).await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    assert_eq!(ids(&queue), [kept], "{queue}");
+}
+
+/// A Pending Revision Rejected with its Park's Removal is no fault of its Contributor's, so, like a Withdrawal, it
+/// neither counts against them nor is listed as Rejected. See ADR 0013
+#[sqlx::test]
+async fn pending_revisions_rejected_with_a_removal_dont_count_against_their_contributors(
+    db: PgPool,
+) {
+    cast(&db).await;
+    let (park, creation, _) = edited_park(&db).await;
+    pending_update(&db, park, json!({ "country": "FR" })).await;
+    let other = id_of(&live_park(&db, alton_towers()).await);
+    pending_update(&db, other, json!({ "country": "DE" })).await;
+
+    remove(&db, creation).await;
+
+    let (_, queue) = queue_as(&db, MODERATOR).await;
+    assert_eq!(
+        queue["revisions"][0]["contributor"]["username"], NEWCOMER,
+        "{queue}"
+    );
+    assert_eq!(
+        queue["revisions"][0]["contributor"]["rejected"], 0,
+        "{queue}"
+    );
+    let (status, rejected) = common::get_json_as(
+        common::internal_router(db.clone()),
+        "/revisions?state=rejected",
+        Some(&common::tokens::token(MODERATOR)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rejected}");
+    assert_eq!(ids(&rejected), [creation], "{rejected}");
 }
 
 #[sqlx::test]
@@ -214,4 +270,52 @@ fn the_public_spec_describes_the_410() {
     );
     let body = &spec["components"]["schemas"]["RemovedBody"];
     assert_eq!(body["required"], json!(["error", "removed_at"]), "{body}");
+}
+
+/// How many of the test database's connections are waiting on a lock.
+async fn waiting_on_locks(db: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Waits until `count` of the test database's connections are waiting on a lock.
+async fn until_waiting(db: &PgPool, count: i64) {
+    while waiting_on_locks(db).await < count {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// A Removal holding the Park's row while an Accept of one of its Pending Revisions holds that Revision would
+/// deadlock, so a Removal takes the Revisions first: the Accept then waits, and finds it Rejected.
+#[sqlx::test]
+async fn an_accept_racing_a_removal_finds_its_revision_rejected(db: PgPool) {
+    cast(&db).await;
+    let (park, creation, _) = edited_park(&db).await;
+    let pending = pending_update(&db, park, json!({ "country": "FR" })).await;
+    let mut holder = db.begin().await.unwrap();
+    sqlx::query("SELECT FROM park WHERE id = $1 FOR UPDATE")
+        .bind(park)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+
+    // The Removal queues first, then the Accept
+    let removing = db.clone();
+    let removal =
+        tokio::spawn(async move { reject_as(&removing, MODERATOR, creation, json!({})).await });
+    until_waiting(&db, 1).await;
+    let accepting = db.clone();
+    let accept = tokio::spawn(async move { accept_as(&accepting, ADMIN, pending).await });
+    until_waiting(&db, 2).await;
+    holder.commit().await.unwrap();
+
+    let (removed, removed_body) = removal.await.unwrap();
+    let (accepted, accepted_body) = accept.await.unwrap();
+    assert_eq!(removed, StatusCode::OK, "{removed_body}");
+    assert_eq!(accepted, StatusCode::CONFLICT, "{accepted_body}");
+    assert_eq!(revisions_of(&db, NEWCOMER).await[0]["state"], "rejected");
 }

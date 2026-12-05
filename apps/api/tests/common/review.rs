@@ -138,6 +138,30 @@ pub fn ids(page: &Value) -> Vec<Uuid> {
         .collect()
 }
 
+/// How the Revision `revision` was Rejected, as stored.
+#[derive(Debug, PartialEq, sqlx::FromRow)]
+pub struct Rejection {
+    pub state: String,
+    /// Who Rejected it, by username
+    pub rejected_by: Option<String>,
+    pub rejected_at: Option<String>,
+    pub rejected_reason: Option<String>,
+    pub rejected_with_record: bool,
+}
+
+pub async fn rejection_of(db: &PgPool, revision: Uuid) -> Rejection {
+    sqlx::query_as(
+        "SELECT r.state, rejecter.username AS rejected_by, r.rejected_at::text, r.rejected_reason,
+             r.rejected_with_record
+         FROM revision r LEFT JOIN contributor rejecter ON rejecter.id = r.rejected_by
+         WHERE r.id = $1",
+    )
+    .bind(revision)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
 pub async fn public_park(db: &PgPool, id: Uuid) -> (StatusCode, Value) {
     get_json(
         padb_api::public_router(db.clone()),

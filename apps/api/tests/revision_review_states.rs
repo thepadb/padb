@@ -19,7 +19,7 @@ async fn insert(db: &PgPool, columns: &str, values: &str) -> bool {
 
 #[sqlx::test]
 async fn allowed_states_are_stored(db: PgPool) {
-    let allowed: [(&str, &str, &str); 10] = [
+    let allowed: [(&str, &str, &str); 11] = [
         ("Pending", "", ""),
         ("Accepted automatically", ", accepted_at", ", now()"),
         (
@@ -36,6 +36,11 @@ async fn allowed_states_are_stored(db: PgPool) {
             "Rejected while Pending, with a reason",
             ", rejected_at, rejected_by, rejected_reason",
             &format!(", now(), {SYSTEM}, 'spam'"),
+        ),
+        (
+            "Rejected while Pending, with its record's Removal",
+            ", rejected_at, rejected_by, rejected_with_record",
+            &format!(", now(), {SYSTEM}, true"),
         ),
         (
             "Accepted, later Rejected",
@@ -70,7 +75,7 @@ async fn allowed_states_are_stored(db: PgPool) {
 
 #[sqlx::test]
 async fn other_states_are_refused(db: PgPool) {
-    let refused: [(&str, &str, &str); 10] = [
+    let refused: [(&str, &str, &str); 12] = [
         (
             "Accepted by someone with no acceptance time",
             ", accepted_by",
@@ -106,6 +111,17 @@ async fn other_states_are_refused(db: PgPool) {
             "Kept fields when Rejected while Pending",
             ", rejected_at, rejected_by, kept_fields",
             &format!(", now(), {SYSTEM}, '{{name}}'"),
+        ),
+        // Rejected with its record's Removal, which only a Pending one is. See ADR 0012
+        (
+            "Rejected with its record while Pending",
+            ", rejected_with_record",
+            ", true",
+        ),
+        (
+            "Rejected with its record once Accepted",
+            ", accepted_at, rejected_at, rejected_by, rejected_with_record",
+            &format!(", now(), now(), {SYSTEM}, true"),
         ),
         // Erased by a Delete, which records who and when together
         ("Erasure time with no eraser", ", erased_at", ", now()"),
