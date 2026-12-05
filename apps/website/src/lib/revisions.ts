@@ -5,15 +5,29 @@ import type { RevisionState } from '@padb/api-client/internal';
 /** The ID of "Your Revisions" in settings, where a Pending creation takes its author. */
 export const yourRevisionsId = 'your-revisions';
 
-const stateNames: Record<RevisionState, string> = {
+/** A Revision's state as people see it: a Rejected one its author Withdrew is told apart. */
+export type ShownState = RevisionState | 'withdrawn';
+
+/** How people see the state of `revision`: "withdrawn" for a Rejection by its own author while Pending. */
+export function shownState(revision: { state: RevisionState; withdrawn: boolean }): ShownState {
+    return revision.state === 'rejected' && revision.withdrawn ? 'withdrawn' : revision.state;
+}
+
+const stateNames: Record<ShownState, string> = {
     pending: 'Awaiting review',
     accepted: 'Accepted',
     rejected: 'Rejected',
+    withdrawn: 'Withdrawn',
 };
 
-/** A Revision's state as people read it. */
-export function revisionStateName(state: RevisionState): string {
+/** A Revision's state as people read it, from `shownState` or the API's state. */
+export function revisionStateName(state: ShownState): string {
     return stateNames[state];
+}
+
+/** Who saved a Revision, by username. */
+export function authoredBy(username: string): string {
+    return `By ${username}`;
 }
 
 /** What a sheet says when the signed-in Contributor has `count` Pending Revisions for it; nothing when none. */

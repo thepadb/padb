@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
     acceptedOn,
+    authoredBy,
     keptNote,
     pendingNotice,
     rejectedBy,
     revisionStateName,
     savedOn,
+    shownState,
     supersededNote,
 } from './revisions';
 
@@ -14,8 +16,30 @@ describe('revisionStateName', () => {
         ['pending', 'Awaiting review'],
         ['accepted', 'Accepted'],
         ['rejected', 'Rejected'],
+        ['withdrawn', 'Withdrawn'],
     ] as const)('names %s "%s"', (state, name) => {
         expect(revisionStateName(state)).toBe(name);
+    });
+});
+
+describe('shownState', () => {
+    it.each([
+        ['pending', false, 'pending'],
+        ['accepted', false, 'accepted'],
+        ['rejected', false, 'rejected'],
+        ['rejected', true, 'withdrawn'],
+    ] as const)('shows %s (withdrawn: %s) as %s', (state, withdrawn, shown) => {
+        expect(shownState({ state, withdrawn })).toBe(shown);
+    });
+
+    it('names a Rejection by its own author "Withdrawn"', () => {
+        expect(revisionStateName(shownState({ state: 'rejected', withdrawn: true }))).toBe('Withdrawn');
+    });
+});
+
+describe('authoredBy', () => {
+    it('says who saved it', () => {
+        expect(authoredBy('coaster_fan')).toBe('By coaster_fan');
     });
 });
 
