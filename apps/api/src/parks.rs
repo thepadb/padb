@@ -24,7 +24,7 @@ use crate::park_name::ParkName;
 use crate::partial_date::{DatePrecision, PartialDate};
 use crate::revision::{
     self, FieldChange, NameHistoryChange, ParkChanges, PendingRevision, RecordKey, RecordType,
-    RevisionId, RevisionList, RevisionPage, RevisionState, StatusHistoryChange,
+    RevisionId, RevisionList, RevisionPage, RevisionPaging, RevisionState, StatusHistoryChange,
 };
 use crate::status_history::{Status, StatusHistoryEntry};
 
@@ -321,18 +321,6 @@ pub async fn get_park(
     })
 }
 
-/// How a Park's Revision history is paged. Read as text so a bad value gets a JSON error.
-#[derive(Debug, Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct ListParkRevisions {
-    /// The `next` cursor from the previous page; leave out for the first page
-    after: Option<String>,
-    /// How many Revisions to return
-    // utoipa takes only literals here; they match revision::MAX_LIMIT and revision::DEFAULT_LIMIT
-    #[param(value_type = Option<u32>, minimum = 1, maximum = 100, default = 50)]
-    limit: Option<String>,
-}
-
 /// List a Park's Revisions
 ///
 /// Every save of the Park, newest first, Pending ones included, with who saved it, its state, any reason it was
@@ -343,7 +331,7 @@ pub struct ListParkRevisions {
 #[utoipa::path(
     get,
     path = "/v1/parks/{id}/revisions",
-    params(("id" = Uuid, Path, description = "The Park's ID"), ListParkRevisions),
+    params(("id" = Uuid, Path, description = "The Park's ID"), RevisionPaging),
     responses(
         (status = 200, description = "A page of the Park's Revisions", body = RevisionPage),
         (status = 400, description = "The ID, cursor or limit cannot be read", body = ErrorBody),
@@ -353,7 +341,7 @@ pub struct ListParkRevisions {
 pub async fn list_park_revisions(
     State(db): State<PgPool>,
     Path(id): Path<String>,
-    query: Result<Query<ListParkRevisions>, QueryRejection>,
+    query: Result<Query<RevisionPaging>, QueryRejection>,
 ) -> Result<Json<RevisionPage>, ApiError> {
     // By hand, so a malformed ID gets a JSON error
     let id: ParkId = id
