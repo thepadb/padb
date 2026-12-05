@@ -4,6 +4,51 @@
  */
 
 export interface paths {
+    "/v1/contributors/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a Contributor's profile
+         * @description Their username, when they joined and their role. A deleted account answers under its anonymised username. See
+         *     ADR 0013
+         */
+        get: operations["get_contributor_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contributors/{username}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a Contributor's Revisions
+         * @description Every Revision they've saved of a record that has been public, of every record type, newest first, Pending ones
+         *     included, in the same shape as a record's history: so not a Pending creation's, whose record doesn't exist yet. A
+         *     Revision erased by an Admin Delete names neither its record nor anything it held, only who erased it, when, and
+         *     the Delete's public reason. Pages forwards by cursor, staying the same while new Revisions land. See ADR 0003,
+         *     ADR 0012 and ADR 0014
+         */
+        get: operations["list_contributor_revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/parks": {
         parameters: {
             query?: never;
@@ -85,6 +130,14 @@ export interface components {
              * @example Fantasyland
              */
             name: string;
+        };
+        /** @description A Contributor as anyone may see them. Never whether they're banned, which only Moderators and Admins may see. */
+        ContributorProfile: {
+            /** @description When they joined, in UTC, e.g. `2026-12-03T10:15:00Z` */
+            created_at: string;
+            role: components["schemas"]["Role"];
+            /** @description As they chose it; `deleted-…` for a deleted account, `system` for saves no person made */
+            username: string;
         };
         /** @description What went wrong, in words meant for a person. */
         ErrorBody: {
@@ -199,6 +252,11 @@ export interface components {
          */
         RevisionState: "pending" | "accepted" | "rejected";
         /**
+         * @description What a Contributor may do beyond editing, from least to most trusted. See ADR 0013
+         * @enum {string}
+         */
+        Role: "contributor" | "trusted_contributor" | "moderator" | "admin";
+        /**
          * @description Where something is in its life.
          * @enum {string}
          */
@@ -221,6 +279,84 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_contributor_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their username, in any case */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Contributor's profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributorProfile"];
+                };
+            };
+            /** @description No Contributor has this username */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_contributor_revisions: {
+        parameters: {
+            query?: {
+                /** @description The `next` cursor from the previous page; leave out for the first page */
+                after?: string;
+                /** @description How many Revisions to return */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Their username, in any case */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the Contributor's Revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionPage"];
+                };
+            };
+            /** @description The cursor or limit cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Contributor has this username */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_parks: {
         parameters: {
             query?: {

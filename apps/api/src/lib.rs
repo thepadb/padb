@@ -11,6 +11,7 @@ mod name_history;
 mod park_name;
 mod parks;
 mod partial_date;
+mod profile;
 mod review;
 mod revision;
 mod status_history;
@@ -35,7 +36,13 @@ pub use auth::{Keys, TokenCheck};
         title = "Parks & Attractions Database API",
         license(name = "AGPL-3.0-only")
     ),
-    paths(parks::list_parks, parks::get_park, parks::list_park_revisions)
+    paths(
+        parks::list_parks,
+        parks::get_park,
+        parks::list_park_revisions,
+        profile::get_contributor_profile,
+        profile::list_contributor_revisions
+    )
 )]
 struct PublicApi;
 
@@ -194,6 +201,14 @@ pub fn public_router(db: PgPool) -> Router {
         .route("/v1/parks", get(parks::list_parks))
         .route("/v1/parks/{id}", get(parks::get_park))
         .route("/v1/parks/{id}/revisions", get(parks::list_park_revisions))
+        .route(
+            "/v1/contributors/{username}",
+            get(profile::get_contributor_profile),
+        )
+        .route(
+            "/v1/contributors/{username}/revisions",
+            get(profile::list_contributor_revisions),
+        )
         .with_state(db)
         .merge(Scalar::with_url("/docs", public_openapi()))
 }

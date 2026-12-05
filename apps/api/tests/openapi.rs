@@ -31,6 +31,8 @@ async fn spec_lists_only_public_routes(db: PgPool) {
     assert_eq!(
         operations(&spec),
         vec![
+            "GET /v1/contributors/{username}",
+            "GET /v1/contributors/{username}/revisions",
             "GET /v1/parks",
             "GET /v1/parks/{id}",
             "GET /v1/parks/{id}/revisions"

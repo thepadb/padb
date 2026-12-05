@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::area::AreasChange;
@@ -31,6 +31,18 @@ impl From<Uuid> for RevisionId {
     fn from(id: Uuid) -> Self {
         Self(id)
     }
+}
+
+/// How a public list of Revisions is paged. Read as text so a bad value gets a JSON error. See ADR 0014
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RevisionPaging {
+    /// The `next` cursor from the previous page; leave out for the first page
+    pub after: Option<String>,
+    /// How many Revisions to return
+    // utoipa takes only literals here; they match MAX_LIMIT and DEFAULT_LIMIT
+    #[param(value_type = Option<u32>, minimum = 1, maximum = 100, default = 50)]
+    pub limit: Option<String>,
 }
 
 /// How many Revisions a page holds when no `limit` is given.
@@ -190,6 +202,9 @@ pub enum RevisionList {
         record_id: Option<Uuid>,
         state: Option<RevisionState>,
     },
+    /// Those a Contributor saved, as their public profile lists them: of records ever public only, leaving out those
+    /// never Accepted, such as a Pending creation's, as their histories answer `404`
+    OnProfile(ContributorId),
     /// Every Revision of one record: its history
     OfRecord(RecordKey),
 }
@@ -244,7 +259,7 @@ pub async fn list(
 ) -> Result<RevisionPage, ApiError> {
     // One more than the page holds, to learn whether another page follows. A record with no current row, such as a
     // Pending creation's, is named from the Revision. An erased Revision is never named, and gives the Delete's
-    // reason, kept on its record's creation. The two queries select the same columns. See ADR 0003
+    // reason, kept on its record's creation. The queries select the same columns. See ADR 0003
     let mut rows = match list {
         RevisionList::ByAuthor {
             author,
@@ -281,6 +296,44 @@ pub async fn list(
                 author as _,
                 record_id,
                 state.map(RevisionState::as_str),
+                after as _,
+                limit + 1,
+            )
+            .fetch_all(db)
+            .await?
+        }
+        RevisionList::OnProfile(author) => {
+            sqlx::query_as!(
+                RevisionRow,
+                r#"SELECT r.id AS "id: RevisionId", r.record_type AS "record_type: RecordType", r.record_id,
+             CASE WHEN r.erased_at IS NULL THEN coalesce(p.name, r.changes -> 'name' ->> 'to') END AS record_name,
+             author.username AS author,
+             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+             r.state,
+             r.accepted_at IS NULL AND r.rejected_by IS NOT DISTINCT FROM r.contributor_id
+                 AND NOT r.rejected_with_record AS "withdrawn!",
+             CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (
+                 SELECT creation.rejected_reason FROM revision creation
+                 WHERE creation.record_type = r.record_type AND creation.record_id = r.record_id
+                 ORDER BY creation.id LIMIT 1
+             ) END AS rejected_reason,
+             r.superseded_fields,
+             to_char(r.erased_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS erased_at,
+             eraser.username AS "erased_by?"
+         FROM revision r
+         JOIN contributor author ON author.id = r.contributor_id
+         LEFT JOIN contributor eraser ON eraser.id = r.erased_by
+         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
+         WHERE r.contributor_id = $1
+             AND ($2::uuid IS NULL OR r.id < $2)
+             AND EXISTS (
+                 SELECT FROM revision accepted
+                 WHERE accepted.record_type = r.record_type AND accepted.record_id = r.record_id
+                     AND accepted.accepted_at IS NOT NULL
+             )
+         ORDER BY r.id DESC
+         LIMIT $3"#,
+                author as _,
                 after as _,
                 limit + 1,
             )
