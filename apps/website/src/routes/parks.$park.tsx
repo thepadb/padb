@@ -11,7 +11,7 @@ import { canEdit } from '@/lib/viewer';
 import { NotFound, Removed } from '@/components/not-found';
 import { ParkCountry, ParkName } from '@/components/park-editors';
 import { ParkAreas, ParkNameHistory, ParkStatusHistory } from '@/components/park-list-editors';
-import { ParkRevisions } from '@/components/park-revisions';
+import { RevisionList } from '@/components/revision-list';
 import { Breadcrumbs, Facts, Placeholder, Section } from '@/components/sheet';
 import { textLink, touchTarget } from '@/components/text';
 import { cn } from 'cn';
@@ -109,7 +109,12 @@ function ParkPage() {
                 <ParkStatusHistory park={park} editable={editable} />
                 <ParkNameHistory park={park} editable={editable} />
             </div>
-            <ParkRevisions id={park.id} firstPage={revisions} className={firstColumn} />
+            <RevisionList
+                firstPage={revisions}
+                fetchPage={after => getParkRevisions({ data: { id: park.id, after } })}
+                leading="author"
+                className={firstColumn}
+            />
         </div>
     );
 }

@@ -3,6 +3,7 @@
 import type { Revision } from '@padb/api-client/internal';
 import { useRef, useState } from 'react';
 import { AccountAlert, AccountStatus } from '@/components/account-form';
+import { ContributorLink } from '@/components/contributor-link';
 import { quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { getMyRevisions } from '@/lib/my-revisions';
@@ -13,9 +14,18 @@ import { useHydrated } from '@/lib/use-hydrated';
 
 /**
  * The Contributor's Revisions from `firstPage`, with "Load more" for the rest, which moves focus to the first Revision
- * it brings. `created` says a Park they've just created is awaiting review.
+ * it brings. `created` says a Park they've just created is awaiting review. `username` is theirs, for the note linking
+ * to their profile, which is left out without one.
  */
-export function YourRevisions({ firstPage, created }: { firstPage: Page<Revision> | null; created: boolean }) {
+export function YourRevisions({
+    firstPage,
+    created,
+    username,
+}: {
+    firstPage: Page<Revision> | null;
+    created: boolean;
+    username: string | null | undefined;
+}) {
     const hydrated = useHydrated();
     const list = useRef<HTMLUListElement>(null);
     const { items, hasMore, loading, failed, announcement, load } = usePages({
@@ -29,6 +39,13 @@ export function YourRevisions({ firstPage, created }: { firstPage: Page<Revision
             <AccountStatus className="mb-4">
                 {created && 'Your new Park is awaiting review. It appears on PADB once it’s accepted.'}
             </AccountStatus>
+            {/* A Pending creation's Park doesn't exist yet, so its Revisions aren't public. See ADR 0013 */}
+            {username && (
+                <p className={`${quietNote} mb-4`}>
+                    Anyone can read these on <ContributorLink username={username}>your profile</ContributorLink>, except
+                    a new Park’s until it’s accepted.
+                </p>
+            )}
             {items.length === 0 && !failed && <p className={quietNote}>You haven’t made any edits yet.</p>}
             {items.length > 0 && (
                 <ul ref={list} aria-label="Your Revisions" className="grid max-w-xl divide-y border-y">
