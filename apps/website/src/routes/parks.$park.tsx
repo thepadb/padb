@@ -4,12 +4,14 @@ import { setResponseStatus } from '@tanstack/react-start/server';
 import { api } from '@/lib/api';
 import { getMyPendingCount } from '@/lib/my-revisions';
 import { parkId } from '@/lib/park';
+import { getParkRevisions } from '@/lib/park-revisions';
 import { pendingNotice } from '@/lib/revisions';
 import { statusLine } from '@/lib/status';
 import { canEdit } from '@/lib/viewer';
 import { NotFound, Removed } from '@/components/not-found';
 import { ParkCountry, ParkName } from '@/components/park-editors';
 import { ParkAreas, ParkNameHistory, ParkStatusHistory } from '@/components/park-list-editors';
+import { ParkRevisions } from '@/components/park-revisions';
 import { Breadcrumbs, Facts, Placeholder, Section } from '@/components/sheet';
 import { textLink, touchTarget } from '@/components/text';
 import { cn } from 'cn';
@@ -37,16 +39,20 @@ export const Route = createFileRoute('/parks/$park')({
     loader: async ({ params, context: { viewer } }) => {
         const id = parkId(params.park);
         // Only a Contributor can have Revisions awaiting review. See ADR 0013
-        const [found, pending] = id
-            ? await Promise.all([getPark({ data: id }), canEdit(viewer) ? getMyPendingCount({ data: id }) : 0])
-            : [null, 0];
+        const [found, pending, revisions] = id
+            ? await Promise.all([
+                  getPark({ data: id }),
+                  canEdit(viewer) ? getMyPendingCount({ data: id }) : 0,
+                  getParkRevisions({ data: { id } }),
+              ])
+            : [null, 0, null];
         if (found && 'removedAt' in found) {
             throw notFound({ data: { removedAt: found.removedAt } });
         }
         if (!found) {
             throw notFound();
         }
-        return { park: found.park, pending };
+        return { park: found.park, pending, revisions };
     },
     head: ({ loaderData }) => ({
         meta: loaderData ? [{ title: `${loaderData.park.name} - Parks & Attractions Database` }] : [],
@@ -62,7 +68,7 @@ export const Route = createFileRoute('/parks/$park')({
 const firstColumn = 'xl:col-start-1';
 
 function ParkPage() {
-    const { park, pending } = Route.useLoaderData();
+    const { park, pending, revisions } = Route.useLoaderData();
     const editable = canEdit(Route.useRouteContext().viewer);
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
@@ -103,6 +109,7 @@ function ParkPage() {
                 <ParkStatusHistory park={park} editable={editable} />
                 <ParkNameHistory park={park} editable={editable} />
             </div>
+            <ParkRevisions id={park.id} firstPage={revisions} className={firstColumn} />
         </div>
     );
 }
