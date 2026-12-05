@@ -3,10 +3,12 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::area::AreasChange;
+use crate::contributor::ContributorId;
 use crate::country::Country;
 use crate::error::ApiError;
 use crate::name_history::NameHistoryEntry;
@@ -131,6 +133,206 @@ impl std::str::FromStr for RevisionState {
             .find(|known| known.as_str() == state)
             .ok_or_else(|| format!("state must be pending, accepted or rejected, not {state:?}"))
     }
+}
+
+/// A Revision as anyone may read it, the same in every list of them: who saved it, when, and what review made of it,
+/// but not what it changed. See ADR 0012
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Revision {
+    /// UUIDv7. See ADR 0008
+    #[schema(value_type = Uuid)]
+    pub id: RevisionId,
+    /// The record it saves. Named only while its content stands: null once erased by an Admin Delete
+    pub record: RevisionRecord,
+    /// Its Contributor's username, `deleted-…` for a deleted account
+    pub author: String,
+    /// When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z`
+    pub created_at: String,
+    pub state: RevisionState,
+    /// Whether its author Rejected it themselves while it was Pending, so it counts against no one
+    pub withdrawn: bool,
+    /// Why it was Rejected, if a reason was given; public. Once erased by an Admin Delete, the Delete's reason, if any
+    #[schema(required)]
+    pub rejected_reason: Option<String>,
+    /// Fields not applied on Accepting, as a later Revision had already changed them
+    pub superseded_fields: Vec<String>,
+    /// When an Admin Delete of its record erased its content, in UTC; null unless erased. See ADR 0003
+    #[schema(required)]
+    pub erased_at: Option<String>,
+    /// The username of the Admin whose Delete erased its content; null unless erased. See ADR 0003
+    #[schema(required)]
+    pub erased_by: Option<String>,
+}
+
+/// One page of Revisions, newest first.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RevisionPage {
+    pub revisions: Vec<Revision>,
+    /// Opaque; pass back as `after` for the next page. Null on the last page
+    #[schema(required)]
+    pub next: Option<String>,
+}
+
+/// A record, by its type and ID.
+#[derive(Debug, Clone, Copy)]
+pub struct RecordKey {
+    pub record_type: RecordType,
+    pub id: Uuid,
+}
+
+/// Which Revisions a list holds. Each has a query of its own, so each uses its own index.
+#[derive(Debug)]
+pub enum RevisionList {
+    /// Those `author` saved, of every record type: "Your Revisions", narrowed to the record with ID `record_id` and
+    /// to `state` when given
+    ByAuthor {
+        author: ContributorId,
+        record_id: Option<Uuid>,
+        state: Option<RevisionState>,
+    },
+    /// Every Revision of one record: its history
+    OfRecord(RecordKey),
+}
+
+/// A Revision as stored, read by every list of them, so all give it the same public shape.
+struct RevisionRow {
+    id: RevisionId,
+    record_type: RecordType,
+    record_id: Uuid,
+    record_name: Option<String>,
+    author: String,
+    created_at: String,
+    state: String,
+    withdrawn: bool,
+    rejected_reason: Option<String>,
+    superseded_fields: Vec<String>,
+    erased_at: Option<String>,
+    erased_by: Option<String>,
+}
+
+impl TryFrom<RevisionRow> for Revision {
+    type Error = ApiError;
+
+    fn try_from(row: RevisionRow) -> Result<Self, ApiError> {
+        Ok(Self {
+            id: row.id,
+            record: RevisionRecord {
+                record_type: row.record_type,
+                id: row.record_id,
+                name: row.record_name,
+            },
+            author: row.author,
+            created_at: row.created_at,
+            state: row.state.parse().map_err(ApiError::Internal)?,
+            withdrawn: row.withdrawn,
+            rejected_reason: row.rejected_reason,
+            superseded_fields: row.superseded_fields,
+            erased_at: row.erased_at,
+            erased_by: row.erased_by,
+        })
+    }
+}
+
+/// A page of the Revisions in `list`, newest first, after the Revision `after`, of at most `limit`. Every list of
+/// Revisions anyone reads goes through here, so they share one shape. Pages by ID, which orders by creation
+/// (ADR 0008), so a page stays the same while new Revisions land. See ADR 0012 and ADR 0014
+pub async fn list(
+    db: &PgPool,
+    list: RevisionList,
+    after: Option<RevisionId>,
+    limit: i64,
+) -> Result<RevisionPage, ApiError> {
+    // One more than the page holds, to learn whether another page follows. A record with no current row, such as a
+    // Pending creation's, is named from the Revision. An erased Revision is never named, and gives the Delete's
+    // reason, kept on its record's creation. The two queries select the same columns. See ADR 0003
+    let mut rows = match list {
+        RevisionList::ByAuthor {
+            author,
+            record_id,
+            state,
+        } => {
+            sqlx::query_as!(
+                RevisionRow,
+                r#"SELECT r.id AS "id: RevisionId", r.record_type AS "record_type: RecordType", r.record_id,
+             CASE WHEN r.erased_at IS NULL THEN coalesce(p.name, r.changes -> 'name' ->> 'to') END AS record_name,
+             author.username AS author,
+             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+             r.state,
+             r.accepted_at IS NULL AND r.rejected_by IS NOT DISTINCT FROM r.contributor_id
+                 AND NOT r.rejected_with_record AS "withdrawn!",
+             CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (
+                 SELECT creation.rejected_reason FROM revision creation
+                 WHERE creation.record_type = r.record_type AND creation.record_id = r.record_id
+                 ORDER BY creation.id LIMIT 1
+             ) END AS rejected_reason,
+             r.superseded_fields,
+             to_char(r.erased_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS erased_at,
+             eraser.username AS "erased_by?"
+         FROM revision r
+         JOIN contributor author ON author.id = r.contributor_id
+         LEFT JOIN contributor eraser ON eraser.id = r.erased_by
+         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
+         WHERE r.contributor_id = $1
+             AND ($2::uuid IS NULL OR r.record_id = $2)
+             AND ($3::text IS NULL OR r.state = $3)
+             AND ($4::uuid IS NULL OR r.id < $4)
+         ORDER BY r.id DESC
+         LIMIT $5"#,
+                author as _,
+                record_id,
+                state.map(RevisionState::as_str),
+                after as _,
+                limit + 1,
+            )
+            .fetch_all(db)
+            .await?
+        }
+        RevisionList::OfRecord(record) => {
+            sqlx::query_as!(
+                RevisionRow,
+                r#"SELECT r.id AS "id: RevisionId", r.record_type AS "record_type: RecordType", r.record_id,
+             CASE WHEN r.erased_at IS NULL THEN coalesce(p.name, r.changes -> 'name' ->> 'to') END AS record_name,
+             author.username AS author,
+             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "created_at!",
+             r.state,
+             r.accepted_at IS NULL AND r.rejected_by IS NOT DISTINCT FROM r.contributor_id
+                 AND NOT r.rejected_with_record AS "withdrawn!",
+             CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (
+                 SELECT creation.rejected_reason FROM revision creation
+                 WHERE creation.record_type = r.record_type AND creation.record_id = r.record_id
+                 ORDER BY creation.id LIMIT 1
+             ) END AS rejected_reason,
+             r.superseded_fields,
+             to_char(r.erased_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS erased_at,
+             eraser.username AS "erased_by?"
+         FROM revision r
+         JOIN contributor author ON author.id = r.contributor_id
+         LEFT JOIN contributor eraser ON eraser.id = r.erased_by
+         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id
+         WHERE r.record_type = $1 AND r.record_id = $2
+             AND ($3::uuid IS NULL OR r.id < $3)
+         ORDER BY r.id DESC
+         LIMIT $4"#,
+                record.record_type as _,
+                record.id,
+                after as _,
+                limit + 1,
+            )
+            .fetch_all(db)
+            .await?
+        }
+    };
+    let next = if rows.len() as i64 > limit {
+        rows.truncate(limit as usize);
+        rows.last().map(|revision| revision.id.to_string())
+    } else {
+        None
+    };
+    let revisions = rows
+        .into_iter()
+        .map(Revision::try_from)
+        .collect::<Result<_, _>>()?;
+    Ok(RevisionPage { revisions, next })
 }
 
 /// A save kept as a Pending Revision rather than applied, as a Contributor in review's saves are. See ADR 0013

@@ -92,6 +92,9 @@ async fn lists_only_the_callers_revisions_newest_first(db: PgPool) {
     let newest = &page["revisions"][0];
     assert_eq!(newest["record"]["type"], "park");
     assert_eq!(newest["record"]["id"], live.to_string());
+    // The shape the public lists share
+    assert_eq!(newest["author"], "newcomer");
+    assert_eq!(newest["withdrawn"], false);
     assert_eq!(newest["rejected_reason"], Value::Null);
     assert_eq!(newest["superseded_fields"], json!([]));
     assert!(newest["created_at"].is_string(), "{newest}");
@@ -145,6 +148,9 @@ async fn shows_each_state_with_its_reason_and_superseded_fields(db: PgPool) {
         json!(["country"])
     );
     assert_eq!(page["revisions"][1]["rejected_reason"], "A duplicate");
+    // Rejected by its own Contributor while Pending
+    assert_eq!(page["revisions"][1]["withdrawn"], true);
+    assert_eq!(page["revisions"][0]["withdrawn"], false);
 }
 
 #[sqlx::test]
