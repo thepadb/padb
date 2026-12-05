@@ -5,6 +5,8 @@ import type { components, paths } from './schema.gen';
 export type Area = components['schemas']['Area'];
 export type NameHistoryEntry = components['schemas']['NameHistoryEntry'];
 export type Park = components['schemas']['Park'];
+export type Revision = components['schemas']['Revision'];
+export type RevisionState = components['schemas']['RevisionState'];
 export type Status = components['schemas']['Status'];
 export type StatusHistoryEntry = components['schemas']['StatusHistoryEntry'];
 

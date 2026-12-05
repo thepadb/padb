@@ -1,6 +1,6 @@
 // "Your Revisions" in settings: every save the Contributor has made, newest first, with what review made of it, and
 // Withdraw for those still Pending. See ADR 0012 and ADR 0013
-import type { MyRevision } from '@padb/api-client/internal';
+import type { Revision } from '@padb/api-client/internal';
 import { useRef, useState } from 'react';
 import { AccountAlert, AccountStatus } from '@/components/account-form';
 import { quietNote } from '@/components/text';
@@ -15,7 +15,7 @@ import { useHydrated } from '@/lib/use-hydrated';
  * The Contributor's Revisions from `firstPage`, with "Load more" for the rest, which moves focus to the first Revision
  * it brings. `created` says a Park they've just created is awaiting review.
  */
-export function YourRevisions({ firstPage, created }: { firstPage: Page<MyRevision> | null; created: boolean }) {
+export function YourRevisions({ firstPage, created }: { firstPage: Page<Revision> | null; created: boolean }) {
     const hydrated = useHydrated();
     const list = useRef<HTMLUListElement>(null);
     const { items, hasMore, loading, failed, announcement, load } = usePages({
@@ -58,7 +58,7 @@ export function YourRevisions({ firstPage, created }: { firstPage: Page<MyRevisi
 }
 
 /** One of the Contributor's Revisions; once Withdrawn it says so in place, and focus moves to it. */
-function YourRevision({ revision }: { revision: MyRevision }) {
+function YourRevision({ revision }: { revision: Revision }) {
     const hydrated = useHydrated();
     const item = useRef<HTMLLIElement>(null);
     const [busy, setBusy] = useState(false);

@@ -35,7 +35,7 @@ pub use auth::{Keys, TokenCheck};
         title = "Parks & Attractions Database API",
         license(name = "AGPL-3.0-only")
     ),
-    paths(parks::list_parks, parks::get_park)
+    paths(parks::list_parks, parks::get_park, parks::list_park_revisions)
 )]
 struct PublicApi;
 
@@ -193,6 +193,7 @@ pub fn public_router(db: PgPool) -> Router {
         .route("/openapi.json", get(|| async { Json(public_openapi()) }))
         .route("/v1/parks", get(parks::list_parks))
         .route("/v1/parks/{id}", get(parks::get_park))
+        .route("/v1/parks/{id}/revisions", get(parks::list_park_revisions))
         .with_state(db)
         .merge(Scalar::with_url("/docs", public_openapi()))
 }

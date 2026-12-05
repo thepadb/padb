@@ -1,6 +1,6 @@
 // The signed-in Contributor's own Revisions, through the internal API: for "Your Revisions" in settings, and the notice
 // on a sheet they have Pending Revisions for. See ADR 0012 and ADR 0013
-import type { MyRevision } from '@padb/api-client/internal';
+import type { Revision } from '@padb/api-client/internal';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeaders } from '@tanstack/react-start/server';
 import { internalApiAs, reached } from '@/lib/internal-api.server';
@@ -36,7 +36,7 @@ export const getMyPendingCount = createServerFn({ method: 'GET' })
 /** A page of the signed-in Contributor's Revisions, newest first, after the cursor given; null if it can't be had. */
 export const getMyRevisions = createServerFn({ method: 'GET' })
     .validator((after: string | undefined) => after)
-    .handler(async ({ data: after }): Promise<Page<MyRevision> | null> => {
+    .handler(async ({ data: after }): Promise<Page<Revision> | null> => {
         const caller = await internalApiAs(getRequestHeaders());
         if (!caller) return null;
         const answer = await reached(
