@@ -1,20 +1,27 @@
 // A Contributor's public profile: their username, when they joined, their role if it's above Contributor, and their
-// Revisions, newest first, each linking to its record. See ADR 0013, ADR 0014 and docs/agents/design.md
-import { createFileRoute, notFound } from '@tanstack/react-router';
+// Revisions, newest first, each linking to its record. Moderators and Admins also see whether they're banned, and may
+// ban or unban them. See ADR 0013, ADR 0014 and docs/agents/design.md
+import { createFileRoute, notFound, useRouter } from '@tanstack/react-router';
+import { BanControls } from '@/components/ban-controls';
 import { NotFound } from '@/components/not-found';
 import { RevisionList } from '@/components/revision-list';
+import { Section } from '@/components/sheet';
 import { pageHeading, quietNote } from '@/components/text';
 import { getContributorProfile, getContributorRevisions } from '@/lib/contributor-profile';
 import { joinedOn, roleTitle } from '@/lib/contributors';
+import { getModeration } from '@/lib/moderation';
+import { canAccept } from '@/lib/viewer';
 
 export const Route = createFileRoute('/contributors/$username')({
-    loader: async ({ params: { username } }) => {
-        const [contributor, revisions] = await Promise.all([
+    loader: async ({ params: { username }, context: { viewer } }) => {
+        const [contributor, revisions, moderation] = await Promise.all([
             getContributorProfile({ data: username }),
             getContributorRevisions({ data: { username } }),
+            // Only Moderators and Admins may see a ban, so nobody else asks. See ADR 0013 and ADR 0014
+            canAccept(viewer) ? getModeration({ data: username }) : null,
         ]);
         if (!contributor) throw notFound();
-        return { contributor, revisions };
+        return { contributor, revisions, moderation };
     },
     head: ({ loaderData }) => ({
         meta: loaderData ? [{ title: `${loaderData.contributor.username} - Parks & Attractions Database` }] : [],
@@ -24,7 +31,8 @@ export const Route = createFileRoute('/contributors/$username')({
 });
 
 function ProfilePage() {
-    const { contributor, revisions } = Route.useLoaderData();
+    const { contributor, revisions, moderation } = Route.useLoaderData();
+    const router = useRouter();
     const role = roleTitle(contributor.role);
     return (
         <>
@@ -33,6 +41,15 @@ function ProfilePage() {
                 {role && <span className="font-medium text-foreground">{role}. </span>}
                 <time dateTime={contributor.created_at}>{joinedOn(contributor.created_at)}</time>
             </p>
+            {moderation && (
+                <Section title="Moderation">
+                    <BanControls
+                        username={contributor.username}
+                        moderation={moderation}
+                        onChanged={() => router.invalidate()}
+                    />
+                </Section>
+            )}
             <RevisionList
                 firstPage={revisions}
                 fetchPage={after => getContributorRevisions({ data: { username: contributor.username, after } })}

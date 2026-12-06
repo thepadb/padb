@@ -1,4 +1,5 @@
-// How Contributors are worded on their profiles: their role and when they joined. See GLOSSARY.md and ADR 0013
+// How Contributors are worded on their profiles: their role, when they joined, and for Moderators and Admins, when
+// they were banned. See GLOSSARY.md and ADR 0013
 import type { Role } from '@padb/api-client';
 import { dayOf } from '@/lib/revisions';
 
@@ -18,4 +19,9 @@ export function roleTitle(role: Role): string | null {
 /** When a Contributor joined, from their `created_at`. */
 export function joinedOn(createdAt: string): string {
     return `Joined ${dayOf(createdAt)}`;
+}
+
+/** When an account was banned, from its `banned_at`, as Moderators and Admins see on its profile. */
+export function bannedOn(bannedAt: string): string {
+    return `Banned on ${dayOf(bannedAt)}`;
 }
