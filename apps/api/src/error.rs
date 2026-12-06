@@ -71,6 +71,10 @@ pub enum Forbidden {
     NotAllowed,
     /// Nobody may Accept their own Revision
     OwnRevision,
+    /// Nobody may ban or unban themselves
+    CannotTargetSelf,
+    /// Only an Admin may ban or unban a Moderator or Admin
+    CannotTargetRole,
 }
 
 impl From<sqlx::Error> for ApiError {

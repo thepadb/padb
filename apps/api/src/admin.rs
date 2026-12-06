@@ -1,5 +1,5 @@
-//! The maintainer's commands for roles, review, bans and Deletes, from `padb-api admin`, until moderation has a UI: only
-//! in-process, never over HTTP. See ADR 0003, ADR 0013 and ADR 0014
+//! The maintainer's commands for roles, review, bans and Deletes, from `padb-api admin`, for what has no UI yet or
+//! needs no account: only in-process, never over HTTP. See ADR 0003, ADR 0013 and ADR 0014
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -23,8 +23,8 @@ pub const ROLES: [&str; 4] = ["contributor", "trusted_contributor", "moderator",
 /// * `promote <username>` passes them through review, so their saves go live from the next one on. Promoting again
 ///   keeps when they first passed. See ADR 0013
 /// * `ban <username>` refuses their every write from the next one on, with no new sign-in needed, since each write
-///   checks. Banning again keeps when they were first banned.
-/// * `unban <username>` lets them write again.
+///   checks, recording the system Contributor as who banned them. Banning again keeps who first banned them, and when.
+/// * `unban <username>` lets them write again, clearing who banned them.
 /// * `delete park <id> --as <username> [--reason <reason>]` Deletes the Park `id` as the Admin `username`: Rejects its
 ///   creation, unless Rejected already, which Removes it, then erases the content of every Revision of it, leaving
 ///   `reason`, which is public, as the creation's `rejected_reason`. See ADR 0003 and ADR 0012
@@ -62,8 +62,12 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
         [command, username] if command == "ban" => {
             let found = named(db, username).await?;
             sqlx::query!(
-                "UPDATE contributor SET banned_at = coalesce(banned_at, now()) WHERE id = $1",
+                // Banning again keeps who first banned them, and when. See ADR 0013
+                "UPDATE contributor
+                 SET banned_at = coalesce(banned_at, now()), banned_by = coalesce(banned_by, $2)
+                 WHERE id = $1",
                 found.id as _,
+                ContributorId::SYSTEM as _,
             )
             .execute(db)
             .await
@@ -73,7 +77,7 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
         [command, username] if command == "unban" => {
             let found = named(db, username).await?;
             sqlx::query!(
-                "UPDATE contributor SET banned_at = NULL WHERE id = $1",
+                "UPDATE contributor SET banned_at = NULL, banned_by = NULL WHERE id = $1",
                 found.id as _,
             )
             .execute(db)

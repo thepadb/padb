@@ -3,6 +3,7 @@
 pub mod admin;
 mod area;
 mod auth;
+mod bans;
 mod contributor;
 mod country;
 mod error;
@@ -63,6 +64,9 @@ struct PublicApi;
         contributor::accept_terms,
         contributor::promote_contributor,
         contributor::demote_contributor,
+        bans::ban_contributor,
+        bans::unban_contributor,
+        bans::get_moderation,
         my_revisions::list_my_revisions,
         review::list_revisions,
         review::accept_revision,
@@ -234,6 +238,15 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
         .route(
             "/contributors/{username}/demote",
             post(contributor::demote_contributor),
+        )
+        .route("/contributors/{username}/ban", post(bans::ban_contributor))
+        .route(
+            "/contributors/{username}/unban",
+            post(bans::unban_contributor),
+        )
+        .route(
+            "/contributors/{username}/moderation",
+            get(bans::get_moderation),
         )
         .route(
             "/contributors/me/revisions",

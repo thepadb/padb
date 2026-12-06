@@ -127,7 +127,7 @@ async fn a_contributor_on_old_terms_is_forbidden(db: PgPool) {
 #[sqlx::test]
 async fn a_banned_contributor_is_forbidden(db: PgPool) {
     add_contributor(&db, "vandal", "vandal").await;
-    sqlx::query("UPDATE contributor SET banned_at = now() WHERE username = 'vandal'")
+    sqlx::query("UPDATE contributor SET banned_at = now(), banned_by = '00000000-0000-7000-8000-000000000001' WHERE username = 'vandal'")
         .execute(&db)
         .await
         .unwrap();
