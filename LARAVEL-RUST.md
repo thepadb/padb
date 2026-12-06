@@ -36,6 +36,29 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
 
 ## Decisions
 
+* **Switch all at once:** build the whole app on this branch and replace the current app when every feature is there. No gradual migration, because there are no users.
+* **Tickets stay local:** the build's slices are markdown issues in this branch, not GitHub issues.
+* **No data to move:** the site isn't live, so the new database starts fresh and its schema is designed the Laravel way.
+* **Server-side rendering kept:** Inertia SSR with a Node process alongside the app.
+* **Builder:** Devin builds the port from the spec. It has never seen this project, so the spec and its docs must be fully explicit. Claude carries on building `parks-spec` on `main` in parallel.
+* **Time travellers:** the same app with a new backbone, written as if it had been Laravel Rust from the start. Domain rules carry over; everything technical (ADRs, AGENTS.md, layout) is rewritten in place to match, not superseded.
+* **Public API:** Laravel's default `routing.api(..)` group, so `thepadb.org/api/v1/...`. `api.thepadb.org` goes; nobody uses it.
+* **Eloquent for everything:** Laravel Rust's models and query builder throughout, including saves (an explicit save function using `db::transaction` + `lock_for_update`). Every roadblock is a candidate upstream PR; that's part of the point of adopting a new framework. See `docs/research/laravel-rust-orm-fit.md`.
+* **Layout:** standard Laravel layout at the repo root (`app/`, `routes/`, `database/migrations/`, `resources/js/`). The first slice adds it beside the old `apps/`, later slices pull old code across as needed, and the last slice deletes `apps/` and `packages/`.
+* **The Laravel way first, PR second:** where Laravel PHP lacks a feature too, build it the Laravel way and propose the feature upstream separately; never block on it.
+  * Enums: `enumeration(..)` (text + CHECK) with `#[derive(Enum)]`. Propose native Postgres enums upstream.
+  * Multi-column keys: `id` key + unique index on `(park_id, position)`. Propose on #499.
+  * Contributor onboarding upsert: `first_or_create`/`update_or_create` in a transaction.
+  * `superseded_fields`: `Json<Vec<String>>` column.
+  * Model vs schema check: a test in our repo now. Propose sqlx-style compile-checked queries upstream later (precedent in Rust, not Laravel PHP).
+* **When:** the port starts only once the current app is complete (the whole `specs-to-write.md` roadmap, built on `main`). Devin then rebuilds that finished app; no freeze, no catch-up tickets. The parity checklist is generated from `main` at that point.
+* **No surprise tickets:** a spike proves every unknown before the spec is written. Run it now against 0.2 (worktree `.claude/worktrees/laravel-rust-prototype`, local branch `prototype/laravel-rust`), re-run against the latest release at handoff. Checks: Inertia SSR page in Compose; Park model (enumeration, UUIDv7, JSON list, history `id` + unique, save with transaction + lock + Revision); passkey sign-in with autofill; magic link over SMTP (forked transport) to Mailpit; `/api/v1` on the read-only role with `laravel-openapi`; typegen forked to 0.2; locked migrate-on-start with two instances; model-vs-schema test.
+* **Deploy:** one image, two Dokploy services: the app and the Inertia SSR process.
+* **Tests:** Laravel Rust HTTP tests replace the axum/sqlx tests; Vitest and Playwright + axe stay. Each ticket ports its existing test cases one for one.
+* **OpenAPI:** `laravel-openapi` (Scramble port), replacing utoipa. **Page types:** `laravel-rust-typegen`, after a PR adding 0.2 support (use our fork via `[patch]` until merged). Fallbacks: utoipa, hand-written types. See `docs/research/laravel-rust-openapi-typegen.md`.
+* **Upstream gaps:** where Laravel PHP has the feature, fix it in a fork used via Cargo `[patch]` pinned to a commit, open the PR, return to the release once merged. Otherwise work around it in the app.
+* **Two database roles kept:** a read/write role for the app and a read-only role for the public API. Laravel Rust supports named connections with their own credentials (`docs/database.md:971`) and `db::using_connection` runs a whole future on one (`docs/database.md:901`), so API-group middleware can run every `/api` request on the read-only connection. Local, no upstream change needed.
+
 * **Auth: Laravel Rust's native auth, not Better Auth.** Drops the Node auth service and the JWT bridge; fits "as if built in Laravel from the start". better-auth-rs ruled out.
   * Passkeys: community package `rivervo/laravel-passkey` (Rust port of first-party PHP `laravel/passkeys`), with first-party JS client `@laravel/passkeys`. Vetted 2026-12-04, verdict "use with caveats":
     * Good: same 7 routes as PHP so `@laravel/passkeys` works unchanged (per README and tests); crypto delegated to `webauthn-rs-core`; ~26 end-to-end tests with real signatures (replay, ownership, throttling); confirm step sets `password_confirmed_at`; MIT.
@@ -50,9 +73,8 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
 
 ## Open questions
 
-* Rechecked against `laravel-rust` 0.2.0 (`docs/research/laravel-rust-0.2-recheck.md`): every gap still stands. Composite keys: #499 open. Password-confirm middleware: #505 closed "not planned" (the passkey package's confirm step covers us). TS route helpers: #506 closed "not planned". Still unconfirmed until built: utoipa on handlers, native Postgres enums via `Enum`/`Embed`, sqlx `query!` in the app.
-* 0.2.0 breaking change to note: `migrations!` must be declared at module level.
-* ORM schema checking: a test in our repo, or a separate crate?
-* Community ports to evaluate (from [package-port](https://package-port.laravel.cloud/)): `laravel-openapi` (Scramble port) for OpenAPI, `laravel-rust-typegen` (Wayfinder-like) for TS types. Check maturity before relying on them.
-* OpenAPI generation (utoipa on Laravel handlers?) and TypeScript types for Inertia props.
-* Drift: rebase onto `main` often; every feature landing on `main` must be ported.
+None left from grilling (2026-12-06). Settled by the spike or at handoff:
+
+* `laravel-rust` 0.2.0 recheck: `docs/research/laravel-rust-0.2-recheck.md`. `migrations!` must be declared at module level. Recheck the latest release at handoff.
+* Parity checklist: generated from the finished `main` at handoff.
+* Upstream proposals to raise (not blocking): native Postgres enums, composite keys (#499), compile-checked queries.
