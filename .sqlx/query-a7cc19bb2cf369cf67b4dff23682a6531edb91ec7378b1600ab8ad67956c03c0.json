@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contributor SET role = $2, role_changed_at = now(), role_changed_by = $3\n         WHERE id = $1 AND role <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "role",
+            "kind": {
+              "Enum": [
+                "contributor",
+                "trusted_contributor",
+                "moderator",
+                "admin"
+              ]
+            }
+          }
+        },
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a7cc19bb2cf369cf67b4dff23682a6531edb91ec7378b1600ab8ad67956c03c0"
+}

@@ -71,7 +71,7 @@ pub enum Forbidden {
     NotAllowed,
     /// Nobody may Accept their own Revision
     OwnRevision,
-    /// Nobody may ban or unban themselves
+    /// Nobody may ban, unban or change the role of themselves
     CannotTargetSelf,
     /// Only an Admin may ban or unban a Moderator or Admin
     CannotTargetRole,

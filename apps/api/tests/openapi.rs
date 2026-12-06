@@ -58,6 +58,7 @@ fn internal_spec_lists_only_internal_routes() {
             "POST /contributors/{username}/ban",
             "POST /contributors/{username}/demote",
             "POST /contributors/{username}/promote",
+            "POST /contributors/{username}/role",
             "POST /contributors/{username}/unban",
             "POST /parks",
             "POST /revisions/{id}/accept",
