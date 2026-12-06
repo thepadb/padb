@@ -31,6 +31,25 @@ test('the terms dialog opens from its button, and accepting or Cancel closes it,
     await expect(show).toBeFocused();
 });
 
+test('Ban asks first in an alert dialog, then shows the ban and Unban', async ({ page }) => {
+    await goHydrated(page);
+    const example = sheet(page).locator('section', { has: page.getByRole('heading', { level: 2, name: 'Ban' }) });
+    const ban = example.getByRole('button', { name: 'Ban sample_vandal', exact: true });
+    await ban.click();
+    const dialog = page.getByRole('alertdialog', { name: 'Ban sample_vandal?' });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(ban).toBeFocused();
+    await ban.click();
+    await dialog.getByRole('button', { name: 'Ban', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(example.getByRole('status')).toHaveText('sample_vandal is banned. Their next save will be refused.');
+    await expect(example).toContainText('Banned on 3 December 2026 by system.');
+    await example.getByRole('button', { name: 'Unban sample_vandal' }).click();
+    await expect(example).toContainText('Not banned.');
+    await expect(ban).toBeVisible();
+});
+
 test('sits inside the shell and shows each component', async ({ page }) => {
     await goHydrated(page);
     await expect(sheet(page).getByRole('heading', { level: 1, name: 'Components' })).toBeVisible();
@@ -39,6 +58,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Avatar and Dropdown Menu',
         'Preview Card',
         'Delete account',
+        'Ban',
         'Terms dialog',
         'Tabs',
         'Field and text input',
