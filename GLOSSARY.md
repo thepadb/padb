@@ -151,11 +151,11 @@ A Contributor who may Lock fields and Reject Revisions, except a record's Accept
 _Avoid_: Power user.
 
 **Moderator**:
-Reviews edits, Removes records, Merges duplicates and bans accounts.
+Reviews edits, Removes records, Merges duplicates and bans accounts: a Contributor's or Trusted Contributor's, never their own.
 _Avoid_: Mod (in docs and code).
 
 **Admin**:
-Can do everything a Moderator can, plus manage roles.
+Can do everything a Moderator can, plus manage roles and ban Moderators and other Admins.
 
 **Merge**:
 A Moderator or Admin folding a duplicate record into another of the same kind. The duplicate's ID keeps working forever, pointing at the survivor. The normal way to remove a duplicate.
