@@ -42,7 +42,7 @@ export function canEdit(viewer: Viewer): boolean {
 }
 
 /** The roles from least to most trusted, as the API orders them. See ADR 0013 */
-const roles: ReadonlyArray<Role> = ['contributor', 'trusted_contributor', 'moderator', 'admin'];
+export const roles: ReadonlyArray<Role> = ['contributor', 'trusted_contributor', 'moderator', 'admin'];
 
 /** Whether `viewer` is onboarded with `least` or a more trusted role. */
 function atLeast(viewer: Viewer, least: Role): boolean {
