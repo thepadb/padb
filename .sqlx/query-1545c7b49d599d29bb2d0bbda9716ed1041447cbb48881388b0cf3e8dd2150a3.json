@@ -1,0 +1,156 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id AS \"id: RevisionId\", r.record_type AS \"record_type: RecordType\", r.record_id,\n             CASE WHEN r.erased_at IS NULL THEN coalesce(p.name, r.changes -> 'name' ->> 'to') END AS record_name,\n             author.username AS author,\n             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"created_at!\",\n             r.state,\n             r.accepted_at IS NULL AND r.rejected_by IS NOT DISTINCT FROM r.contributor_id\n                 AND NOT r.rejected_with_record AS \"withdrawn!\",\n             CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (\n                 SELECT creation.rejected_reason FROM revision creation\n                 WHERE creation.record_type = r.record_type AND creation.record_id = r.record_id\n                 ORDER BY creation.id LIMIT 1\n             ) END AS rejected_reason,\n             r.superseded_fields,\n             to_char(r.erased_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS erased_at,\n             eraser.username AS \"erased_by?\"\n         FROM revision r\n         JOIN contributor author ON author.id = r.contributor_id\n         LEFT JOIN contributor eraser ON eraser.id = r.erased_by\n         LEFT JOIN park p ON r.record_type = 'park' AND p.id = r.record_id\n         WHERE r.record_type = $1 AND r.record_id = $2\n             AND ($3::uuid IS NULL OR r.id < $3)\n         ORDER BY r.id DESC\n         LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: RevisionId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "record_type: RecordType",
+        "type_info": {
+          "Custom": {
+            "name": "record_type",
+            "kind": {
+              "Enum": [
+                "park"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "record_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "record_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "record_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "record_name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "author",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "withdrawn!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "rejected_reason",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "superseded_fields",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "revision",
+            "name": "superseded_fields"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "erased_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "erased_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "username"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "record_type",
+            "kind": {
+              "Enum": [
+                "park"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      null,
+      false,
+      null,
+      null,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "1545c7b49d599d29bb2d0bbda9716ed1041447cbb48881388b0cf3e8dd2150a3"
+}

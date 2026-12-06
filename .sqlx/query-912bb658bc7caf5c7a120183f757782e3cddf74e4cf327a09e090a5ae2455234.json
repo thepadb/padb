@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n             SELECT FROM revision\n             WHERE record_type = 'park' AND record_id = $1 AND accepted_at IS NOT NULL\n         ) AS \"ever_public!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ever_public!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "912bb658bc7caf5c7a120183f757782e3cddf74e4cf327a09e090a5ae2455234"
+}

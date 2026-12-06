@@ -45,6 +45,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/parks/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a Park's Revisions
+         * @description Every save of the Park, newest first, Pending ones included, with who saved it, its state, any reason it was
+         *     Rejected and any fields Superseded, but not what it changed. Pages forwards by cursor, staying the same while new
+         *     Revisions land. A removed Park's history still answers; one erased by an Admin Delete names neither the Park nor
+         *     anything its Revisions held, only who erased them, when, and the Delete's public reason. See ADR 0003, ADR 0012
+         *     and ADR 0014
+         */
+        get: operations["list_park_revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -114,6 +138,11 @@ export interface components {
             parks: components["schemas"]["Park"][];
         };
         /**
+         * @description The kind of record a Revision saves.
+         * @enum {string}
+         */
+        RecordType: "park";
+        /**
          * @description A record that was public once but has been removed, answered with `410` so consumers can tell a deliberate removal
          *     from a broken link. See ADR 0003 and ADR 0012
          */
@@ -122,6 +151,53 @@ export interface components {
             /** @description When it was removed, in UTC, e.g. `2026-12-03T10:15:00Z` */
             removed_at: string;
         };
+        /**
+         * @description A Revision as anyone may read it, the same in every list of them: who saved it, when, and what review made of it,
+         *     but not what it changed. See ADR 0012
+         */
+        Revision: {
+            /** @description Its Contributor's username, `deleted-…` for a deleted account */
+            author: string;
+            /** @description When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z` */
+            created_at: string;
+            /** @description When an Admin Delete of its record erased its content, in UTC; null unless erased. See ADR 0003 */
+            erased_at: string | null;
+            /** @description The username of the Admin whose Delete erased its content; null unless erased. See ADR 0003 */
+            erased_by: string | null;
+            /**
+             * Format: uuid
+             * @description UUIDv7. See ADR 0008
+             */
+            id: string;
+            /** @description The record it saves. Named only while its content stands: null once erased by an Admin Delete */
+            record: components["schemas"]["RevisionRecord"];
+            /** @description Why it was Rejected, if a reason was given; public. Once erased by an Admin Delete, the Delete's reason, if any */
+            rejected_reason: string | null;
+            state: components["schemas"]["RevisionState"];
+            /** @description Fields not applied on Accepting, as a later Revision had already changed them */
+            superseded_fields: string[];
+            /** @description Whether its author Rejected it themselves while it was Pending, so it counts against no one */
+            withdrawn: boolean;
+        };
+        /** @description One page of Revisions, newest first. */
+        RevisionPage: {
+            /** @description Opaque; pass back as `after` for the next page. Null on the last page */
+            next: string | null;
+            revisions: components["schemas"]["Revision"][];
+        };
+        /** @description The record a Revision saves. */
+        RevisionRecord: {
+            /** Format: uuid */
+            id: string;
+            /** @description Its name now; with no current record, such as a Pending creation, the name this Revision gave it, if it gave one */
+            name: string | null;
+            type: components["schemas"]["RecordType"];
+        };
+        /**
+         * @description Where a Revision is in review. A Rejected one may have been Accepted first.
+         * @enum {string}
+         */
+        RevisionState: "pending" | "accepted" | "rejected";
         /**
          * @description Where something is in its life.
          * @enum {string}
@@ -221,6 +297,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RemovedBody"];
+                };
+            };
+        };
+    };
+    list_park_revisions: {
+        parameters: {
+            query?: {
+                /** @description The `next` cursor from the previous page; leave out for the first page */
+                after?: string;
+                /** @description How many Revisions to return */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The Park's ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the Park's Revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionPage"];
+                };
+            };
+            /** @description The ID, cursor or limit cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Park has ever been public with this ID */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

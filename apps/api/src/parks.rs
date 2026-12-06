@@ -23,8 +23,8 @@ use crate::name_history::{NameHistory, NameHistoryEntry};
 use crate::park_name::ParkName;
 use crate::partial_date::{DatePrecision, PartialDate};
 use crate::revision::{
-    FieldChange, NameHistoryChange, ParkChanges, PendingRevision, RevisionId, RevisionState,
-    StatusHistoryChange,
+    self, FieldChange, NameHistoryChange, ParkChanges, PendingRevision, RecordKey, RecordType,
+    RevisionId, RevisionList, RevisionPage, RevisionState, StatusHistoryChange,
 };
 use crate::status_history::{Status, StatusHistoryEntry};
 
@@ -319,6 +319,77 @@ pub async fn get_park(
         Some(removed_at) => ApiError::Gone("Park", removed_at),
         None => ApiError::NotFound("Park"),
     })
+}
+
+/// How a Park's Revision history is paged. Read as text so a bad value gets a JSON error.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListParkRevisions {
+    /// The `next` cursor from the previous page; leave out for the first page
+    after: Option<String>,
+    /// How many Revisions to return
+    // utoipa takes only literals here; they match revision::MAX_LIMIT and revision::DEFAULT_LIMIT
+    #[param(value_type = Option<u32>, minimum = 1, maximum = 100, default = 50)]
+    limit: Option<String>,
+}
+
+/// List a Park's Revisions
+///
+/// Every save of the Park, newest first, Pending ones included, with who saved it, its state, any reason it was
+/// Rejected and any fields Superseded, but not what it changed. Pages forwards by cursor, staying the same while new
+/// Revisions land. A removed Park's history still answers; one erased by an Admin Delete names neither the Park nor
+/// anything its Revisions held, only who erased them, when, and the Delete's public reason. See ADR 0003, ADR 0012
+/// and ADR 0014
+#[utoipa::path(
+    get,
+    path = "/v1/parks/{id}/revisions",
+    params(("id" = Uuid, Path, description = "The Park's ID"), ListParkRevisions),
+    responses(
+        (status = 200, description = "A page of the Park's Revisions", body = RevisionPage),
+        (status = 400, description = "The ID, cursor or limit cannot be read", body = ErrorBody),
+        (status = 404, description = "No Park has ever been public with this ID", body = ErrorBody),
+    ),
+)]
+pub async fn list_park_revisions(
+    State(db): State<PgPool>,
+    Path(id): Path<String>,
+    query: Result<Query<ListParkRevisions>, QueryRejection>,
+) -> Result<Json<RevisionPage>, ApiError> {
+    // By hand, so a malformed ID gets a JSON error
+    let id: ParkId = id
+        .parse()
+        .map_err(|_| ApiError::BadRequest(format!("{id:?} is not a Park ID")))?;
+    let Query(query) = query.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
+    let after = revision::cursor(query.after)?;
+    let limit = revision::limit(query.limit)?;
+    if !ever_public(&db, id).await? {
+        return Err(ApiError::NotFound("Park"));
+    }
+    let page = revision::list(
+        &db,
+        RevisionList::OfRecord(RecordKey {
+            record_type: RecordType::Park,
+            id: id.0,
+        }),
+        after,
+        limit,
+    )
+    .await?;
+    Ok(Json(page))
+}
+
+/// Whether the Park `id` was ever public: any of its Revisions was ever Accepted, so it exists or was removed. Not a
+/// Pending creation's ID, nor one never used. See ADR 0012
+async fn ever_public(db: &PgPool, id: ParkId) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+             SELECT FROM revision
+             WHERE record_type = 'park' AND record_id = $1 AND accepted_at IS NOT NULL
+         ) AS "ever_public!""#,
+        id as _,
+    )
+    .fetch_one(db)
+    .await?)
 }
 
 /// When the Park `id`, which has no row, was removed, in UTC: the Rejection of its creation, as any of its Revisions was

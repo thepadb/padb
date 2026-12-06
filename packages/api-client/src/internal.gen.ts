@@ -475,28 +475,6 @@ export interface components {
             /** @description Left out when empty */
             removed?: components["schemas"]["EntryAt_StatusHistoryEntry"][];
         };
-        /** @description One of your Revisions and what review made of it. */
-        MyRevision: {
-            /** @description When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z` */
-            created_at: string;
-            /**
-             * Format: uuid
-             * @description UUIDv7. See ADR 0008
-             */
-            id: string;
-            record: components["schemas"]["RevisionRecord"];
-            /** @description Why it was Rejected, if a reason was given; public */
-            rejected_reason: string | null;
-            state: components["schemas"]["RevisionState"];
-            /** @description Fields not applied on Accepting, as a later Revision had already changed them */
-            superseded_fields: string[];
-        };
-        /** @description One page of your Revisions, newest first. */
-        MyRevisionPage: {
-            /** @description Opaque; pass back as `after` for the next page. Null on the last page */
-            next: string | null;
-            revisions: components["schemas"]["MyRevision"][];
-        };
         /** @description A Name History as a save sends it: never empty, so its last entry is always the current name. See ADR 0018 */
         NameHistory: components["schemas"]["NameHistoryEntry"][];
         /** @description One name in a Name History, with the Partial Date it was first used. */
@@ -607,6 +585,34 @@ export interface components {
             /** @description Always `rejected` */
             state: components["schemas"]["RevisionState"];
         };
+        /**
+         * @description A Revision as anyone may read it, the same in every list of them: who saved it, when, and what review made of it,
+         *     but not what it changed. See ADR 0012
+         */
+        Revision: {
+            /** @description Its Contributor's username, `deleted-…` for a deleted account */
+            author: string;
+            /** @description When it was saved, in UTC, e.g. `2026-12-03T10:15:00Z` */
+            created_at: string;
+            /** @description When an Admin Delete of its record erased its content, in UTC; null unless erased. See ADR 0003 */
+            erased_at: string | null;
+            /** @description The username of the Admin whose Delete erased its content; null unless erased. See ADR 0003 */
+            erased_by: string | null;
+            /**
+             * Format: uuid
+             * @description UUIDv7. See ADR 0008
+             */
+            id: string;
+            /** @description The record it saves. Named only while its content stands: null once erased by an Admin Delete */
+            record: components["schemas"]["RevisionRecord"];
+            /** @description Why it was Rejected, if a reason was given; public. Once erased by an Admin Delete, the Delete's reason, if any */
+            rejected_reason: string | null;
+            state: components["schemas"]["RevisionState"];
+            /** @description Fields not applied on Accepting, as a later Revision had already changed them */
+            superseded_fields: string[];
+            /** @description Whether its author Rejected it themselves while it was Pending, so it counts against no one */
+            withdrawn: boolean;
+        };
         /** @description A Revision as a reviewer sees it: what it changes, beside the record as it is now. */
         RevisionForReview: {
             /** @description When it was Accepted, in UTC; null while Pending */
@@ -657,6 +663,12 @@ export interface components {
             /** @description Opaque; pass back as `after` for the next page. Null on the last page */
             next: string | null;
             revisions: components["schemas"]["RevisionForReview"][];
+        };
+        /** @description One page of Revisions, newest first. */
+        RevisionPage: {
+            /** @description Opaque; pass back as `after` for the next page. Null on the last page */
+            next: string | null;
+            revisions: components["schemas"]["Revision"][];
         };
         /** @description The record a Revision saves. */
         RevisionRecord: {
@@ -930,7 +942,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MyRevisionPage"];
+                    "application/json": components["schemas"]["RevisionPage"];
                 };
             };
             /** @description The cursor, limit, record ID or state cannot be read */
