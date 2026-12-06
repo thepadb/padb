@@ -234,10 +234,9 @@ async fn moderators_and_admins_read_who_banned_an_account_and_when(db: PgPool) {
     cast(&db).await;
     let (status, body) = moderation_as(&db, Some(MODERATOR), EDITOR).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        body,
-        json!({ "banned_at": null, "banned_by": null, "can_ban": true })
-    );
+    assert_eq!(body["banned_at"], Value::Null, "{body}");
+    assert_eq!(body["banned_by"], Value::Null, "{body}");
+    assert_eq!(body["can_ban"], true, "{body}");
 
     moderate(&db, MODERATOR, "ban", EDITOR).await;
     sqlx::query("UPDATE contributor SET banned_at = '2026-01-02T03:04:05Z' WHERE username = $1")

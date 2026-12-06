@@ -46,6 +46,58 @@ async fn setting_a_role_changes_a_contributors_role(db: PgPool) {
     }
 }
 
+/// `role_changed_at` and `role_changed_by`, the username of who last changed `username`'s role.
+async fn role_change_of(db: &PgPool, username: &str) -> (Option<String>, Option<String>) {
+    sqlx::query_as(
+        "SELECT c.role_changed_at::text, b.username
+         FROM contributor c LEFT JOIN contributor b ON b.id = c.role_changed_by
+         WHERE c.username = $1",
+    )
+    .bind(username)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Who changed a role, `role_changed_by`, is the system Contributor from the command line, and when is recorded.
+#[sqlx::test]
+async fn setting_a_role_records_the_system_contributor_and_when(db: PgPool) {
+    add_contributor(&db, "user-1", "coaster_fan").await;
+    assert_eq!(role_change_of(&db, "coaster_fan").await, (None, None));
+    admin(&db, &["set-role", "coaster_fan", "moderator"])
+        .await
+        .unwrap();
+    let (changed_at, changed_by) = role_change_of(&db, "coaster_fan").await;
+    assert!(changed_at.is_some());
+    assert_eq!(changed_by.as_deref(), Some("system"));
+}
+
+/// Setting the role they already have changes nothing, not even who last changed it, or when.
+#[sqlx::test]
+async fn setting_the_role_they_have_changes_nothing(db: PgPool) {
+    let moderator = add_contributor(&db, "user-2", "moderator_1").await;
+    add_contributor(&db, "user-1", "coaster_fan").await;
+    sqlx::query(
+        "UPDATE contributor SET role = 'moderator', role_changed_at = '2026-01-01', role_changed_by = $1
+         WHERE username = 'coaster_fan'",
+    )
+    .bind(moderator)
+    .execute(&db)
+    .await
+    .unwrap();
+    let said = admin(&db, &["set-role", "coaster_fan", "moderator"])
+        .await
+        .unwrap();
+    assert_eq!(said, "coaster_fan is already moderator");
+    assert_eq!(
+        role_change_of(&db, "coaster_fan").await,
+        (
+            Some("2026-01-01 00:00:00+00".to_owned()),
+            Some("moderator_1".to_owned())
+        )
+    );
+}
+
 #[sqlx::test]
 async fn setting_an_unknown_role_changes_nothing(db: PgPool) {
     add_contributor(&db, "user-1", "coaster_fan").await;

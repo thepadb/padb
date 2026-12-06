@@ -152,9 +152,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get an account's ban
-         * @description Whether the account with `username`, in any case, is banned, since when and by whom, and whether you may ban or
-         *     unban them. For Moderators and Admins: the public profile never says. See ADR 0013 and ADR 0014
+         * Get an account's moderation
+         * @description Whether the account with `username`, in any case, is banned, since when and by whom; who last changed its role and
+         *     when; and whether you may ban them or change their role. For Moderators and Admins: the public profile never says.
+         *     See ADR 0013 and ADR 0014
          */
         get: operations["get_moderation"];
         put?: never;
@@ -181,6 +182,28 @@ export interface paths {
          *     See ADR 0013
          */
         post: operations["promote_contributor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contributors/{username}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change an account's role
+         * @description Gives the account with `username`, in any case, `role`, up or down, from their next request on, with no new sign-in
+         *     needed, since every request looks their role up. Records who changed it and when; giving them the role they have
+         *     changes nothing, not even those. For Admins, on anyone but themselves. See ADR 0013
+         */
+        post: operations["change_role"];
         delete?: never;
         options?: never;
         head?: never;
@@ -539,7 +562,7 @@ export interface components {
             /** @description Left out when empty */
             removed?: components["schemas"]["EntryAt_StatusHistoryEntry"][];
         };
-        /** @description An account's ban, as only Moderators and Admins may see it. */
+        /** @description An account's ban and last role change, as only Moderators and Admins may see them. */
         Moderation: {
             /** @description When they were banned, in UTC, e.g. `2026-12-03T10:15:00Z`; null while they aren't */
             banned_at: string | null;
@@ -547,6 +570,18 @@ export interface components {
             banned_by: string | null;
             /** @description Whether you may ban or unban them */
             can_ban: boolean;
+            /** @description Whether you may change their role */
+            can_change_role: boolean;
+            /**
+             * @description When their role was last changed, in UTC, e.g. `2026-12-03T10:15:00Z`; null if it never has been since this was
+             *     recorded
+             */
+            role_changed_at: string | null;
+            /**
+             * @description Who last changed their role, by username: `system` from the command line; null if nobody has since this was
+             *     recorded
+             */
+            role_changed_by: string | null;
         };
         /** @description A Name History as a save sends it: never empty, so its last entry is always the current name. See ADR 0018 */
         NameHistory: components["schemas"]["NameHistoryEntry"][];
@@ -766,6 +801,11 @@ export interface components {
          * @enum {string}
          */
         Role: "contributor" | "trusted_contributor" | "moderator" | "admin";
+        /** @description What changing a role sends. */
+        RoleChange: {
+            /** @description The role they're to have */
+            role: components["schemas"]["Role"];
+        };
         /**
          * @description Where something is in its life.
          * @enum {string}
@@ -1215,7 +1255,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Their ban, if any */
+            /** @description Their ban, if any, and last role change */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1282,6 +1322,67 @@ export interface operations {
                 };
             };
             /** @description You may not promote them: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Contributor has this username */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    change_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their username, in any case */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChange"];
+            };
+        };
+        responses: {
+            /** @description They have the role */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is not JSON, or `role` is not a role */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not change their role: `code` is `no_contributor`, `terms_outdated`, `banned`, `not_allowed` or `cannot_target_self` */
             403: {
                 headers: {
                     [name: string]: unknown;

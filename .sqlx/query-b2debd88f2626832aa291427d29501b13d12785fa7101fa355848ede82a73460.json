@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"id: ContributorId\", c.role AS \"role: Role\",\n             to_char(c.banned_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS banned_at,\n             b.username AS \"banned_by?\",\n             to_char(c.role_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS role_changed_at,\n             r.username AS \"role_changed_by?\"\n         FROM contributor c\n             LEFT JOIN contributor b ON b.id = c.banned_by\n             LEFT JOIN contributor r ON r.id = c.role_changed_by\n         WHERE lower(c.username) = lower($1) AND c.auth_user_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: ContributorId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "role",
+            "kind": {
+              "Enum": [
+                "contributor",
+                "trusted_contributor",
+                "moderator",
+                "admin"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "banned_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "banned_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "role_changed_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "role_changed_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "username"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "b2debd88f2626832aa291427d29501b13d12785fa7101fa355848ede82a73460"
+}

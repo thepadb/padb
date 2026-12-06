@@ -19,7 +19,8 @@ pub const ROLES: [&str; 4] = ["contributor", "trusted_contributor", "moderator",
 ///
 /// Each finds its Contributor by username, in any case; the system Contributor is no one's account, so isn't found.
 ///
-/// * `set-role <username> <role>` gives them `role`, any of `ROLES`, up or down.
+/// * `set-role <username> <role>` gives them `role`, any of `ROLES`, up or down, recording the system Contributor as
+///   who changed it, and when. Setting the role they have changes nothing.
 /// * `promote <username>` passes them through review, so their saves go live from the next one on. Promoting again
 ///   keeps when they first passed. See ADR 0013
 /// * `ban <username>` refuses their every write from the next one on, with no new sign-in needed, since each write
@@ -38,14 +39,21 @@ pub async fn run(db: &PgPool, args: &[String]) -> Result<String, String> {
                 ));
             }
             let found = named(db, username).await?;
-            sqlx::query!(
-                "UPDATE contributor SET role = $2::text::role WHERE id = $1",
+            // Setting the role they have changes nothing, not even who last changed it. See ADR 0013
+            let changed = sqlx::query!(
+                "UPDATE contributor
+                 SET role = $2::text::role, role_changed_at = now(), role_changed_by = $3
+                 WHERE id = $1 AND role <> $2::text::role",
                 found.id as _,
                 role,
+                ContributorId::SYSTEM as _,
             )
             .execute(db)
             .await
             .map_err(|error| error.to_string())?;
+            if changed.rows_affected() == 0 {
+                return Ok(format!("{} is already {role}", found.username));
+            }
             Ok(format!("{} is now {role}", found.username))
         }
         [command, username] if command == "promote" => {

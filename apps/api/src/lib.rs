@@ -7,6 +7,7 @@ mod bans;
 mod contributor;
 mod country;
 mod error;
+mod moderation;
 mod my_revisions;
 mod name_history;
 mod park_name;
@@ -15,6 +16,7 @@ mod partial_date;
 mod profile;
 mod review;
 mod revision;
+mod roles;
 mod status_history;
 pub mod system;
 
@@ -66,7 +68,8 @@ struct PublicApi;
         contributor::demote_contributor,
         bans::ban_contributor,
         bans::unban_contributor,
-        bans::get_moderation,
+        moderation::get_moderation,
+        roles::change_role,
         my_revisions::list_my_revisions,
         review::list_revisions,
         review::accept_revision,
@@ -246,8 +249,9 @@ pub fn internal_router(db: PgPool, config: InternalConfig) -> Router {
         )
         .route(
             "/contributors/{username}/moderation",
-            get(bans::get_moderation),
+            get(moderation::get_moderation),
         )
+        .route("/contributors/{username}/role", post(roles::change_role))
         .route(
             "/contributors/me/revisions",
             get(my_revisions::list_my_revisions),

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contributor\n                 SET role = $2::text::role, role_changed_at = now(), role_changed_by = $3\n                 WHERE id = $1 AND role <> $2::text::role",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89f0aecd5b5671402905cd022a53172e065f2c763133f68dd40deda51edfc76a"
+}

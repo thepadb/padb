@@ -164,7 +164,9 @@ pub struct Contributor {
 }
 
 /// What a Contributor may do beyond editing, from least to most trusted. See ADR 0013
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema, sqlx::Type)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema, sqlx::Type,
+)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "role", rename_all = "snake_case")]
 pub enum Role {
@@ -173,7 +175,7 @@ pub enum Role {
     TrustedContributor,
     /// Accepts Pending Revisions, and promotes and Demotes Contributors
     Moderator,
-    /// Manages roles, and Deletes records
+    /// Changes others' roles, and Deletes records
     Admin,
 }
 
