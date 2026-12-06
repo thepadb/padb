@@ -40,6 +40,7 @@ export const Route = createFileRoute('/settings')({
 function SettingsPage() {
     const firstPage = Route.useLoaderData();
     const { created } = Route.useSearch();
+    const username = Route.useRouteContext().viewer?.username;
     return (
         <>
             <h1 className={`${pageHeading} mb-6`}>Settings</h1>
@@ -56,7 +57,7 @@ function SettingsPage() {
                 <SignOutEverywhere />
             </Section>
             <Section title="Your Revisions" id={yourRevisionsId}>
-                <YourRevisions firstPage={firstPage} created={created === 'pending'} />
+                <YourRevisions firstPage={firstPage} created={created === 'pending'} username={username} />
             </Section>
             <Section title="Delete account" className="pb-0">
                 <DeleteAccount />

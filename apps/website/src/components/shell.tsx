@@ -8,6 +8,7 @@ import {
     LogOutIcon,
     PlusIcon,
     SettingsIcon,
+    UserIcon,
     XIcon,
 } from 'lucide-react';
 import type * as React from 'react';
@@ -147,6 +148,14 @@ function Account({ viewer }: { viewer: Viewer }) {
                     </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
+                {viewer.username && (
+                    <DropdownMenuItem
+                        render={<Link to="/contributors/$username" params={{ username: viewer.username }} />}
+                    >
+                        <UserIcon aria-hidden="true" />
+                        Your profile
+                    </DropdownMenuItem>
+                )}
                 {canEdit(viewer) && (
                     <DropdownMenuItem render={<Link to="/settings" />}>
                         <SettingsIcon aria-hidden="true" />

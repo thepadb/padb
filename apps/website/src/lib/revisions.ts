@@ -1,5 +1,6 @@
 // How Revisions are worded: their states, the notice on a sheet with Pending ones, fields Superseded on Accepting and
-// kept on Rejecting, and when they were saved, Accepted and Rejected. See GLOSSARY.md and ADR 0012
+// kept on Rejecting, the records they save, and when they were saved, Accepted and Rejected. See GLOSSARY.md and
+// ADR 0012
 import type { RevisionState } from '@padb/api-client/internal';
 
 /** The ID of "Your Revisions" in settings, where a Pending creation takes its author. */
@@ -23,11 +24,6 @@ const stateNames: Record<ShownState, string> = {
 /** A Revision's state as people read it, from `shownState` or the API's state. */
 export function revisionStateName(state: ShownState): string {
     return stateNames[state];
-}
-
-/** Who saved a Revision, by username. */
-export function authoredBy(username: string): string {
-    return `By ${username}`;
 }
 
 /** What a sheet says when the signed-in Contributor has `count` Pending Revisions for it; nothing when none. */
@@ -66,7 +62,7 @@ export function keptNote(fields: ReadonlyArray<string>): string {
 }
 
 /** The day of `timestamp` in UTC, the same wherever it's rendered. */
-function dayOf(timestamp: string): string {
+export function dayOf(timestamp: string): string {
     return new Date(timestamp).toLocaleDateString('en-GB', {
         day: 'numeric',
         month: 'long',
@@ -80,9 +76,9 @@ export function savedOn(createdAt: string): string {
     return `Saved ${dayOf(createdAt)}`;
 }
 
-/** When a record was Removed, from the API's `removed_at`, e.g. "on 4 December 2026". */
-export function removedOn(removedAt: string): string {
-    return `on ${dayOf(removedAt)}`;
+/** The day of `timestamp`, to follow what was done or who did it, e.g. "on 4 December 2026". */
+export function onDay(timestamp: string): string {
+    return `on ${dayOf(timestamp)}`;
 }
 
 /** When a Revision was Accepted, from its `accepted_at`. */
@@ -90,7 +86,11 @@ export function acceptedOn(acceptedAt: string): string {
     return `Accepted ${dayOf(acceptedAt)}`;
 }
 
-/** Who Rejected a Revision, by username, and when, from its `rejected_by` and `rejected_at`. */
-export function rejectedBy(username: string, rejectedAt: string): string {
-    return `Rejected by ${username} on ${dayOf(rejectedAt)}`;
+/**
+ * The record a Revision saves, as a list of Revisions names it: by its name now, or as removed when it has none, or as
+ * deleted once an Admin Delete erased its content. See GLOSSARY.md
+ */
+export function revisionRecordName(revision: { record: { name: string | null }; erased_at: string | null }): string {
+    if (revision.erased_at) return 'A deleted Park';
+    return revision.record.name ?? 'A removed Park';
 }

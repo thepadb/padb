@@ -554,7 +554,8 @@ test('a Park Deleted by an Admin is on the Rejected tab as Deleted, with its rea
     await expect(deleted).toContainText(`Rejected by ${username} on ${today()}`);
     await expect(deleted).toContainText(`Reason: ${reason}`);
     await expect(deleted.getByRole('region')).toHaveCount(0);
-    await expect(deleted.getByRole('link')).toHaveCount(0);
+    // Nothing links to the deleted Park; only usernames link, to their profiles
+    await expect(deleted.getByRole('heading', { level: 2 }).getByRole('link')).toHaveCount(0);
     await expectAccessible(page);
 });
 

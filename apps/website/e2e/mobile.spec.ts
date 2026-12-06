@@ -93,6 +93,7 @@ const pages = [
     { name: 'home', path: () => '/' },
     { name: 'Park', path: () => `/parks/${park.id}` },
     { name: 'Parks list', path: () => '/parks' },
+    { name: 'Contributor profile', path: () => '/contributors/system' },
     { name: 'not found', path: () => '/no-such-page' },
     { name: 'components', path: () => '/dev/components' },
     { name: 'sign-up', path: () => '/sign-up' },
