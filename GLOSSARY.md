@@ -155,7 +155,7 @@ Reviews edits, Removes records, Merges duplicates and bans accounts: a Contribut
 _Avoid_: Mod (in docs and code).
 
 **Admin**:
-Can do everything a Moderator can, plus manage roles and ban Moderators and other Admins.
+Can do everything a Moderator can, plus change any other Contributor's role, and ban Moderators and other Admins.
 
 **Merge**:
 A Moderator or Admin folding a duplicate record into another of the same kind. The duplicate's ID keeps working forever, pointing at the survivor. The normal way to remove a duplicate.
