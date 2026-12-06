@@ -4,6 +4,7 @@ import type { components, paths } from './internal.gen';
 
 export type Contributor = components['schemas']['Contributor'];
 export type ErrorBody = components['schemas']['ErrorBody'];
+export type Moderation = components['schemas']['Moderation'];
 export type NewPark = components['schemas']['NewPark'];
 export type ParkUpdate = components['schemas']['ParkUpdate'];
 export type Revision = components['schemas']['Revision'];

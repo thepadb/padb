@@ -150,7 +150,7 @@ export interface components {
          * @description Why a Contributor may not do what they asked. See ADR 0013
          * @enum {string}
          */
-        Forbidden: "no_contributor" | "terms_outdated" | "banned" | "not_allowed" | "own_revision";
+        Forbidden: "no_contributor" | "terms_outdated" | "banned" | "not_allowed" | "own_revision" | "cannot_target_self" | "cannot_target_role";
         /** @description One name in a Name History, with the Partial Date it was first used. */
         NameHistoryEntry: {
             /**

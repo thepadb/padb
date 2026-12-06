@@ -3,6 +3,7 @@ import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
+import { BanControls } from '@/components/ban-controls';
 import { CountryCombobox } from '@/components/country-combobox';
 import { DeleteAccount } from '@/components/delete-account';
 import { PartialDatePicker } from '@/components/partial-date-picker';
@@ -98,6 +99,9 @@ function ComponentsPage() {
                         })}
                     />
                 </Example>
+                <Example title="Ban">
+                    <BanSample />
+                </Example>
                 <Example title="Terms dialog">
                     <TermsDialogSample />
                 </Example>
@@ -139,6 +143,23 @@ function TermsDialogSample() {
                 onAccepted={async () => setOpen(false)}
             />
         </div>
+    );
+}
+
+/** Ban and Unban, banning no one: each only flips what the sample shows. */
+function BanSample() {
+    const [banned, setBanned] = useState(false);
+    const moderation = banned
+        ? { banned_at: '2026-12-03T10:15:00Z', banned_by: 'system', can_ban: true }
+        : { banned_at: null, banned_by: null, can_ban: true };
+    return (
+        <BanControls
+            username="sample_vandal"
+            moderation={moderation}
+            onChanged={async () => setBanned(now => !now)}
+            ban={async () => ({ done: true })}
+            unban={async () => ({ done: true })}
+        />
     );
 }
 

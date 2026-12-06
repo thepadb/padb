@@ -101,6 +101,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contributors/{username}/ban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ban an account
+         * @description Refuses every save of the account with `username`, in any case, from the next one on, with no new sign-in needed,
+         *     since every write checks. Records who banned them and when; banning again keeps both. For Moderators, on a
+         *     Contributor or Trusted Contributor, and for Admins, on anyone; never on yourself. See ADR 0013
+         */
+        post: operations["ban_contributor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contributors/{username}/demote": {
         parameters: {
             query?: never;
@@ -116,6 +138,27 @@ export interface paths {
          *     until an Accept reaches the threshold again or a Moderator promotes them. For Moderators and Admins. See ADR 0013
          */
         post: operations["demote_contributor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contributors/{username}/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an account's ban
+         * @description Whether the account with `username`, in any case, is banned, since when and by whom, and whether you may ban or
+         *     unban them. For Moderators and Admins: the public profile never says. See ADR 0013 and ADR 0014
+         */
+        get: operations["get_moderation"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -138,6 +181,27 @@ export interface paths {
          *     See ADR 0013
          */
         post: operations["promote_contributor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contributors/{username}/unban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unban an account
+         * @description Lets the account with `username`, in any case, save again, clearing who banned them and when; unbanning one that
+         *     isn't banned changes nothing. Allowed as for banning. See ADR 0013
+         */
+        post: operations["unban_contributor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -448,7 +512,7 @@ export interface components {
          * @description Why a Contributor may not do what they asked. See ADR 0013
          * @enum {string}
          */
-        Forbidden: "no_contributor" | "terms_outdated" | "banned" | "not_allowed" | "own_revision";
+        Forbidden: "no_contributor" | "terms_outdated" | "banned" | "not_allowed" | "own_revision" | "cannot_target_self" | "cannot_target_role";
         /**
          * @description How a save changed a history saved whole, such as Status History. Its entries have no IDs, so the lists are matched by their longest run of unchanged entries in order. See ADR 0012
          *
@@ -474,6 +538,15 @@ export interface components {
             changed?: components["schemas"]["EntryChange_StatusHistoryEntry"][];
             /** @description Left out when empty */
             removed?: components["schemas"]["EntryAt_StatusHistoryEntry"][];
+        };
+        /** @description An account's ban, as only Moderators and Admins may see it. */
+        Moderation: {
+            /** @description When they were banned, in UTC, e.g. `2026-12-03T10:15:00Z`; null while they aren't */
+            banned_at: string | null;
+            /** @description Who banned them, by username: `system` from the command line; null while they aren't banned */
+            banned_by: string | null;
+            /** @description Whether you may ban or unban them */
+            can_ban: boolean;
         };
         /** @description A Name History as a save sends it: never empty, so its last entry is always the current name. See ADR 0018 */
         NameHistory: components["schemas"]["NameHistoryEntry"][];
@@ -1034,6 +1107,54 @@ export interface operations {
             };
         };
     };
+    ban_contributor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their username, in any case */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They're banned */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not ban them: `code` is `no_contributor`, `terms_outdated`, `banned`, `not_allowed`, `cannot_target_self` or `cannot_target_role` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Contributor has this username */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     demote_contributor: {
         parameters: {
             query?: never;
@@ -1082,6 +1203,56 @@ export interface operations {
             };
         };
     };
+    get_moderation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their username, in any case */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their ban, if any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Moderation"];
+                };
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not see it: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Contributor has this username */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     promote_contributor: {
         parameters: {
             query?: never;
@@ -1111,6 +1282,54 @@ export interface operations {
                 };
             };
             /** @description You may not promote them: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No Contributor has this username */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unban_contributor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their username, in any case */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They're not banned */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid token was sent */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description You may not unban them: `code` is `no_contributor`, `terms_outdated`, `banned`, `not_allowed`, `cannot_target_self` or `cannot_target_role` */
             403: {
                 headers: {
                     [name: string]: unknown;

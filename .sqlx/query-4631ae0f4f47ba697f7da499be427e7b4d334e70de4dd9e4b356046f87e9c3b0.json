@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contributor\n                 SET banned_at = coalesce(banned_at, now()), banned_by = coalesce(banned_by, $2)\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4631ae0f4f47ba697f7da499be427e7b4d334e70de4dd9e4b356046f87e9c3b0"
+}

@@ -36,9 +36,15 @@ async function askFromEverywhere(page: Page, path: string, data: object, times: 
     expect(responses.map(response => response.status())).toEqual(Array(times).fill(200));
 }
 
+/** Opens `path`, a sign-in page, once hydrated, as its Sign in button shows: a link followed before then can be lost. */
+async function goHydrated(page: Page, path: string) {
+    await page.goto(path);
+    await expect(page.getByRole('form', { name: 'Sign in' }).getByRole('button', { name: 'Sign in' })).toBeVisible();
+}
+
 /** Asks for a sign-in link for `email`, starting from the sign-in page at `from`. */
 async function askForSignInLink(page: Page, email: string, from = '/sign-in') {
-    await page.goto(from);
+    await goHydrated(page, from);
     await page.getByRole('link', { name: 'Email me a sign-in link' }).click();
     const form = page.getByRole('form', { name: 'Email me a link' });
     await form.getByLabel('Email').fill(email);
@@ -48,7 +54,7 @@ async function askForSignInLink(page: Page, email: string, from = '/sign-in') {
 
 /** Asks for a password reset for `email`, starting from the sign-in page. */
 async function askForPasswordReset(page: Page, email: string) {
-    await page.goto('/sign-in');
+    await goHydrated(page, '/sign-in');
     await page.getByRole('link', { name: 'Forgot your password?' }).click();
     const form = page.getByRole('form', { name: 'Reset my password' });
     await form.getByLabel('Email').fill(email);

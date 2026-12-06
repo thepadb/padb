@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"id: ContributorId\", c.role AS \"role: Role\",\n             to_char(c.banned_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS banned_at,\n             b.username AS \"banned_by?\"\n         FROM contributor c LEFT JOIN contributor b ON b.id = c.banned_by\n         WHERE lower(c.username) = lower($1) AND c.auth_user_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: ContributorId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "role",
+            "kind": {
+              "Enum": [
+                "contributor",
+                "trusted_contributor",
+                "moderator",
+                "admin"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "banned_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "banned_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contributor",
+            "name": "username"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "4bdbc0345e7c3dcc2de7553e57089e206cd134f2059e4b9b1c0a75d61a20e6f6"
+}

@@ -125,6 +125,47 @@ async fn banning_twice_keeps_the_first_ban(db: PgPool) {
     assert!(still);
 }
 
+/// Who banned an account, `banned_by`, is the system Contributor from the command line, and an unban clears it.
+#[sqlx::test]
+async fn a_ban_from_the_command_line_is_by_the_system_contributor(db: PgPool) {
+    add_contributor(&db, "user-1", "vandal").await;
+    admin(&db, &["ban", "vandal"]).await.unwrap();
+    assert_eq!(banned_by(&db, "vandal").await.as_deref(), Some("system"));
+    admin(&db, &["unban", "vandal"]).await.unwrap();
+    assert_eq!(banned_by(&db, "vandal").await, None);
+}
+
+/// Banning again keeps who first banned them, as well as when.
+#[sqlx::test]
+async fn banning_again_keeps_who_first_banned_them(db: PgPool) {
+    let moderator = add_contributor(&db, "user-2", "moderator_1").await;
+    add_contributor(&db, "user-1", "vandal").await;
+    sqlx::query(
+        "UPDATE contributor SET banned_at = '2026-01-01', banned_by = $1 WHERE username = 'vandal'",
+    )
+    .bind(moderator)
+    .execute(&db)
+    .await
+    .unwrap();
+    admin(&db, &["ban", "vandal"]).await.unwrap();
+    assert_eq!(
+        banned_by(&db, "vandal").await.as_deref(),
+        Some("moderator_1")
+    );
+}
+
+/// The username of whoever banned `username`, or none while they aren't banned.
+async fn banned_by(db: &PgPool, username: &str) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT b.username FROM contributor c LEFT JOIN contributor b ON b.id = c.banned_by
+         WHERE c.username = $1",
+    )
+    .bind(username)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
 /// Including the system Contributor, which is no one's account, so has no role to give and nothing to ban.
 #[sqlx::test]
 async fn an_unknown_username_is_a_clear_error(db: PgPool) {
