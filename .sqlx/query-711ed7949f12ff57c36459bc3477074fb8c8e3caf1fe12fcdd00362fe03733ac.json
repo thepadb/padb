@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contributor SET banned_at = NULL, banned_by = NULL WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "711ed7949f12ff57c36459bc3477074fb8c8e3caf1fe12fcdd00362fe03733ac"
+}

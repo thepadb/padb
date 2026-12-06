@@ -278,7 +278,7 @@ async fn a_contributor_on_old_terms_cannot_rename(db: PgPool) {
 #[sqlx::test]
 async fn a_banned_contributor_cannot_rename(db: PgPool) {
     onboard(&db, "user-1", &onboarding("alice")).await;
-    sqlx::query("UPDATE contributor SET banned_at = now() WHERE auth_user_id = 'user-1'")
+    sqlx::query("UPDATE contributor SET banned_at = now(), banned_by = '00000000-0000-7000-8000-000000000001' WHERE auth_user_id = 'user-1'")
         .execute(&db)
         .await
         .unwrap();
@@ -532,7 +532,7 @@ async fn accepting_terms_without_a_token_is_refused(db: PgPool) {
 #[sqlx::test]
 async fn a_banned_contributor_cannot_accept_terms(db: PgPool) {
     onboard(&db, "user-1", &onboarding("alice")).await;
-    sqlx::query("UPDATE contributor SET banned_at = now() WHERE auth_user_id = 'user-1'")
+    sqlx::query("UPDATE contributor SET banned_at = now(), banned_by = '00000000-0000-7000-8000-000000000001' WHERE auth_user_id = 'user-1'")
         .execute(&db)
         .await
         .unwrap();
@@ -640,7 +640,7 @@ async fn deleting_again_or_with_no_contributor_succeeds(db: PgPool) {
 #[sqlx::test]
 async fn any_contributor_can_delete_their_account(db: PgPool) {
     let banned = add_contributor(&db, "user-1", "vandal").await;
-    sqlx::query("UPDATE contributor SET banned_at = now() WHERE id = $1")
+    sqlx::query("UPDATE contributor SET banned_at = now(), banned_by = '00000000-0000-7000-8000-000000000001' WHERE id = $1")
         .bind(banned)
         .execute(&db)
         .await
