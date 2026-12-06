@@ -10,11 +10,11 @@ import { dialogBackdrop, dialogPopup } from '@/components/dialog';
 import { quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { bannedOn } from '@/lib/contributors';
-import { type BanResult, banContributor, unbanContributor } from '@/lib/moderation';
+import { type ModerationResult, banContributor, unbanContributor } from '@/lib/moderation';
 import { useHydrated } from '@/lib/use-hydrated';
 
 /** Sends a ban or an unban of a username. */
-type Send = (username: string) => Promise<BanResult>;
+type Send = (username: string) => Promise<ModerationResult>;
 
 /**
  * Whether `username` is banned, and Ban or Unban, for the Moderation section of their profile, showing `moderation` as

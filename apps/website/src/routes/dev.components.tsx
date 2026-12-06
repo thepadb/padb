@@ -1,9 +1,11 @@
 import { Form } from '@base-ui/react/form';
+import type { Role } from '@padb/api-client/internal';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 import { cn } from 'cn';
 import type * as React from 'react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BanControls } from '@/components/ban-controls';
+import { RoleControls } from '@/components/role-controls';
 import { CountryCombobox } from '@/components/country-combobox';
 import { DeleteAccount } from '@/components/delete-account';
 import { PartialDatePicker } from '@/components/partial-date-picker';
@@ -102,6 +104,9 @@ function ComponentsPage() {
                 <Example title="Ban">
                     <BanSample />
                 </Example>
+                <Example title="Role">
+                    <RoleSample />
+                </Example>
                 <Example title="Terms dialog">
                     <TermsDialogSample />
                 </Example>
@@ -149,9 +154,12 @@ function TermsDialogSample() {
 /** Ban and Unban, banning no one: each only flips what the sample shows. */
 function BanSample() {
     const [banned, setBanned] = useState(false);
-    const moderation = banned
-        ? { banned_at: '2026-12-03T10:15:00Z', banned_by: 'system', can_ban: true }
-        : { banned_at: null, banned_by: null, can_ban: true };
+    const moderation = {
+        ...unchangedRole,
+        ...(banned
+            ? { banned_at: '2026-12-03T10:15:00Z', banned_by: 'system', can_ban: true }
+            : { banned_at: null, banned_by: null, can_ban: true }),
+    };
     return (
         <BanControls
             username="sample_vandal"
@@ -159,6 +167,39 @@ function BanSample() {
             onChanged={async () => setBanned(now => !now)}
             ban={async () => ({ done: true })}
             unban={async () => ({ done: true })}
+        />
+    );
+}
+
+/** A sample account's moderation with its role never changed, for an Admin, who may change it. */
+const unchangedRole = { role_changed_at: null, role_changed_by: null, can_change_role: true };
+
+/** The role select, changing no one's role: each change only shows the chosen role, changed by the system Contributor. */
+function RoleSample() {
+    const [role, setRole] = useState<Role>('moderator');
+    const [changed, setChanged] = useState(false);
+    const moderation = {
+        banned_at: null,
+        banned_by: null,
+        can_ban: true,
+        ...unchangedRole,
+        ...(changed && { role_changed_at: '2026-12-03T10:15:00Z', role_changed_by: 'system' }),
+    };
+    // Kept until the profile would reload, as the real one does
+    const chosen = useRef<Role>(role);
+    return (
+        <RoleControls
+            username="sample_editor"
+            role={role}
+            moderation={moderation}
+            onChanged={async () => {
+                setRole(chosen.current);
+                setChanged(true);
+            }}
+            send={async (_, next) => {
+                chosen.current = next;
+                return { done: true };
+            }}
         />
     );
 }

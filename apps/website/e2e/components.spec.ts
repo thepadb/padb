@@ -50,6 +50,43 @@ test('Ban asks first in an alert dialog, then shows the ban and Unban', async ({
     await expect(ban).toBeVisible();
 });
 
+test('Role raises at once, but asks first in an alert dialog before lowering, focus back on the select', async ({
+    page,
+}) => {
+    await goHydrated(page);
+    const example = sheet(page).locator('section', { has: page.getByRole('heading', { level: 2, name: 'Role' }) });
+    const select = example.getByRole('combobox', { name: 'Role' });
+    await expect(select).toHaveText('Moderator');
+    await select.click();
+    await page.getByRole('option', { name: 'Admin' }).click();
+    await expect(example.getByRole('status')).toHaveText(
+        'sample_editor is now an Admin. It takes effect from their next request.',
+    );
+    await expect(select).toHaveText('Admin');
+    await expect(example).toContainText('Role changed on 3 December 2026 by system.');
+
+    await select.click();
+    await page.getByRole('option', { name: 'Trusted Contributor' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Make sample_editor a Trusted Contributor?' });
+    await expect(dialog).toContainText(
+        'They can no longer change roles, Accept Revisions, Remove or Merge records, or ban accounts, from their next request.',
+    );
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(select).toBeFocused();
+    await expect(select).toHaveText('Admin');
+
+    await select.click();
+    await page.getByRole('option', { name: 'Trusted Contributor' }).click();
+    await dialog.getByRole('button', { name: 'Lower role' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(select).toBeFocused();
+    await expect(select).toHaveText('Trusted Contributor');
+    await expect(example.getByRole('status')).toHaveText(
+        'sample_editor is now a Trusted Contributor. It takes effect from their next request.',
+    );
+});
+
 test('sits inside the shell and shows each component', async ({ page }) => {
     await goHydrated(page);
     await expect(sheet(page).getByRole('heading', { level: 1, name: 'Components' })).toBeVisible();
@@ -59,6 +96,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Preview Card',
         'Delete account',
         'Ban',
+        'Role',
         'Terms dialog',
         'Tabs',
         'Field and text input',
