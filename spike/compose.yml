@@ -1,0 +1,10 @@
+# PROTOTYPE, wipe me: scratch services for the Laravel Rust spike
+name: padb-spike
+services:
+  db:
+    image: postgis/postgis:18-3.7
+    environment: { POSTGRES_PASSWORD: spike, POSTGRES_DB: spike }
+    ports: ["55432:5432"]
+  mailpit:
+    image: axllent/mailpit
+    ports: ["58025:8025", "51025:1025"]
