@@ -14,6 +14,7 @@ import { quietNote, sectionHeading, textLink, touchTarget } from '@/components/t
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { demoteContributor, promoteContributor } from '@/lib/moderation';
 import { parkParam } from '@/lib/park';
 import { maxReasonLength, rejectRevision } from '@/lib/reject-revision';
 import {
@@ -24,14 +25,7 @@ import {
     type RevisionToReview,
     reviewFields,
 } from '@/lib/review';
-import {
-    acceptRevision,
-    getAcceptedRevisions,
-    getPendingRevisions,
-    getRejectedRevisions,
-    promoteContributor,
-    demoteContributor,
-} from '@/lib/review-queue';
+import { acceptRevision, getAcceptedRevisions, getPendingRevisions, getRejectedRevisions } from '@/lib/review-queue';
 import { acceptedOn, keptNote, onDay, savedOn, supersededNote } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 import { type Page, usePages } from '@/lib/use-pages';
