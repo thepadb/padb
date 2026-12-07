@@ -41,7 +41,7 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
 * **Tickets stay local:** the build's slices are markdown issues in this branch, not GitHub issues.
 * **No data to move:** the site isn't live, so the new database starts fresh and its schema is designed the Laravel way.
 * **Server-side rendering kept:** Inertia SSR with a Node process alongside the app.
-* **Builder:** Devin builds the port from the spec. It has never seen this project, so the spec and its docs must be fully explicit. Claude carries on building `parks-spec` on `main` in parallel.
+* **Builder:** Devin builds the port from the spec. It has never seen this project, so the spec and its docs must be fully explicit.
 * **Time travellers:** the same app with a new backbone, written as if it had been Laravel Rust from the start. Domain rules carry over; everything technical (ADRs, AGENTS.md, layout) is rewritten in place to match, not superseded.
 * **Public API:** Laravel's default `routing.api(..)` group, so `thepadb.org/api/v1/...`. `api.thepadb.org` goes; nobody uses it.
 * **Eloquent for everything:** Laravel Rust's models and query builder throughout, including saves (an explicit save function using `db::transaction` + `lock_for_update`). Every roadblock is a candidate upstream PR; that's part of the point of adopting a new framework. See `docs/research/laravel-rust-orm-fit.md`.
