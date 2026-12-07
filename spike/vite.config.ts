@@ -28,6 +28,8 @@ export default defineConfig({
         tailwindcss(),
         wgslVitePlugin(),
     ]),
+    // PROTOTYPE: bundle npm packages into bootstrap/ssr so the runtime image needs no node_modules.
+    ssr: { noExternal: true },
     server: {
         host: 'localhost',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.

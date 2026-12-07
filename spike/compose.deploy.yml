@@ -4,6 +4,7 @@ services:
   db:
     image: postgis/postgis:18-3.7
     environment: { POSTGRES_PASSWORD: spike, POSTGRES_DB: spike }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres"], interval: 2s, retries: 30 }
   app:
     build: .
     image: padb-spike:latest
@@ -14,10 +15,12 @@ services:
       CACHE_STORE: database
       SESSION_DRIVER: database
     ports: ["58000:8000"]
-    depends_on: [db]
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
   ssr:
     image: padb-spike:latest
     command: ["node", "bootstrap/ssr/app.js"]
     # Laravel Rust 0.2 always calls the SSR server at 127.0.0.1:13714, so share the app's network.
     network_mode: "service:app"
+    restart: unless-stopped
     depends_on: [app]

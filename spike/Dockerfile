@@ -12,6 +12,7 @@ COPY . .
 RUN cargo build --release --locked && cp target/release/spike /spike
 
 FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=server /spike /usr/local/bin/spike
 COPY --from=assets /app/public public

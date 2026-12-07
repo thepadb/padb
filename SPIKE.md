@@ -1,5 +1,23 @@
 # Laravel Rust 0.2.0 spike: findings
 
+**Verdict: every check passes.** Nothing blocks the port. What it found, by kind:
+
+* **Upstream PRs, Laravel PHP parity:** SMTP transport (#500, draft in `spike/src/mail/mod.rs`); `migrate --isolated` (draft as `migrate:isolated`); `INERTIA_SSR_URL`; a truncation test mode (concurrency can't be tested under `refresh_database`); `refresh_database` putting other connections on the same database onto the test copy.
+* **Upstream PRs, community packages:** `laravel-rust-typegen`: bump to 0.2 (one line, diff in `spike/`). `laravel-passkey`: accept a `u64` user key; a looser throttle for the options routes (6/min confirmed to break autofill).
+* **Proposals (no parity):** native Postgres enums; composite keys (#499); column types in model metadata, for compile-checked schemas.
+* **Spec decisions surfaced:**
+  * plural table names
+  * view structs for page props and API Resources (`Uuid` has no `JsonSchema`)
+  * Vite Plus (`vp check`) vs Biome
+  * the `cn` alias
+  * whether `/docs/api` is public
+  * the read-only connection in tests
+  * the passkey redirect
+  * the recent sign-in middleware for passkey management
+  * Dokploy `network_mode` vs one container for SSR
+* **Corrections to earlier research:** autofill is `usePasskeyVerify({ autofill: true })`, not `mediation`; `laravel-passkey` needs an `i64` user key.
+
+
 PROTOTYPE branch `prototype/laravel-rust`. Throwaway app in `spike/`; run `docker compose -f spike/compose.yml up -d`, then `cargo test` in `spike/`.
 
 ## 1. Models and the save path: PASS
@@ -63,3 +81,12 @@ PROTOTYPE branch `prototype/laravel-rust`. Throwaway app in `spike/`; run `docke
 * `migrate:isolated` (`spike/src/console/migrate_isolated.rs`): inside `db::transaction`, takes `pg_advisory_xact_lock(hashtext('padb:migrate'))`, then runs the same binary's `migrate --force` as a child (`tokio::process`). The container starts with `spike migrate:isolated && exec spike`.
 * Race test with a 3-second migration: with the lock, the second instance waited ~3.2 s, then "No pending migrations found". Without it, both ran it and one failed (`duplicate key value violates unique constraint "pg_type_typname_nsp_index"`).
 * **Upstream PR (parity):** `migrate --isolated` as in Laravel PHP, replacing this command.
+
+## 8. One image, two services: PASS with one workaround
+
+* `spike/Dockerfile`: Node stage builds assets and the SSR bundle; Rust stage `cargo build --release --locked`; runtime `node:22-bookworm-slim` + `ca-certificates` + binary + `public/`, `bootstrap/ssr/`, `resources/views/`, `storage/`. 437 MB. Starts with `spike migrate:isolated && exec spike`.
+* `spike/compose.deploy.yml` (what Dokploy would run): `app` and `ssr` (`node bootstrap/ssr/app.js`) from the same image. From a clean database: migrations ran at boot behind the lock, `/parks/{park}` came back server-rendered (`data-server-rendered="true"`, title and `<h1>`), `/api/v1/parks/{park}` answered.
+* **SSR address is fixed:** Laravel Rust 0.2 builds `HttpGateway::new()` (`laravel-rust-http` `src/inertia/mod.rs:981-986`), which is always `http://127.0.0.1:13714`, although the `inertia` crate has `.url()`. So the `ssr` service must share the app's network (`network_mode: "service:app"`). **Upstream PR (parity):** an `INERTIA_SSR_URL` setting like Laravel PHP's `inertia.ssr.url`. Until then, check Dokploy supports `network_mode: service:..`, or run both processes in one container.
+* **SSR bundle needs its npm packages:** by default `bootstrap/ssr/app.js` imports `@inertiajs/react` etc. at runtime. `ssr: { noExternal: true }` in `vite.config.ts` bundles them, so the image needs no `node_modules`.
+* **CA certificates required:** without `ca-certificates` the SSR HTTP client panics on its first request (`No CA certificates were loaded from the system`, `inertia-laravel-rust` `src/ssr.rs:245`). SMTP over TLS needs them too.
+* Boot race: the app can start before Postgres accepts connections; use a healthcheck and `restart: unless-stopped`.
