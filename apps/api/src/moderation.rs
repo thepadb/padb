@@ -1,5 +1,6 @@
-//! What only Moderators and Admins may see of an account: its ban, who last changed its role, and what they may do to
-//! it; and the account they're acting on, found by username. Only on the internal router. See ADR 0013 and ADR 0014
+//! What only Moderators and Admins may see of an account: its ban, who last changed its role, whether it's in review,
+//! and what they may do to it; and the account they're acting on, found by username. Only on the internal router.
+//! See ADR 0013 and ADR 0014
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -33,6 +34,8 @@ pub struct Moderation {
     pub role_changed_by: Option<String>,
     /// Whether you may change their role
     pub can_change_role: bool,
+    /// Whether their saves are Pending: they haven't passed review, or were Demoted. See ADR 0013
+    pub in_review: bool,
 }
 
 /// The account being moderated.
@@ -62,15 +65,15 @@ impl Target {
 /// Get an account's moderation
 ///
 /// Whether the account with `username`, in any case, is banned, since when and by whom; who last changed its role and
-/// when; and whether you may ban them or change their role. For Moderators and Admins: the public profile never says.
-/// See ADR 0013 and ADR 0014
+/// when; whether it's in review; and whether you may ban them or change their role. For Moderators and Admins: the
+/// public profile never says. See ADR 0013 and ADR 0014
 #[utoipa::path(
     get,
     path = "/contributors/{username}/moderation",
     params(("username" = String, Path, description = "Their username, in any case")),
     security(("bearer" = [])),
     responses(
-        (status = 200, description = "Their ban, if any, and last role change", body = Moderation),
+        (status = 200, description = "Their ban, if any, last role change and whether they're in review", body = Moderation),
         (status = 401, description = "No valid token was sent", body = ErrorBody),
         (status = 403, description = "You may not see it: `code` is `no_contributor`, `terms_outdated`, `banned` or `not_allowed`", body = ErrorBody),
         (status = 404, description = "No Contributor has this username", body = ErrorBody),
@@ -87,7 +90,8 @@ pub async fn get_moderation(
              to_char(c.banned_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS banned_at,
              b.username AS "banned_by?",
              to_char(c.role_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS role_changed_at,
-             r.username AS "role_changed_by?"
+             r.username AS "role_changed_by?",
+             c.review_passed_at IS NULL AS "in_review!"
          FROM contributor c
              LEFT JOIN contributor b ON b.id = c.banned_by
              LEFT JOIN contributor r ON r.id = c.role_changed_by
@@ -108,5 +112,6 @@ pub async fn get_moderation(
         role_changed_at: row.role_changed_at,
         role_changed_by: row.role_changed_by,
         can_change_role: roles::check(&target, &moderator).is_ok(),
+        in_review: row.in_review,
     }))
 }

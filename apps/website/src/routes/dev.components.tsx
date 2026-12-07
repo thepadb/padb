@@ -171,8 +171,8 @@ function BanSample() {
     );
 }
 
-/** A sample account's moderation with its role never changed, for an Admin, who may change it. */
-const unchangedRole = { role_changed_at: null, role_changed_by: null, can_change_role: true };
+/** A sample account's moderation with its role never changed, for an Admin, who may change it; past review. */
+const unchangedRole = { role_changed_at: null, role_changed_by: null, can_change_role: true, in_review: false };
 
 /** The role select, changing no one's role: each change only shows the chosen role, changed by the system Contributor. */
 function RoleSample() {
