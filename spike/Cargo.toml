@@ -20,7 +20,7 @@ schemars = "=1.2.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process"] }
 tracing = "0.1"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
@@ -31,7 +31,8 @@ debug = "line-tables-only"
 debug = false
 
 [workspace]
+exclude = ["vendor"]
 
 # PROTOTYPE: our fork bumped to laravel-rust 0.2.0, until the upstream PR lands.
 [patch.crates-io]
-laravel-rust-typegen = { path = "/tmp/padb-spike-typegen/src/crates/typegen" }
+laravel-rust-typegen = { path = "vendor/laravel-rust-typegen/crates/typegen" }

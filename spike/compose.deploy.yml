@@ -1,0 +1,23 @@
+# PROTOTYPE: what Dokploy would run, using the image from ./Dockerfile.
+name: padb-spike-deploy
+services:
+  db:
+    image: postgis/postgis:18-3.7
+    environment: { POSTGRES_PASSWORD: spike, POSTGRES_DB: spike }
+  app:
+    build: .
+    image: padb-spike:latest
+    environment:
+      APP_KEY: ${APP_KEY}
+      APP_URL: http://localhost:58000
+      DATABASE_URL: postgres://postgres:spike@db:5432/spike
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+    ports: ["58000:8000"]
+    depends_on: [db]
+  ssr:
+    image: padb-spike:latest
+    command: ["node", "bootstrap/ssr/app.js"]
+    # Laravel Rust 0.2 always calls the SSR server at 127.0.0.1:13714, so share the app's network.
+    network_mode: "service:app"
+    depends_on: [app]

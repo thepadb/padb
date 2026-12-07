@@ -56,3 +56,10 @@ PROTOTYPE branch `prototype/laravel-rust`. Throwaway app in `spike/`; run `docke
 * **PR (passkey package): key type.** `PasskeyAuthenticatable` requires `User::Id = i64`, but the Laravel Rust scaffold's `User` uses `u64`. Spike switched `User.id` to `i64`. PR: accept any integer key, or match the scaffold.
 * **PR (passkey package): throttle.** Confirmed: one `throttle:6,1` budget; the 7th `GET /passkeys/login/options` in a minute answers 429, and a second run of the browser test failed early on registration. Autofill fetches options on every sign-in page load. PR: a separate, looser limit for the options routes.
 * Default passkey login redirect is `/` (`PasskeysConfig.redirect`); set it to the intended page.
+
+## 6. Migrations on start behind a lock: PASS (app-side command)
+
+* Laravel Rust's documented way is `migrate --force` as a once-per-deploy step, run "from only one" server (`docs/deployment.md:126-134`); there's no `--isolated` and no public migrator API (#464).
+* `migrate:isolated` (`spike/src/console/migrate_isolated.rs`): inside `db::transaction`, takes `pg_advisory_xact_lock(hashtext('padb:migrate'))`, then runs the same binary's `migrate --force` as a child (`tokio::process`). The container starts with `spike migrate:isolated && exec spike`.
+* Race test with a 3-second migration: with the lock, the second instance waited ~3.2 s, then "No pending migrations found". Without it, both ran it and one failed (`duplicate key value violates unique constraint "pg_type_typname_nsp_index"`).
+* **Upstream PR (parity):** `migrate --isolated` as in Laravel PHP, replacing this command.

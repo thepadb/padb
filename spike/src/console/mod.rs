@@ -1,4 +1,5 @@
 mod inspire;
+mod migrate_isolated;
 
 use laravel::schedule::{self, Schedule};
 
