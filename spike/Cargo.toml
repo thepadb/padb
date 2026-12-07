@@ -12,7 +12,9 @@ name = "app"
 [dependencies]
 laravel-openapi = "=0.2.0"
 laravel-rust = { version = "=0.2.0", features = ["database-postgres", "redis", "sqs"] }
+laravel-rust-typegen = "=0.2.0"
 mimalloc = "0.1"
+schemars = "=1.2.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -27,3 +29,7 @@ debug = "line-tables-only"
 debug = false
 
 [workspace]
+
+# PROTOTYPE: our fork bumped to laravel-rust 0.2.0, until the upstream PR lands.
+[patch.crates-io]
+laravel-rust-typegen = { path = "/tmp/padb-spike-typegen/src/crates/typegen" }

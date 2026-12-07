@@ -15,6 +15,7 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
+            providers.add(typegen::TypegenServiceProvider::default());
             providers.add(
                 laravel_openapi::OpenApiServiceProvider::new().operation(crate::http::handlers::api::parks::show, |op| {
                     op.summary("Show a Park").response_with::<crate::http::handlers::api::parks::ParkResource>(200, "The Park")
