@@ -5,6 +5,7 @@ import { cn } from 'cn';
 import type * as React from 'react';
 import { useRef, useState } from 'react';
 import { BanControls } from '@/components/ban-controls';
+import { ReviewStandingControls } from '@/components/review-standing-controls';
 import { RoleControls } from '@/components/role-controls';
 import { CountryCombobox } from '@/components/country-combobox';
 import { DeleteAccount } from '@/components/delete-account';
@@ -107,6 +108,9 @@ function ComponentsPage() {
                 <Example title="Role">
                     <RoleSample />
                 </Example>
+                <Example title="Review standing">
+                    <ReviewStandingSample />
+                </Example>
                 <Example title="Terms dialog">
                     <TermsDialogSample />
                 </Example>
@@ -200,6 +204,21 @@ function RoleSample() {
                 chosen.current = next;
                 return { done: true };
             }}
+        />
+    );
+}
+
+/** Promote and Demote, changing no one's review: each only flips what the sample shows. */
+function ReviewStandingSample() {
+    const [inReview, setInReview] = useState(true);
+    return (
+        <ReviewStandingControls
+            username="sample_newcomer"
+            inReview={inReview}
+            changes
+            onChanged={async () => setInReview(now => !now)}
+            promote={async () => ({ done: true })}
+            demote={async () => ({ done: true })}
         />
     );
 }
