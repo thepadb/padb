@@ -47,3 +47,12 @@ PROTOTYPE branch `prototype/laravel-rust`. Throwaway app in `spike/`; run `docke
 * Spec: the current app's sign-in-link page and its error states carry over; mail scanners that pre-fetch GET links would burn a single-use link, as today, so keep whatever the current app does about that.
 * Tests: the test client starts each request with an empty cookie jar; carry the session with `with_cookies_from(&response)` (`docs/testing.md:284`).
 * CSRF: `PreventRequestForgery` accepted a same-origin POST from curl with `Origin` and `Sec-Fetch-Site` headers, no token needed.
+
+## 3b. Passkeys with autofill: PASS (two package PRs)
+
+* `laravel-passkey` `=0.2.0` + `@laravel/passkeys` `0.4.1`, verified in headless Chromium (Playwright `1.65.1`, CDP virtual authenticator, `spike/spike-e2e/passkeys.mjs`): signed in, registered a passkey (`GET /user/passkeys/options 200`, `POST /user/passkeys 200`, row in `passkeys`), signed out, then **focusing the `autocomplete="username webauthn"` field alone signed the user back in** (`GET /passkeys/login/options 200`, `POST /passkeys/login 200`, `/me` shows the user).
+* Client API correction: autofill is `usePasskeyVerify({ autofill: true })` (or `Passkeys.autofill()`), not a `mediation` option. `usePasskeyRegister().register(name)` takes a string.
+* Registration needs a recent password confirmation by default; `management_middleware(MiddlewareGroup::new())` removes it. The real app puts its recent sign-in check there.
+* **PR (passkey package): key type.** `PasskeyAuthenticatable` requires `User::Id = i64`, but the Laravel Rust scaffold's `User` uses `u64`. Spike switched `User.id` to `i64`. PR: accept any integer key, or match the scaffold.
+* **PR (passkey package): throttle.** Confirmed: one `throttle:6,1` budget; the 7th `GET /passkeys/login/options` in a minute answers 429, and a second run of the browser test failed early on registration. Autofill fetches options on every sign-in page load. PR: a separate, looser limit for the options routes.
+* Default passkey login redirect is `/` (`PasskeysConfig.redirect`); set it to the intended page.

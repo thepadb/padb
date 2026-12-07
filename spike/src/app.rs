@@ -16,6 +16,11 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_providers(|providers| {
             providers.add(typegen::TypegenServiceProvider::default());
+            // PROTOTYPE: passwordless users can't confirm a password, so the real app swaps in its recent sign-in check here.
+            providers.add(
+                laravel_passkey::PasskeysServiceProvider::<User>::new()
+                    .management_middleware(laravel::http::MiddlewareGroup::new()),
+            );
             providers.add(
                 laravel_openapi::OpenApiServiceProvider::new().operation(crate::http::handlers::api::parks::show, |op| {
                     op.summary("Show a Park").response_with::<crate::http::handlers::api::parks::ParkResource>(200, "The Park")

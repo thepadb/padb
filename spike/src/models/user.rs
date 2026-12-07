@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 #[model]
 #[derive(Authenticatable)]
 pub struct User {
-    pub id: u64,
+    pub id: i64,
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
@@ -35,3 +35,5 @@ impl UserFactory {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
     }
 }
+
+impl laravel_passkey::PasskeyAuthenticatable for User {}

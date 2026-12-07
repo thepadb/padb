@@ -7,7 +7,7 @@ use laravel::testing::prelude::*;
 #[laravel::test]
 async fn renaming_a_park_records_a_revision_and_applies_it(_app: Application) {
     let user = app::models::User::factory().create().await.unwrap();
-    let contributor = create!(Contributor { user_id: user.id as i64, username: "coaster_fan", role: Role::Contributor })
+    let contributor = create!(Contributor { user_id: user.id, username: "coaster_fan", role: Role::Contributor })
         .await
         .unwrap();
     let park = create!(Park { name: "Alton Towers", country: "GB" }).await.unwrap();
@@ -28,7 +28,7 @@ async fn renaming_a_park_records_a_revision_and_applies_it(_app: Application) {
 #[laravel::test]
 async fn a_failed_save_rolls_back_its_revision(_app: Application) {
     let user = app::models::User::factory().create().await.unwrap();
-    let contributor = create!(Contributor { user_id: user.id as i64, username: "coaster_fan", role: Role::Contributor })
+    let contributor = create!(Contributor { user_id: user.id, username: "coaster_fan", role: Role::Contributor })
         .await
         .unwrap();
     let park = create!(Park { name: "Alton Towers", country: "GB" }).await.unwrap();

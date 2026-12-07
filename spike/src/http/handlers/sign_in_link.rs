@@ -32,7 +32,7 @@ pub async fn store(form: Valid<Request>) -> laravel::Result<Redirect> {
 }
 
 pub async fn show(auth: Auth<User>, Params(token): Params<String>) -> laravel::Result<Redirect> {
-    let user_id: Option<u64> = cache::pull(&format!("sign-in-link:{token}")).await?;
+    let user_id: Option<i64> = cache::pull(&format!("sign-in-link:{token}")).await?;
     let user = User::find(user_id.or_abort(403)?).await?.or_abort(403)?;
     auth.login(&user).await?;
     Ok(Redirect::to("/"))
