@@ -154,8 +154,8 @@ export interface paths {
         /**
          * Get an account's moderation
          * @description Whether the account with `username`, in any case, is banned, since when and by whom; who last changed its role and
-         *     when; and whether you may ban them or change their role. For Moderators and Admins: the public profile never says.
-         *     See ADR 0013 and ADR 0014
+         *     when; whether it's in review; and whether you may ban them or change their role. For Moderators and Admins: the
+         *     public profile never says. See ADR 0013 and ADR 0014
          */
         get: operations["get_moderation"];
         put?: never;
@@ -572,6 +572,8 @@ export interface components {
             can_ban: boolean;
             /** @description Whether you may change their role */
             can_change_role: boolean;
+            /** @description Whether their saves are Pending: they haven't passed review, or were Demoted. See ADR 0013 */
+            in_review: boolean;
             /**
              * @description When their role was last changed, in UTC, e.g. `2026-12-03T10:15:00Z`; null if it never has been since this was
              *     recorded
@@ -1255,7 +1257,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Their ban, if any, and last role change */
+            /** @description Their ban, if any, last role change and whether they're in review */
             200: {
                 headers: {
                     [name: string]: unknown;

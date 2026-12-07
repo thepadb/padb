@@ -481,3 +481,25 @@ async fn the_queue_says_whether_each_contributor_is_in_review(db: PgPool) {
         ]
     );
 }
+
+#[sqlx::test]
+async fn moderation_says_whether_a_contributor_is_in_review(db: PgPool) {
+    cast(&db).await;
+    let in_review = || async {
+        let (status, body) = get_json_as(
+            internal_router(db.clone()),
+            "/contributors/newcomer/moderation",
+            Some(&token(MODERATOR)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["in_review"].as_bool().unwrap()
+    };
+    assert!(in_review().await);
+
+    post_as(&db, Some(MODERATOR), "/contributors/newcomer/promote").await;
+    assert!(!in_review().await);
+
+    post_as(&db, Some(ADMIN), "/contributors/newcomer/demote").await;
+    assert!(in_review().await);
+}

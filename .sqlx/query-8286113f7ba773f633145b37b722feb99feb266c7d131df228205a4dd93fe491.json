@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id AS \"id: ContributorId\", c.role AS \"role: Role\",\n             to_char(c.banned_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS banned_at,\n             b.username AS \"banned_by?\",\n             to_char(c.role_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS role_changed_at,\n             r.username AS \"role_changed_by?\"\n         FROM contributor c\n             LEFT JOIN contributor b ON b.id = c.banned_by\n             LEFT JOIN contributor r ON r.id = c.role_changed_by\n         WHERE lower(c.username) = lower($1) AND c.auth_user_id IS NOT NULL",
+  "query": "SELECT c.id AS \"id: ContributorId\", c.role AS \"role: Role\",\n             to_char(c.banned_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS banned_at,\n             b.username AS \"banned_by?\",\n             to_char(c.role_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS role_changed_at,\n             r.username AS \"role_changed_by?\",\n             c.review_passed_at IS NULL AS \"in_review!\"\n         FROM contributor c\n             LEFT JOIN contributor b ON b.id = c.banned_by\n             LEFT JOIN contributor r ON r.id = c.role_changed_by\n         WHERE lower(c.username) = lower($1) AND c.auth_user_id IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -70,6 +70,12 @@
             "name": "username"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "in_review!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -83,8 +89,9 @@
       null,
       true,
       null,
-      true
+      true,
+      null
     ]
   },
-  "hash": "b2debd88f2626832aa291427d29501b13d12785fa7101fa355848ede82a73460"
+  "hash": "8286113f7ba773f633145b37b722feb99feb266c7d131df228205a4dd93fe491"
 }
