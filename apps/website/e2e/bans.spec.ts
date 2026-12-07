@@ -165,7 +165,8 @@ test('a Moderator sees a Moderator’s or Admin’s ban but can’t change it, n
     await expect(page.getByRole('button', { name: /^Signed in as / })).toBeVisible();
     // From the command line, so by the system Contributor
     await expect(moderation(page)).toContainText(`Banned on ${today()} by system.`);
-    await expect(moderation(page).getByRole('button')).toHaveCount(0);
+    // Demote stays, as a Moderator may Demote anyone
+    await expect(moderation(page).getByRole('button', { name: /ban/i })).toHaveCount(0);
 
     await openProfile(page, moderator);
     await expect(page.getByRole('button', { name: /^Signed in as / })).toBeVisible();

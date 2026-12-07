@@ -1,10 +1,11 @@
 // A Contributor's public profile: their username, when they joined, their role if it's above Contributor, and their
 // Revisions, newest first, each linking to its record. Moderators and Admins also see whether they're banned, and may
-// ban or unban them, and who last changed their role; Admins may change it. See ADR 0013, ADR 0014 and
-// docs/agents/design.md
+// ban or unban them, who last changed their role, and whether they're in review, and may promote or Demote them; Admins
+// may change their role. See ADR 0013, ADR 0014 and docs/agents/design.md
 import { createFileRoute, notFound, useRouter } from '@tanstack/react-router';
 import { BanControls } from '@/components/ban-controls';
 import { NotFound } from '@/components/not-found';
+import { ReviewStandingControls } from '@/components/review-standing-controls';
 import { RevisionList } from '@/components/revision-list';
 import { RoleControls } from '@/components/role-controls';
 import { Section } from '@/components/sheet';
@@ -19,7 +20,7 @@ export const Route = createFileRoute('/contributors/$username')({
         const [contributor, revisions, moderation] = await Promise.all([
             getContributorProfile({ data: username }),
             getContributorRevisions({ data: { username } }),
-            // Only Moderators and Admins may see a ban or who changed a role, so nobody else asks. See ADR 0013 and ADR 0014
+            // Only Moderators and Admins may see an account's moderation, so nobody else asks. See ADR 0013 and ADR 0014
             canAccept(viewer) ? getModeration({ data: username }) : null,
         ]);
         if (!contributor) throw notFound();
@@ -35,6 +36,9 @@ export const Route = createFileRoute('/contributors/$username')({
 function ProfilePage() {
     const { contributor, revisions, moderation } = Route.useLoaderData();
     const router = useRouter();
+    const { viewer } = Route.useRouteContext();
+    // Never their own, as on the review page
+    const own = viewer?.username?.toLowerCase() === contributor.username.toLowerCase();
     const role = roleTitle(contributor.role);
     return (
         <>
@@ -55,6 +59,12 @@ function ProfilePage() {
                             username={contributor.username}
                             role={contributor.role}
                             moderation={moderation}
+                            onChanged={() => router.invalidate()}
+                        />
+                        <ReviewStandingControls
+                            username={contributor.username}
+                            inReview={moderation.in_review}
+                            changes={!own}
                             onChanged={() => router.invalidate()}
                         />
                     </div>

@@ -87,6 +87,33 @@ test('Role raises at once, but asks first in an alert dialog before lowering, fo
     );
 });
 
+test('Promote changes the standing at once, but Demote asks first in an alert dialog', async ({ page }) => {
+    await goHydrated(page);
+    const example = sheet(page).locator('section', {
+        has: page.getByRole('heading', { level: 2, name: 'Review standing' }),
+    });
+    await expect(example).toContainText('In review. Their saves are Pending until they pass.');
+    await example.getByRole('button', { name: 'Promote sample_newcomer' }).click();
+    await expect(example.getByRole('status')).toHaveText(
+        'sample_newcomer has passed review. Their next save goes live; any Pending Revisions stay Pending.',
+    );
+    await expect(example).toContainText('Passed review. Their saves go live.');
+
+    const demote = example.getByRole('button', { name: 'Demote sample_newcomer' });
+    await demote.click();
+    const dialog = page.getByRole('alertdialog', { name: 'Demote sample_newcomer?' });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(demote).toBeFocused();
+    await demote.click();
+    await dialog.getByRole('button', { name: 'Demote', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(example.getByRole('status')).toHaveText(
+        'sample_newcomer is Demoted. Their next save will be Pending.',
+    );
+    await expect(example.getByRole('button', { name: 'Promote sample_newcomer' })).toBeVisible();
+});
+
 test('sits inside the shell and shows each component', async ({ page }) => {
     await goHydrated(page);
     await expect(sheet(page).getByRole('heading', { level: 1, name: 'Components' })).toBeVisible();
@@ -97,6 +124,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Delete account',
         'Ban',
         'Role',
+        'Review standing',
         'Terms dialog',
         'Tabs',
         'Field and text input',
