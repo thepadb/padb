@@ -1,18 +1,19 @@
-# Laravel Rust exploration (local only)
+# Laravel Rust port
 
-This worktree explores rewriting PADB in Laravel Rust. It is deliberately **local only**.
+PADB is being ported to Laravel Rust. Decided 2026-12-07: port now, then build every remaining issue in Laravel Rust.
 
-## Why there's no issue
+## Plan
 
-* We may change our minds, so nothing goes on GitHub yet: no issue, no pushed branch, no PR.
-* That breaks the AGENTS.md rule that every change starts from an issue, on purpose.
-* Branch `laravel-rust` and worktree `.claude/worktrees/laravel-rust` have no issue number, so `just cleanup <issue>` never matches them.
-
-## When we commit to the rewrite
-
-* Open an umbrella issue and record the decision in a new ADR.
-* Rename the branch to `<issue>-laravel-rust` and move the worktree to `.claude/worktrees/<issue>`.
-* Turn the open questions below into native GitHub decision tickets.
+* **Freeze:** `main` at `a9e6cfc` (#105 done, nothing in progress). No other work proceeds until the port is done.
+* **Order:** spike, then `/to-spec`, then `/to-tickets` on GitHub.
+* **Issues:** an umbrella Laravel Rust port issue with four children, in order:
+  1. Update documentation (AGENTS.md, time-traveller ADR rewrites, Devin's onboarding docs, PR rules for the port branch).
+  2. Port: a parent with as many tracer-bullet vertical slices as needed. Each slice covers the whole stack: migration, model, page, `/api/v1` endpoint, console command, ported tests.
+  3. Update the open issues' descriptions for the new stack (#111 to #153 and the rest; close ones the port makes pointless, e.g. #147).
+  4. Finalise: delete `apps/`, `packages/` and the old CI, fast-forward `main`, make `main` the default branch again, deploy production.
+* **Branches:** `laravel-rust` keeps its name and is the default branch during the port; slice branches are `<n>-<slug>` and target it, so `Closes #n` links work.
+* **Protection:** repo-wide rebase only (turn off squash and merge commits); a ruleset on `laravel-rust` and `main` requiring PRs, linear history, no force pushes, no deletion; required CI checks added once the port has its own CI. No required approvals.
+* **Environments:** `staging.thepadb.org` deploys `laravel-rust`. `thepadb.org` stays undeployed (404) until Finalise, so there are still no users or data to migrate. No `laravel` subdomain.
 
 ## Context
 
@@ -51,7 +52,7 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
   * Contributor onboarding upsert: `first_or_create`/`update_or_create` in a transaction.
   * `superseded_fields`: `Json<Vec<String>>` column.
   * Model vs schema check: a test in our repo now. Propose sqlx-style compile-checked queries upstream later (precedent in Rust, not Laravel PHP).
-* **When:** the port starts only once the current app is complete (the whole `specs-to-write.md` roadmap, built on `main`). Devin then rebuilds that finished app; no freeze, no catch-up tickets. The parity checklist is generated from `main` at that point.
+* **When:** superseded by the Plan above: port now, from `a9e6cfc`. The parity checklist is generated from that commit.
 * **No surprise tickets:** a spike proves every unknown before the spec is written. Run it now against 0.2 (worktree `.claude/worktrees/laravel-rust-prototype`, local branch `prototype/laravel-rust`), re-run against the latest release at handoff. Checks: Inertia SSR page in Compose; Park model (enumeration, UUIDv7, JSON list, history `id` + unique, save with transaction + lock + Revision); passkey sign-in with autofill; magic link over SMTP (forked transport) to Mailpit; `/api/v1` on the read-only role with `laravel-openapi`; typegen forked to 0.2; locked migrate-on-start with two instances; model-vs-schema test.
 * **Deploy:** one image, two Dokploy services: the app and the Inertia SSR process.
 * **Tests:** Laravel Rust HTTP tests replace the axum/sqlx tests; Vitest and Playwright + axe stay. Each ticket ports its existing test cases one for one.
