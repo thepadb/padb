@@ -1,12 +1,15 @@
-// Banning and unbanning accounts from their profiles, and who banned one and when, through the internal API as the
-// signed-in Moderator or Admin, and changing their roles as the signed-in Admin; the public API never says who banned
-// one or changed a role. See ADR 0013 and ADR 0014
+// Banning and unbanning accounts from their profiles, and who banned one and when, promoting and Demoting them from
+// their profiles and the review page, through the internal API as the signed-in Moderator or Admin, and changing their
+// roles as the signed-in Admin; the public API never says who banned one or changed a role. See ADR 0013 and ADR 0014
 import type { Moderation, Role } from '@padb/api-client/internal';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeaders } from '@tanstack/react-start/server';
 import { internalApiAs, reached } from '@/lib/internal-api.server';
 
-/** The account `username`'s ban and last role change, as the signed-in Moderator or Admin sees them; null for anyone else, or if it can't be had. */
+/**
+ * The account `username`'s ban, last role change and whether they're in review, as the signed-in Moderator or Admin
+ * sees them; null for anyone else, or if it can't be had.
+ */
 export const getModeration = createServerFn({ method: 'GET' })
     .validator((username: string) => username)
     .handler(async ({ data: username }): Promise<Moderation | null> => {
@@ -20,10 +23,16 @@ export const getModeration = createServerFn({ method: 'GET' })
         return answer?.data ?? null;
     });
 
-/** That banning, unbanning or changing a role worked, or why it failed, in words for the Moderator or Admin. */
+/**
+ * That banning, unbanning, promoting, Demoting or changing a role worked, or why it failed, in words for the Moderator
+ * or Admin.
+ */
 export type ModerationResult = { done: true } | { failure: string };
 
-/** What a ban, unban or role change `answer` means: done on `204`, or its refusal, or that something went wrong. */
+/**
+ * What a ban, unban, promotion, Demotion or role change `answer` means: done on `204`, or its refusal, or that something
+ * went wrong.
+ */
 function resultOf(answer: { response: Response; error?: { error: string } } | undefined): ModerationResult {
     if (answer?.response.status === 204) return { done: true };
     // Refused for the caller's role or theirs, or the account deleted since, each saying so
@@ -64,3 +73,26 @@ export const changeRole = createServerFn({ method: 'POST' })
         );
         return resultOf(answer);
     });
+
+/** Promotes or Demotes `username`, as `action` says, as the signed-in Moderator or Admin. */
+async function changeReview(action: 'promote' | 'demote', username: string): Promise<ModerationResult> {
+    // A glossary term, so capitalised
+    const verb = action === 'demote' ? 'Demote' : 'promote';
+    const caller = await internalApiAs(getRequestHeaders());
+    if (!caller) return { failure: `Sign in again, then ${verb} them.` };
+    const answer = await reached(
+        `${verb} a Contributor`,
+        caller.api.POST(`/contributors/{username}/${action}`, { params: { path: { username } } }),
+    );
+    return resultOf(answer);
+}
+
+/** Passes the Contributor `username` through review as the signed-in Moderator or Admin. See ADR 0013 */
+export const promoteContributor = createServerFn({ method: 'POST' })
+    .validator((username: string) => username)
+    .handler(({ data: username }) => changeReview('promote', username));
+
+/** Demotes the Contributor `username` as the signed-in Moderator or Admin. See ADR 0013 */
+export const demoteContributor = createServerFn({ method: 'POST' })
+    .validator((username: string) => username)
+    .handler(({ data: username }) => changeReview('demote', username));
