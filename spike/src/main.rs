@@ -5,5 +5,7 @@ use std::process::ExitCode;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
-    app::configure().run()
+    let app = app::configure().create();
+    laravel_openapi::remember_routes(&app);
+    app.run()
 }
