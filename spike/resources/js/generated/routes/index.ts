@@ -5,4 +5,5 @@
 
 export * as api from './api'
 export * as parks from './parks'
+export * as sign_in_link from './sign_in_link'
 export * as welcome from './welcome'

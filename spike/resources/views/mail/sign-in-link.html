@@ -1,0 +1,7 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+{% block content %}
+    <h1>Sign in to PADB</h1>
+    <p>This link signs you in once and stops working after 15 minutes.</p>
+    {{ mail.button("Sign in", url) }}
+{% endblock %}

@@ -22,8 +22,19 @@ pub fn configure() -> ApplicationBuilder {
                 }),
             );
         })
-        .with_config(|config, _| {
+        .with_config(|config, env| {
+            config.set(crate::mail::SmtpConfig {
+                host: env.get("MAIL_HOST").unwrap_or_else(|| "127.0.0.1".into()),
+                port: env.get("MAIL_PORT").unwrap_or(1025),
+                username: env.get("MAIL_USERNAME"),
+                password: env.get("MAIL_PASSWORD"),
+                encryption: env.get("MAIL_ENCRYPTION").unwrap_or_else(|| "none".into()),
+            });
+            config.mail.add_mailer("smtp", laravel::config::mail::MailerConfig::custom("smtp"));
             config.section_mut::<laravel_openapi::OpenApiConfig>().api_path = laravel_openapi::ApiPath::new("api/v1");
+        })
+        .with_services(|app| {
+            app.mail().extend("smtp", async |app, _mailer| crate::mail::SmtpTransport::new(app.config().section::<crate::mail::SmtpConfig>()));
         })
         .with_routing(|routing, _| {
             routing

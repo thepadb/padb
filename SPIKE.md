@@ -21,7 +21,7 @@ PROTOTYPE branch `prototype/laravel-rust`. Throwaway app in `spike/`; run `docke
 * `GET /parks/{park}` binds the Park by UUID and renders `Parks/Show` (`tests/park_page.rs` uses `assert_inertia()`).
 * SSR: `npm run build:ssr` + `node bootstrap/ssr/app.js` (port 13714) + `INERTIA_SSR=true`: the `<h1>` and the shadcn `<button>` arrive in the HTML. With the SSR server down the page still answers 200 and renders in the browser.
 * Titles: set on the server with `head::merge(Head::new().title(..))`, not Inertia's `<Head>` (`docs/head.md:73`); renders `Alton Towers · Laravel`. Spec: configure the title template and default meta in `with_head`.
-* shadcn: copying our `components.json` (style `base-nova`, css `resources/css/app.css`) and `shadcn add button` works, but run `shadcn init` (or add `resources/js/lib/utils.ts` and the deps) first; without it the CLI wrote `import { cn } from "cn"` and skipped dependencies. `@/*` already maps to `resources/js/*`.
+* shadcn: copying our `components.json` (style `base-nova`, css `resources/css/app.css`) and `shadcn add button` works, but the CLI skipped installing `@base-ui/react`, `class-variance-authority`, `clsx` and `tailwind-merge`, so add them by hand. It wrote `import { cn } from "cn"` because our current app aliases a `cn` package; the port must recreate that alias or switch to `@/lib/utils`. `@/*` already maps to `resources/js/*`.
 * Tooling decision for the spec: the scaffold lints and formats with Vite Plus (`vp check`), not Biome. Time-traveller answer is probably `vp check`; AGENTS.md says Biome.
 
 ## 4. Public API on the read-only role, with OpenAPI: PASS (one test gap)
@@ -39,3 +39,11 @@ PROTOTYPE branch `prototype/laravel-rust`. Throwaway app in `spike/`; run `docke
 * Guards: renaming a Rust prop makes `typegen:generate --check` fail ("out of date") and, once regenerated, `tsc` fails on the page. Spec: run `--check` in CI.
 * Page props use view structs, not models: `laravel::str::Uuid` has no `JsonSchema`. Enums used in props need `schemars::JsonSchema` too.
 * `schemars` must be the single version both `laravel-openapi` and typegen use (`=1.2.1` here).
+
+## 3a. Magic links over SMTP: PASS
+
+* SMTP transport (`spike/src/mail/mod.rs`, ~60 lines on `lettre` `=0.11.21`, rustls): implements `laravel::mail::Transport`, registered with `MailerConfig::custom("smtp")` + `app.mail().extend("smtp", ..)` (`docs/mail.md` "Writing a transport"). Supports `none`/`starttls`/`tls` and credentials. Real send to Mailpit: subject, from, HTML and text parts all arrive. **Upstream PR (#500):** move it into `laravel-rust-notifications` as a built-in `smtp` driver reading `MAIL_HOST`/`MAIL_PORT`/`MAIL_USERNAME`/`MAIL_PASSWORD`/`MAIL_ENCRYPTION`, as Laravel PHP does.
+* Magic link (`spike/src/http/handlers/sign_in_link.rs`): `url::temporary_signed_route(show, 15.minutes(), token)` + `ValidateSignature`, made single-use by `cache::put`/`cache::pull` of a random token, then `auth.login`. Unknown emails get the same redirect and no mail. Tests (`tests/sign_in_link.rs`): signs in once, refused on reuse (403), tampered link 403, no mail for unknown email. Also verified end to end against the running app with curl and Mailpit.
+* Spec: the current app's sign-in-link page and its error states carry over; mail scanners that pre-fetch GET links would burn a single-use link, as today, so keep whatever the current app does about that.
+* Tests: the test client starts each request with an empty cookie jar; carry the session with `with_cookies_from(&response)` (`docs/testing.md:284`).
+* CSRF: `PreventRequestForgery` accepted a same-origin POST from curl with `Origin` and `Sec-Fetch-Site` headers, no token needed.
