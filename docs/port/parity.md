@@ -1,0 +1,914 @@
+# Parity checklist
+
+Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the tests it covers one for one (as Laravel Rust HTTP, Vitest or Playwright tests) and ticks them here. The port is complete when every box is ticked or struck through with a reason. Generated; delete with `apps/` at Finalise.
+
+## API (Rust) (334)
+
+### `apps/api/tests/admin.rs`
+
+* [ ] setting_a_role_changes_a_contributors_role
+* [ ] setting_a_role_records_the_system_contributor_and_when
+* [ ] setting_the_role_they_have_changes_nothing
+* [ ] setting_an_unknown_role_changes_nothing
+* [ ] a_ban_refuses_the_next_write_until_unbanned
+* [ ] promoting_makes_the_next_save_go_live
+* [ ] banning_twice_keeps_the_first_ban
+* [ ] a_ban_from_the_command_line_is_by_the_system_contributor
+* [ ] banning_again_keeps_who_first_banned_them
+* [ ] an_unknown_username_is_a_clear_error
+* [ ] an_unknown_command_lists_the_commands
+* [ ] set_role_offers_every_role
+* [ ] the_binary_runs_each_command
+
+### `apps/api/tests/auth_schema_access.rs`
+
+* [ ] the_api_role_cannot_read_the_auth_schema
+
+### `apps/api/tests/banned_by_migration.rs`
+
+* [ ] bans_made_before_it_are_by_the_system_contributor
+* [ ] a_ban_always_says_who_made_it
+
+### `apps/api/tests/bans.rs`
+
+* [ ] a_moderators_ban_refuses_the_next_save_until_unbanned
+* [ ] a_moderator_bans_only_contributors_and_trusted_contributors
+* [ ] an_admin_bans_anyone_but_themselves
+* [ ] nobody_bans_or_unbans_themselves
+* [ ] only_moderators_and_admins_ban_or_unban
+* [ ] a_banned_moderator_or_admin_bans_no_one
+* [ ] banning_again_or_unbanning_the_unbanned_changes_nothing
+* [ ] banning_no_one_is_not_found
+* [ ] moderators_and_admins_read_who_banned_an_account_and_when
+* [ ] moderation_says_whether_you_may_ban_them
+* [ ] only_moderators_and_admins_read_moderation
+* [ ] the_public_router_neither_bans_nor_says_who_is_banned
+
+### `apps/api/tests/contributor_constraints.rs`
+
+* [ ] terms_accepted_at_and_terms_version_are_set_together
+* [ ] usernames_are_unique_ignoring_case
+
+### `apps/api/tests/contributor_profiles.rs`
+
+* [ ] a_profile_gives_the_username_when_they_joined_and_their_role
+* [ ] a_username_is_found_in_any_case_and_answered_as_chosen
+* [ ] an_unknown_username_is_not_found_on_both_routes
+* [ ] never_says_whether_the_account_is_banned
+* [ ] the_system_contributors_profile_answers_like_any_other
+* [ ] a_deleted_account_answers_under_its_anonymised_username_with_its_revisions
+* [ ] lists_their_revisions_newest_first_across_records_in_the_shared_shape
+* [ ] pages_by_cursor_and_stays_the_same_while_revisions_land
+* [ ] lists_revisions_of_public_records_only
+* [ ] erased_revisions_show_nothing_erased
+* [ ] refuses_what_it_cannot_read_as_json
+* [ ] is_not_on_the_internal_router
+
+### `apps/api/tests/contributors.rs`
+
+* [ ] onboarding_creates_the_callers_contributor
+* [ ] me_is_not_found_before_onboarding
+* [ ] a_second_contributor_for_the_same_person_is_refused
+* [ ] broken_usernames_are_refused
+* [ ] usernames_at_the_edges_of_the_rules_are_accepted
+* [ ] reserved_usernames_are_refused
+* [ ] a_taken_username_is_refused
+* [ ] a_username_taken_in_another_case_is_refused
+* [ ] a_username_keeps_the_case_typed
+* [ ] terms_that_are_not_current_are_refused
+* [ ] a_contributor_can_change_their_username
+* [ ] a_contributor_can_change_only_the_case_of_their_username
+* [ ] a_rename_refuses_broken_and_reserved_usernames
+* [ ] a_rename_refuses_a_username_taken_in_any_case
+* [ ] a_rename_needs_an_onboarded_contributor
+* [ ] a_contributor_on_old_terms_cannot_rename
+* [ ] a_banned_contributor_cannot_rename
+* [ ] a_rename_without_a_token_is_refused
+* [ ] a_rename_shows_on_old_revisions_and_writes_none
+* [ ] requests_without_a_token_are_refused
+* [ ] bad_tokens_are_refused
+* [ ] a_contributor_who_never_accepted_terms_can_finish_onboarding
+* [ ] once_the_terms_change_a_contributor_on_the_old_ones_cannot_save
+* [ ] accepting_the_current_terms_lets_a_contributor_save_again
+* [ ] accepting_terms_that_are_not_current_is_refused
+* [ ] accepting_terms_needs_an_onboarded_contributor
+* [ ] accepting_terms_without_a_token_is_refused
+* [ ] a_banned_contributor_cannot_accept_terms
+* [ ] deleting_your_account_anonymises_your_contributor
+* [ ] a_deleted_contributors_revisions_stay_under_the_deleted_username
+* [ ] a_deleted_contributors_old_token_cannot_write
+* [ ] deleting_again_or_with_no_contributor_succeeds
+* [ ] any_contributor_can_delete_their_account
+* [ ] deleting_leaves_other_contributors_alone
+* [ ] deleting_without_a_token_is_refused
+
+### `apps/api/tests/delete.rs`
+
+* [ ] deleting_a_park_removes_it_and_erases_its_revisions
+* [ ] review_lists_leave_out_erased_pending_and_accepted_revisions
+* [ ] deleting_a_removed_park_keeps_its_removal
+* [ ] deleting_a_pending_park_rejects_it
+* [ ] deleting_twice_keeps_the_first_erasure
+* [ ] only_admins_delete
+* [ ] a_reason_is_kept_on_the_creation
+* [ ] a_reason_too_long_or_misplaced_is_refused
+* [ ] a_banned_admin_is_refused
+* [ ] an_unknown_park_is_refused
+* [ ] there_is_no_http_route_for_delete
+* [ ] the_binary_deletes
+
+### `apps/api/tests/health.rs`
+
+* [ ] public_router_answers_health_check
+* [ ] internal_router_answers_health_check
+* [ ] unknown_routes_are_not_found
+
+### `apps/api/tests/jwks.rs`
+
+* [ ] keys_are_fetched_once_and_kept
+* [ ] unfetchable_keys_make_the_api_unavailable
+
+### `apps/api/tests/leaving_review.rs`
+
+* [ ] a_contributor_passes_review_on_the_accept_that_reaches_the_threshold
+* [ ] rejections_by_others_cancel_accepts
+* [ ] withdrawn_revisions_count_for_neither_side
+* [ ] revisions_pending_when_a_contributor_passes_stay_pending
+* [ ] a_later_rejection_does_not_demote_a_contributor
+* [ ] changing_the_threshold_changes_no_one_s_standing
+* [ ] the_threshold_defaults_to_ten
+* [ ] a_moderator_or_admin_promotes_a_contributor_whose_pending_revisions_stay_pending
+* [ ] promoting_again_keeps_when_they_first_passed
+* [ ] a_moderator_or_admin_demotes_a_contributor
+* [ ] a_demoted_contributor_passes_again_on_reaching_the_threshold
+* [ ] only_moderators_and_admins_promote_or_demote
+* [ ] promoting_or_demoting_no_one_is_not_found
+* [ ] the_queue_says_whether_each_contributor_is_in_review
+* [ ] moderation_says_whether_a_contributor_is_in_review
+
+### `apps/api/tests/my_revisions.rs`
+
+* [ ] lists_only_the_callers_revisions_newest_first
+* [ ] shows_each_state_with_its_reason_and_superseded_fields
+* [ ] filters_by_record_and_by_state
+* [ ] pages_by_cursor
+* [ ] refuses_what_it_cannot_read
+* [ ] needs_an_onboarded_contributor
+
+### `apps/api/tests/name_constraints.rs`
+
+* [ ] blank_park_names_are_refused
+* [ ] blank_names_are_refused_in_name_history
+* [ ] blank_area_names_are_refused
+
+### `apps/api/tests/name_history_migration.rs`
+
+* [ ] appends_the_current_name_undated_where_it_is_missing
+* [ ] records_each_change_as_a_revision_and_a_change
+* [ ] running_it_again_changes_nothing
+
+### `apps/api/tests/openapi.rs`
+
+* [ ] spec_lists_only_public_routes
+* [ ] internal_spec_lists_only_internal_routes
+* [ ] internal_spec_says_contributor_routes_need_a_token
+* [ ] internal_spec_describes_what_a_save_sends
+* [ ] neither_port_serves_the_internal_spec
+* [ ] docs_page_is_served
+* [ ] internal_router_serves_no_docs
+
+### `apps/api/tests/park_revisions.rs`
+
+* [ ] lists_a_parks_revisions_newest_first_pending_ones_too
+* [ ] pages_by_cursor_and_stays_the_same_while_revisions_land
+* [ ] withdrawn_only_when_its_author_rejected_it_while_pending
+* [ ] not_withdrawn_when_rejected_with_its_record
+* [ ] shows_fields_superseded_on_accepting
+* [ ] a_removed_parks_history_still_answers
+* [ ] a_deleted_parks_history_shows_who_erased_it_and_nothing_erased
+* [ ] an_id_never_public_is_not_found
+* [ ] refuses_what_it_cannot_read_as_json
+* [ ] is_not_on_the_internal_router
+
+### `apps/api/tests/parks.rs`
+
+* [ ] created_park_is_readable_with_no_resort
+* [ ] unknown_park_is_not_found
+* [ ] malformed_park_id_is_a_client_error
+* [ ] creating_a_park_writes_one_accepted_revision_by_the_caller_and_one_change
+* [ ] nothing_is_written_when_the_park_fails
+* [ ] nothing_is_written_when_the_revision_fails
+* [ ] nothing_is_written_when_the_change_fails
+* [ ] blank_names_are_refused
+* [ ] invalid_country_codes_are_refused
+* [ ] unknown_fields_are_refused
+* [ ] refusals_say_what_is_wrong_in_plain_words
+* [ ] names_are_saved_as_entered
+* [ ] write_routes_are_not_reachable_on_the_public_router
+
+### `apps/api/tests/parks_areas.rs`
+
+* [ ] created_areas_get_uuidv7_ids_and_are_readable
+* [ ] a_park_saved_without_areas_has_none
+* [ ] areas_are_listed_by_name
+* [ ] an_area_keeps_its_id_when_renamed
+* [ ] areas_can_be_added_and_removed_in_one_save
+* [ ] sending_no_areas_removes_them_all
+* [ ] leaving_out_areas_keeps_them
+* [ ] blank_area_names_are_refused
+* [ ] an_area_id_belonging_to_another_park_is_refused
+* [ ] an_unknown_area_id_is_refused
+* [ ] an_area_sent_twice_is_refused
+* [ ] the_creation_revision_lists_added_areas_by_id
+* [ ] the_revision_lists_added_removed_and_changed_areas_by_id
+* [ ] saving_the_same_areas_changes_nothing
+* [ ] a_failed_area_save_writes_nothing
+* [ ] parks_are_listed_with_their_areas
+
+### `apps/api/tests/parks_authors.rs`
+
+* [ ] saves_without_a_token_are_unauthorised
+* [ ] saves_with_a_bad_token_are_unauthorised
+* [ ] someone_with_no_contributor_is_forbidden
+* [ ] a_contributor_who_never_accepted_terms_is_forbidden
+* [ ] a_contributor_on_old_terms_is_forbidden
+* [ ] a_banned_contributor_is_forbidden
+* [ ] no_token_saves_as_the_system_contributor
+* [ ] saves_are_recorded_against_the_callers_contributor
+* [ ] no_internal_route_accepts_a_request_without_a_token
+* [ ] the_system_contributor_saves_from_the_command_line
+* [ ] the_command_line_creates_many_parks_at_once
+* [ ] many_parks_are_saved_until_one_is_refused
+* [ ] the_command_line_explains_what_it_refuses
+
+### `apps/api/tests/parks_list.rs`
+
+* [ ] no_parks_is_an_empty_last_page
+* [ ] parks_are_listed_as_they_are_read_one_by_one
+* [ ] paging_forwards_visits_every_park_once
+* [ ] a_full_last_page_has_no_next_cursor
+* [ ] pages_hold_50_parks_by_default
+* [ ] a_park_created_while_paging_is_visited_once
+* [ ] country_filter_lists_only_parks_in_that_country
+* [ ] country_with_no_parks_is_an_empty_list
+* [ ] invalid_cursors_are_refused
+* [ ] invalid_limits_are_refused
+* [ ] invalid_countries_are_refused
+* [ ] repeated_parameters_are_refused
+* [ ] the_largest_limit_is_allowed
+* [ ] docs_state_the_enforced_limits
+
+### `apps/api/tests/parks_name_history.rs`
+
+* [ ] name_history_is_returned_in_the_saved_order_even_when_dates_are_not
+* [ ] partial_dates_are_returned_unpadded_or_null_when_unknown
+* [ ] a_left_out_date_is_unknown
+* [ ] the_name_is_the_last_entry_of_the_name_history
+* [ ] a_rename_adds_an_entry_and_changes_the_name
+* [ ] correcting_the_last_entry_corrects_the_name
+* [ ] an_empty_or_missing_name_history_is_refused_on_create
+* [ ] a_name_sent_on_its_own_is_refused
+* [ ] creating_returns_the_name_history_as_read
+* [ ] name_history_and_status_history_are_saved_together
+* [ ] inserting_an_entry_in_the_middle_renumbers_it
+* [ ] name_history_cannot_be_emptied
+* [ ] leaving_name_history_out_of_an_update_keeps_it
+* [ ] parks_are_listed_with_their_name_history
+* [ ] creating_records_every_entry_as_added
+* [ ] the_revision_lists_added_removed_and_changed_entries
+* [ ] sending_the_same_name_history_changes_nothing
+* [ ] blank_names_are_refused
+* [ ] unreadable_name_history_is_refused
+* [ ] nothing_is_written_when_the_name_history_fails
+
+### `apps/api/tests/parks_pending.rs`
+
+* [ ] a_creation_in_review_writes_only_its_revision
+* [ ] a_pending_creation_holds_its_park_and_area_ids_which_are_not_found
+* [ ] an_update_in_review_leaves_the_public_park_and_list_as_they_were
+* [ ] a_pending_update_holds_its_changes_against_the_accepted_park
+* [ ] a_pending_save_is_validated_in_full
+* [ ] saves_by_contributors_past_review_and_the_system_go_live
+
+### `apps/api/tests/parks_status_history.rs`
+
+* [ ] status_history_is_returned_in_the_saved_order_even_when_dates_are_not
+* [ ] partial_dates_are_returned_unpadded_or_null_when_unknown
+* [ ] a_left_out_date_is_unknown
+* [ ] a_park_created_without_status_history_has_none
+* [ ] creating_returns_the_status_history_as_read
+* [ ] inserting_an_entry_in_the_middle_renumbers_it
+* [ ] removing_an_entry_from_the_middle_records_only_that_entry
+* [ ] status_history_can_be_emptied
+* [ ] leaving_status_history_out_of_an_update_keeps_it
+* [ ] parks_are_listed_with_their_status_history
+* [ ] creating_records_every_entry_as_added
+* [ ] creating_without_status_history_records_none
+* [ ] the_revision_lists_added_removed_and_changed_entries
+* [ ] sending_the_same_status_history_changes_nothing
+* [ ] unreadable_status_history_is_refused
+* [ ] malformed_partial_dates_are_refused
+* [ ] leap_days_are_partial_dates
+* [ ] nothing_is_written_when_the_status_history_fails
+
+### `apps/api/tests/parks_update.rs`
+
+* [ ] updated_park_is_readable
+* [ ] updating_an_unknown_park_is_not_found
+* [ ] updating_writes_one_revision_of_only_the_changed_fields_and_one_change
+* [ ] revision_holds_every_changed_field
+* [ ] a_save_that_changes_nothing_is_refused
+* [ ] null_fields_are_refused
+* [ ] blank_names_are_refused
+* [ ] invalid_country_codes_are_refused
+* [ ] nothing_is_written_when_the_park_fails
+* [ ] nothing_is_written_when_the_revision_fails
+* [ ] nothing_is_written_when_the_change_fails
+* [ ] updates_are_not_reachable_on_the_public_router
+* [ ] unknown_fields_are_refused
+
+### `apps/api/tests/partial_date_constraints.rs`
+
+* [ ] canonical_partial_dates_are_stored
+* [ ] non_canonical_partial_dates_are_refused
+* [ ] negative_positions_are_refused
+
+### `apps/api/tests/recent.rs`
+
+* [ ] lists_accepted_revisions_newest_accepted_first
+* [ ] shows_fields_superseded_when_accepted
+* [ ] pages_newest_first
+* [ ] is_for_trusted_contributors_and_above
+* [ ] refuses_a_cursor_that_isnt_an_accepted_revision
+* [ ] says_whose_contributor_has_no_account
+
+### `apps/api/tests/reject.rs`
+
+* [ ] rejecting_an_accepted_revision_sets_its_fields_back_and_writes_a_change
+* [ ] rejecting_an_accepted_revision_leaves_fields_changed_since
+* [ ] fields_superseded_when_accepted_are_not_set_back
+* [ ] a_revision_whose_every_field_changed_since_is_rejected_changing_nothing
+* [ ] only_trusted_contributors_and_above_reject_accepted_revisions_their_own_too
+* [ ] concurrent_rejections_of_an_accepted_revision_set_it_back_once
+* [ ] fields_a_rejection_left_as_they_are_dont_count_as_changed_since
+* [ ] rejecting_ones_own_accepted_revision_is_not_withdrawing_it
+
+### `apps/api/tests/rejected.rs`
+
+* [ ] lists_rejected_revisions_newest_rejected_first
+* [ ] shows_fields_kept_when_rejected
+* [ ] leaves_out_withdrawals
+* [ ] pages_newest_first
+* [ ] lists_erased_revisions_with_the_deletes_reason
+* [ ] names_a_deleted_rejecter_as_deleted
+* [ ] is_for_trusted_contributors_and_above
+* [ ] refuses_a_cursor_that_isnt_a_listed_rejected_revision
+* [ ] names_every_state_when_refusing_another
+
+### `apps/api/tests/removed.rs`
+
+* [ ] rejecting_an_accepted_creation_removes_the_park_and_writes_a_change
+* [ ] only_moderators_and_admins_reject_an_accepted_creation
+* [ ] a_removed_park_answers_410_with_when_it_was_removed
+* [ ] an_id_never_public_answers_404
+* [ ] removed_parks_are_not_listed
+* [ ] a_removed_park_is_not_updated
+* [ ] a_pending_revision_of_a_removed_park_is_not_accepted
+* [ ] removing_a_park_rejects_its_pending_revisions
+* [ ] pending_revisions_rejected_with_a_removal_dont_count_against_their_contributors
+* [ ] a_later_revision_of_a_removed_park_is_not_rejected
+* [ ] a_removed_creation_is_not_rejected_again
+* [ ] the_public_spec_describes_the_410
+* [ ] an_accept_racing_a_removal_finds_its_revision_rejected
+
+### `apps/api/tests/removed_pending_migration.rs`
+
+* [ ] rejects_pending_revisions_of_removed_parks_as_at_their_removal
+
+### `apps/api/tests/review.rs`
+
+* [ ] the_queue_lists_pending_revisions_oldest_first_with_all_a_reviewer_needs
+* [ ] the_queue_says_which_fields_accepting_would_skip
+* [ ] the_queue_shows_list_changes_entry_by_entry
+* [ ] the_queue_counts_each_contributors_accepted_and_rejected_revisions
+* [ ] the_queue_pages_oldest_first
+* [ ] the_queue_is_for_trusted_contributors_and_above
+* [ ] the_queue_needs_a_state_it_knows
+* [ ] accepting_applies_the_revision_and_writes_a_change
+* [ ] admins_accept_too
+* [ ] fields_changed_since_are_superseded_and_left_alone
+* [ ] a_list_changed_anywhere_since_is_superseded_whole
+* [ ] a_revision_with_every_field_superseded_is_accepted_changing_nothing
+* [ ] accepting_a_pending_creation_makes_the_park_with_its_ids
+* [ ] nobody_accepts_their_own_revision
+* [ ] only_moderators_and_admins_accept
+* [ ] only_pending_revisions_are_accepted
+* [ ] concurrent_accepts_apply_once
+* [ ] an_accepted_revision_shows_as_accepted_to_its_author_with_superseded_fields
+* [ ] your_contributor_says_your_role
+* [ ] a_trusted_contributor_rejects_a_pending_revision_with_a_reason
+* [ ] a_contributor_withdraws_their_own_pending_revision
+* [ ] moderators_and_admins_reject_too
+* [ ] only_trusted_contributors_and_above_reject_others_revisions
+* [ ] a_rejected_revision_is_not_rejected_again
+* [ ] a_concurrent_accept_and_reject_leave_it_rejected_and_the_park_as_it_was
+* [ ] a_blank_reason_is_no_reason
+* [ ] a_reason_is_at_most_500_characters
+
+### `apps/api/tests/review_passed_migration.rs`
+
+* [ ] passes_every_contributor_in_review_and_keeps_when_others_passed
+
+### `apps/api/tests/revision_review_states.rs`
+
+* [ ] allowed_states_are_stored
+* [ ] other_states_are_refused
+* [ ] each_revision_has_its_state
+
+### `apps/api/tests/role_changed_migration.rs`
+
+* [ ] a_role_change_always_says_who_made_it
+
+### `apps/api/tests/roles.rs`
+
+* [ ] an_admin_changes_anyones_role_recording_who_and_when
+* [ ] only_an_admin_changes_roles
+* [ ] nobody_changes_their_own_role
+* [ ] a_banned_admin_changes_no_role
+* [ ] an_unknown_role_is_a_json_bad_request
+* [ ] an_unknown_username_is_not_found
+* [ ] setting_the_role_they_have_changes_nothing
+* [ ] a_new_role_takes_effect_on_the_next_request
+* [ ] moderation_says_who_last_changed_a_role_and_when
+* [ ] moderation_says_whether_you_may_change_their_role
+* [ ] the_public_router_changes_no_role
+
+## API unit tests (Rust, in src) (11)
+
+### `apps/api/src/contributor.rs`
+
+* [ ] usernames_follow_the_rules
+* [ ] the_websites_check_reserves_the_same_names
+
+### `apps/api/src/country.rs`
+
+* [ ] codes_are_sorted_and_unique
+
+### `apps/api/src/lib.rs`
+
+* [ ] the_website_shows_the_current_terms
+* [ ] the_website_asks_for_the_internal_api_audience
+
+### `apps/api/src/partial_date.rs`
+
+* [ ] stored_dates_read_back_as_saved
+
+### `apps/api/src/revision.rs`
+
+* [ ] history_changes_read_back_as_written
+* [ ] a_history_change_applied_to_its_from_gives_its_to
+* [ ] a_history_change_reverted_from_its_to_gives_its_from
+* [ ] a_history_change_does_not_revert_a_history_it_does_not_fit
+* [ ] a_history_change_does_not_apply_to_a_history_it_does_not_fit
+
+## Website units (Vitest) (123)
+
+### `apps/website/src/lib/contributors.test.ts`
+
+* [ ] names no role for a Contributor, as everyone is one
+* [ ] says the day they joined, in UTC, so the server and the browser agree
+* [ ] says the day they were banned, in UTC, so the server and the browser agree
+* [ ] says the day their role was last changed, in UTC, so the server and the browser agree
+
+### `apps/website/src/lib/country.test.ts`
+
+* [ ] accepts an officially assigned code
+* [ ] refuses codes the API refuses
+* [ ] holds every officially assigned code once
+* [ ] runs in order of English name, as people look for them
+* [ ] is the country's English name
+* [ ] never depends on the runtime's locale data
+* [ ] is the country's flag emoji, from its code's regional indicators
+
+### `apps/website/src/lib/email-limit.test.ts`
+
+* [ ] allows up to `max` emails to an address within the window
+* [ ] counts each address on its own
+* [ ] counts an address the same in any case
+* [ ] allows again once the earliest email leaves the window
+* [ ] doesn't count a refused email
+
+### `apps/website/src/lib/fresh-session.test.ts`
+
+* [ ] is true for a session made within the fresh age
+* [ ] is false for one made the fresh age ago or longer
+* [ ] is always true when the fresh age is 0, as Better Auth reads it
+
+### `apps/website/src/lib/park-save.test.ts`
+
+* [ ] puts a blank name beside the name, saying how to fix it
+* [ ] puts a missing or unknown country beside the Country
+* [ ] puts a Status History error beside the Status or its date
+* [ ] puts a blank Area name beside that Area, and the Areas
+* [ ] puts a blank name in the Name History beside its entry
+* [ ] gives other refusals of the whole Name History to the name
+* [ ] gives anything not about one fact as a failure
+* [ ] passes on why a Contributor may not save
+* [ ] marks a refusal for old contributor terms, so the terms can be asked for
+* [ ] asks to sign in again when the token is refused
+* [ ] never shows a server error’s text
+* [ ] adds a new entry after the others
+* [ ] corrects the last entry when fixing a mistake
+* [ ] leaves the history it was given alone
+* [ ] gives the history to save when every entry has a Status
+* [ ] asks for a Status beside each entry without one, and beside the Status
+
+### `apps/website/src/lib/partial-date-draft.test.ts`
+
+* [ ] starts from a Partial Date at its own precision
+* [ ] starts empty from anything that is not a Partial Date
+* [ ] never pads a year to a full date, and keeps four digits
+* [ ] asks for the next part down until a day is chosen
+* [ ] choosing another day replaces the day
+* [ ] choosing the chosen day again removes it
+* [ ] clears to no date
+* [ ] undoes each change in turn, back to where it started
+* [ ] undoes a removal
+* [ ] has nothing to undo until something changes
+* [ ] is the year picked
+* [ ] is the year before it was removed or cleared
+* [ ] is undefined if no year was ever picked
+
+### `apps/website/src/lib/partial-date.test.ts`
+
+* [ ] does not read years below 100 as 19xx
+* [ ] gives back what is not a Partial Date as it is, rather than an invented date
+* [ ] ignores a day without a month
+* [ ] names a month in full or short, in English
+
+### `apps/website/src/lib/passkey-messages.test.ts`
+
+* [ ] says the passkey is already added when the authenticator holds one for this account
+* [ ] says nothing was added when the browser or the person cancels
+* [ ] asks them to sign in again when the session is too old to add one
+* [ ] says too many tries when rate limited
+* [ ] says something went wrong otherwise
+* [ ] says a passkey on no account is not one of ours, as after it is removed
+* [ ] says signing in did not finish when cancelled in the browser
+* [ ] says too many tries when rate limited
+* [ ] says when a passkey was added, as en-GB writes it
+
+### `apps/website/src/lib/placeholder.test.ts`
+
+* [ ] is a hue from 0 to 359
+* [ ] is the same every time for a name, so the page never changes colour
+* [ ] differs between names
+
+### `apps/website/src/lib/preview.test.ts`
+
+* [ ] shows every child when there are 3 or fewer, with none more
+* [ ] shows the first 3 and counts the rest
+* [ ] shows nothing when there are no children
+
+### `apps/website/src/lib/redirect.test.ts`
+
+* [ ] keeps a path on this site, with its query
+
+### `apps/website/src/lib/review.test.ts`
+
+* [ ] counts Accepted and Rejected Revisions
+* [ ] gives each changed value's before, proposed and current, in the sheet's order, by their names
+* [ ] gives history changes entry by entry, with the history as it is now and whether Accepting would skip it
+* [ ] gives Areas by name, and Name History with when each name was first used
+* [ ] has nothing current for a creation, whose record has no current values yet
+* [ ] takes whether a field changed since from the API, which knows of a value changed and changed back
+* [ ] takes whether Rejecting would leave a field from those kept, and those never applied as Superseded
+* [ ] takes whether a field was left from those kept when Rejected, and those never applied as Superseded
+* [ ] is true only when every field a Revision changes would be skipped
+
+### `apps/website/src/lib/revisions.test.ts`
+
+* [ ] names a Rejection by its own author "Withdrawn"
+* [ ] says nothing with nothing Pending
+* [ ] counts the changes awaiting review, so a second save changes what it says
+* [ ] says nothing when every field was applied
+* [ ] names the fields not applied, as the sheet names them
+* [ ] shows a field it doesn’t know as the API names it
+* [ ] says nothing when every field was set back
+* [ ] names the fields left as they are, as the sheet names them
+* [ ] says the day it was Accepted, in UTC
+* [ ] says the day it was saved, in UTC, so the server and the browser agree
+* [ ] says the day, in UTC, to follow who did something
+* [ ] names its record as it is now
+* [ ] says the record was removed when it has no name
+* [ ] says the record was deleted once its content is erased
+
+### `apps/website/src/lib/source-code.test.ts`
+
+* [ ] links to the commit it was built from
+
+### `apps/website/src/lib/status.test.ts`
+
+* [ ] gives no line without a Status History
+* [ ] says since when it first operated
+* [ ] takes the first of several operating entries in a row
+* [ ] drops the date when the first operating entry has none
+* [ ] gives the reopening at its own precision
+* [ ] dates the reopening from its latest operating entry
+* [ ] ignores time not operating before it first operated
+* [ ] drops the reopening date when it has none
+* [ ] drops the original opening when it has no date
+* [ ] drops its date when it has none
+* [ ] takes the first opening, even after a reopening
+* [ ] drops its date when it has none
+* [ ] drops the opening when it has no date
+* [ ] gives a final Status without "since" or an opening
+* [ ] drops its date when it has none
+
+### `apps/website/src/lib/username.test.ts`
+
+* [ ] takes 3 to 30 of A-Z, a-z, 0-9, _ and -
+* [ ] says when it is too short or too long
+* [ ] says when it has other characters
+* [ ] refuses reserved names
+
+### `apps/website/src/lib/viewer.test.ts`
+
+* [ ] is the username once they have onboarded
+* [ ] is null before they onboard
+* [ ] is undefined when the internal API can't say, so no page sends them to the welcome page for it
+* [ ] is true only for a Contributor who accepted another version than `current`
+* [ ] is false before onboarding, or when the internal API can't say, so no page asks for terms on that
+* [ ] lets only someone onboarded edit
+* [ ] asks only an onboarded Contributor on old terms to accept the current ones
+* [ ] is the username's first letter, capitalised
+* [ ] falls back to the email before onboarding, or when the API cannot say
+* [ ] keeps a character outside the BMP whole
+* [ ] let Trusted Contributors and above review, and only Moderators and Admins Accept
+* [ ] are false signed out, before onboarding, or when the internal API can't say
+
+## Pages (Playwright + axe) (207)
+
+### `apps/website/e2e/accounts.spec.ts`
+
+* [ ] signing up sends a verification email, whose link signs you in
+* [ ] you can't sign in until you've verified your email
+* [ ] your first sign-in leads to the welcome page, where choosing a username finishes onboarding
+* [ ] until you onboard, every page leads to the welcome page, which returns you there
+* [ ] the welcome page says what is wrong beside each field
+* [ ] once onboarded, you can sign out and sign in again with your password, skipping the welcome page
+* [ ] a wrong password is refused without saying which part was wrong
+* [ ] repeated failed sign-ins are rate limited
+* [ ] the link signs you in, returning you where you started
+* [ ] a link works once
+* [ ] an address with no account gets no email, and no account is made
+* [ ] asking for links is rate limited
+* [ ] an address is sent at most 5 links an hour, however many places ask
+* [ ] the emailed link lets you choose a new password; the old one stops working
+* [ ] a reset link works once
+* [ ] an address with no account gets no email
+* [ ] asking for resets is rate limited
+* [ ] an address is sent at most 3 resets an hour, however many places ask
+* [ ] the form says what is wrong beside each field
+* [ ] the sign-up page says so, with no form
+* [ ] signing up is refused: no account is made and no email sent
+* [ ] ${path} passes axe
+* [ ] the header and the welcome page pass axe when signed in
+* [ ] the welcome page never scrolls sideways
+* [ ] a long email shortens to fit the account menu, keeping Sign out in reach
+
+### `apps/website/e2e/bans.spec.ts`
+
+* [ ] a Contributor banned while signed in is told so when they save, and saves again once unbanned
+* [ ] a Moderator bans from a profile, after confirming, refusing the next save, then unbans
+* [ ] a reader and a plain Contributor see no ban and no controls
+* [ ] a Moderator sees a Moderator’s or Admin’s ban but can’t change it, nor their own
+* [ ] an Admin bans a Moderator from their profile
+* [ ] a profile’s Moderation and its Ban dialog pass axe
+
+### `apps/website/e2e/browse-tree.spec.ts`
+
+* [ ] shows on ${path} with the first page of Parks from the server
+* [ ] "Load more" appends the next page
+* [ ] highlights the Park being viewed, and keeps loaded Parks as you move between them
+* [ ] shows and highlights a Park beyond the loaded pages, by ID alone, once
+* [ ] keeps a Park beyond the loaded pages once as more load
+* [ ] says when Parks could not be loaded, and tries again
+* [ ] can be used with a keyboard
+* [ ] keeps the Parks it has loaded when the screen narrows to Browse
+* [ ] keeps the Parks Browse has loaded when the screen widens to the tree
+* [ ] moves focus in Browse to the first Park of the last page, as "Load more" goes
+* [ ] is hidden on narrow screens, leaving the sheet the full width
+* [ ] passes axe in ${colorScheme}, with a Park highlighted
+
+### `apps/website/e2e/components.spec.ts`
+
+* [ ] the terms dialog opens from its button, and accepting or Cancel closes it, focus back on the button
+* [ ] Ban asks first in an alert dialog, then shows the ban and Unban
+* [ ] Role raises at once, but asks first in an alert dialog before lowering, focus back on the select
+* [ ] Promote changes the standing at once, but Demote asks first in an alert dialog
+* [ ] sits inside the shell and shows each component
+* [ ] the dropdown menu opens by keyboard, moves with the arrows, and Escape gives focus back
+* [ ] tabs move with the arrows, each showing its own panel
+* [ ] a checkbox is named by its label, and ticked by clicking either
+* [ ] a field is described by its description
+* [ ] the country combobox filters as you type
+* [ ] the country combobox works with only a keyboard
+* [ ] the select chooses a Status by keyboard
+* [ ] errors show on their fields, linked for assistive technology
+* [ ] is labelled and described by its field
+* [ ] saves a year
+* [ ] saves a month
+* [ ] saves a day, which the form submits
+* [ ] opens on the saved date, and keeps it when closed without saving
+* [ ] clicking a trail part removes it and anything finer
+* [ ] Clear empties it, and saving that leaves no date
+* [ ] Undo steps back through every change, a Clear included
+* [ ] the year grid zooms out to decades and back
+* [ ] reaches back to year 1 and no further
+* [ ] stays the same size at every level
+* [ ] works with only a keyboard
+* [ ] opens on hover with the placeholder, name, status line, 3 children and how many more
+* [ ] lists every child with none more when there are 3 or fewer
+* [ ] hides the child list when there are no children
+* [ ] shows a Ride's facts in place of children
+* [ ] Escape closes it after hovering
+* [ ] opens when the link is focused by keyboard, and Escape closes it
+* [ ] tapping opens no card
+* [ ] tapping follows the link
+* [ ] passes axe with the Partial Date picker open in ${colorScheme}
+* [ ] passes axe with a Preview Card open in ${colorScheme}
+* [ ] passes axe in ${colorScheme}
+* [ ] passes axe with errors shown in ${colorScheme}
+* [ ] passes axe with the delete dialog open, refusing, in ${colorScheme}
+* [ ] passes axe with the terms dialog open in ${colorScheme}
+* [ ] passes axe with the combobox open in ${colorScheme}
+
+### `apps/website/e2e/contributor-profiles.spec.ts`
+
+* [ ] a profile shows the username, when they joined and their Revisions, each linking to its record
+* [ ] "Load more" brings a profile’s next page of Revisions
+* [ ] a profile names a role above Contributor
+* [ ] an unknown username shows the not found page
+* [ ] authors in a Park’s history link to their profiles
+* [ ] usernames in the review queue link to their profiles
+* [ ] Your Revisions links to your own profile
+* [ ] the account menu links to your own profile
+* [ ] a profile with a role and Revisions passes axe
+* [ ] the account menu with Your profile passes axe
+
+### `apps/website/e2e/mobile.spec.ts`
+
+* [ ] hides the tree, and the bottom nav offers Browse and Parks
+* [ ] Browse opens the tree full-screen
+* [ ] Browse closes with Escape, giving focus back
+* [ ] Browse closes by touch
+* [ ] Browse closes when the screen widens past the tree breakpoint
+* [ ] choosing a Park in Browse opens it and closes Browse
+* [ ] choosing the Park being viewed in Browse closes Browse
+* [ ] never scrolls sideways
+* [ ] has touch targets of at least 44px
+* [ ] passes axe in ${colorScheme}
+* [ ] the skip link is a 44px touch target once focused
+* [ ] the Browse view has touch targets of at least 44px
+* [ ] passes axe with Browse open in ${colorScheme}
+
+### `apps/website/e2e/park-editing.spec.ts`
+
+* [ ] a Contributor past review creates a Park and lands on its page
+* [ ] a blank name and a missing Country show errors beside them
+* [ ] "It was renamed" adds a Name History entry, prefilled with the current name
+* [ ] "Fix a mistake" corrects the last Name History entry
+* [ ] a blank name shows its error beside the name, and saves nothing
+* [ ] changing the country updates the sheet in place
+* [ ] signed-out visitors see no pencils or New Park, and /parks/new goes to sign-in and back
+* [ ] someone who has not onboarded is sent to the welcome page from /parks/new
+* [ ] passes axe with a fact being edited
+* [ ] passes axe fixing a mistake in the name
+* [ ] passes axe on /parks/new, with its errors showing
+
+### `apps/website/e2e/park-history.spec.ts`
+
+* [ ] a Park’s sheet lists its Revisions, newest first, with who, when, state and any reason
+* [ ] the Revisions section passes axe
+
+### `apps/website/e2e/park-sections-editing.spec.ts`
+
+* [ ] "The Status changed" adds a Status History entry and updates the status line
+* [ ] "Fix the current one" replaces the last Status History entry
+* [ ] Areas can be added, renamed and removed, and keep their IDs across saves
+* [ ] Status History entries can be added, reordered, changed and removed
+* [ ] Name History entries can be added, reordered, changed and removed, and the name follows the last
+* [ ] a Partial Date picked as a year, a month or a day shows at that precision after saving
+* [ ] the last name in the Name History can’t be removed
+* [ ] blank Area and Name History names show errors beside them
+* [ ] reordering works with only a keyboard
+* [ ] passes axe with each section being edited
+
+### `apps/website/e2e/parks-list.spec.ts`
+
+* [ ] sits inside the shell and shows each Park as a card with its initials and name
+* [ ] narrows the list to a country, kept in the URL
+* [ ] filters without JavaScript, through the server
+* [ ] says when a country has no Parks
+* [ ] shows every country for a country it does not know
+* [ ] "Load more" appends the next page, then goes
+* [ ] starts again from the first page when the country changes
+* [ ] says when more Parks could not be loaded, and tries again
+* [ ] passes axe in ${colorScheme} on ${path}
+
+### `apps/website/e2e/parks.spec.ts`
+
+* [ ] sits inside the shell, with its record on the sheet
+* [ ] shows breadcrumbs, the placeholder, the name, then each section, in that order
+* [ ] shows Partial Dates at their own precision, unpadded, in the order saved
+* [ ] says under the name what the Park is now and since when
+* [ ] says when a Park has nothing recorded yet
+* [ ] is not found inside the shell when the Park does not exist
+* [ ] passes axe in ${colorScheme} for the ${which} Park
+
+### `apps/website/e2e/passkeys.spec.ts`
+
+* [ ] a passkey added in settings is listed, and signs you in
+* [ ] signing in with a passkey goes back where you were
+* [ ] a removed passkey no longer signs you in
+* [ ] the same passkey cannot be added twice
+* [ ] sign-up offers no passkey, and none can be added without signing in
+* [ ] settings with a passkey passes axe in ${colorScheme}
+
+### `apps/website/e2e/pending-revisions.spec.ts`
+
+* [ ] a save in review says it awaits review, on the sheet, and changes nothing anyone sees
+* [ ] a Park created in review waits in Your Revisions
+* [ ] a Contributor withdraws a Pending Revision from Your Revisions
+* [ ] Your Revisions shows each save, newest first, with its state
+* [ ] the sheet notice and Your Revisions pass axe
+
+### `apps/website/e2e/review-standing.spec.ts`
+
+* [ ] a Moderator promotes a Contributor from their profile, whose next save goes live, then Demotes them, whose next is Pending
+* [ ] an Admin sees Promote on a profile in review, but not on their own; a reader and a Contributor see neither
+* [ ] a profile’s Demote dialog passes axe
+
+### `apps/website/e2e/review.spec.ts`
+
+* [ ] Review is linked only for Trusted Contributors and above, who see Pending Revisions without Accept
+* [ ] a Moderator sees an edit before, proposed and now, and Accepts it, skipping a field changed since
+* [ ] Accepting a new Park makes it public
+* [ ] a Trusted Contributor Rejects a Pending Revision with a reason, which its author sees
+* [ ] a Moderator can’t Accept their own Revision, but can Withdraw it
+* [ ] the Recent tab lists Accepted edits, and Rejecting one sets it back
+* [ ] a Moderator Rejecting an Accepted creation removes the Park, whose page says so
+* [ ] removing a Park Rejects its Pending Revisions with it, leaving none to review
+* [ ] Rejecting an Accepted edit leaves a field changed since
+* [ ] a Moderator Rejects then Demotes a Contributor from Recent, so their next save is Pending
+* [ ] a Moderator isn’t offered Demote on their own Revision
+* [ ] a Revision Accepted from Pending shows on Recent, ready to Reject
+* [ ] a Moderator promotes a Contributor, whose Pending Revisions stay Pending while their next save goes live
+* [ ] a Moderator isn’t offered Promote on their own Revision
+* [ ] the Rejected tab lists Rejections, by whom, when and why, offering nothing to do
+* [ ] a Park Deleted by an Admin is on the Rejected tab as Deleted, with its reason and no changes
+* [ ] the Pending, Recent and Rejected tabs pass axe and never scroll sideways
+
+### `apps/website/e2e/roles.spec.ts`
+
+* [ ] an Admin makes a Contributor a Moderator, who moderates from their next request, then back again
+* [ ] a Moderator sees who changed a role but no role select, and an Admin none on their own profile
+* [ ] a profile’s role select and its lowering dialog pass axe
+
+### `apps/website/e2e/settings.spec.ts`
+
+* [ ] the account menu shows your avatar's initial, username and email, then Your profile, Settings and Sign out
+* [ ] before onboarding, the account menu offers only Sign out
+* [ ] settings shows your username, and changing it shows the new one
+* [ ] a broken or taken username is refused beside the field
+* [ ] changing your password: the new one signs in, the old one stops working
+* [ ] sign out everywhere ends every session, in other browsers too
+* [ ] deleting your account explains what happens first, and Cancel keeps it
+* [ ] deleting your account signs you out everywhere, and its email no longer signs in
+* [ ] a session made over a day ago must sign in again before deleting, then can
+* [ ] before onboarding, or part way through a deletion, the welcome page deletes your account
+* [ ] signed out, settings sends you to sign in, then back
+* [ ] before onboarding, settings sends you to the welcome page
+* [ ] the open account menu passes axe in ${colorScheme}
+* [ ] settings passes axe in ${colorScheme}
+* [ ] the delete dialog passes axe in ${colorScheme}
+* [ ] settings never scrolls sideways, and its targets are 44px
+
+### `apps/website/e2e/shell.spec.ts`
+
+* [ ] sits inside the shell
+* [ ] passes axe in ${colorScheme}
+* [ ] the not found page answers 404 and leads home
+* [ ] the theme follows the operating system
+* [ ] the skip link moves focus to the sheet
+
+### `apps/website/e2e/terms.spec.ts`
+
+* [ ] opening /parks/new on old terms asks for the new ones, then returns to it
+* [ ] a pencil on a Park's sheet on old terms asks for the new ones in place, then opens its editor
+* [ ] cancelling the terms leaves the sheet as it was, and asks again next time
+* [ ] a save refused for terms that changed since the page loaded asks for them, then saves the edit as it was
+* [ ] a username change on old terms asks for the new ones, then changes it
+* [ ] someone on the current terms is never asked for them
+* [ ] asking for the new terms passes axe
