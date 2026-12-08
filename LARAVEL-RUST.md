@@ -27,6 +27,14 @@ Parity with Laravel PHP, so there's precedent and a good chance of acceptance. O
 
 * **SMTP mail transport:** Laravel PHP's default mailer is SMTP; Laravel Rust bundles only Resend, SES and log. Needed for Mailpit locally and plain SMTP providers. Upstream issue #500 already open.
 * **`migrate --isolated`:** Laravel PHP takes a lock so only one server migrates at a time; Laravel Rust's `migrate` takes none. Needed to keep ADR 0017's "migrate on start". Related: #464 (open) asks for a public `Migrator` API, which would let us lock and migrate at boot ourselves.
+* **Configurable SSR address (`INERTIA_SSR_URL`):** Laravel PHP has `inertia.ssr.url`; Laravel Rust hard-codes `http://127.0.0.1:13714` (`laravel-rust-http` 0.2.0 `src/inertia/mod.rs:981-986`) though the underlying `inertia-laravel-rust` already has `.url()`. Needed so the SSR service can be its own container.
+* **Truncation test mode:** Laravel PHP has `DatabaseTruncation` beside `RefreshDatabase`; Laravel Rust only wraps each test in one uncommitted transaction, so locking and concurrency can't be tested.
+* **`refresh_database` for every connection:** other connections to the same database (our `read_only`) aren't pointed at the test copy (`refresh.rs:74-80`).
+
+Other repos:
+
+* **`ivanfuhr/laravel-rust-typegen`:** support `laravel-rust` 0.2 (one line; drafted in the spike).
+* **`rivervo/laravel-passkey`:** none needed. The throttle is a config setting (`passkeys.throttle`, default `throttle:6,1`), so we raise it ourselves; the `i64` user key matches Postgres `bigint`.
 
 Proposals beyond PHP parity (no precedent, so build in the app first, then offer working code via an upstream issue; may land better as a separate crate):
 
@@ -66,7 +74,7 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
     * Caveats: 2 days old, 2 authors, 0 stars, 67 downloads; tests run on SQLite only; no autofill/conditional UI; user verification and resident key hard-coded to "required"; needs `laravel-rust` 0.2.
     * Postgres: all 27 tests pass on Postgres 17 with a one-line test-harness change (`TEST_DATABASE_URL`); see `docs/research/laravel-passkey-postgres.md`. PR candidate: that change plus a SQLite + Postgres CI matrix.
     * Code review (`docs/research/laravel-passkey-review.md`, key lines spot-checked): ceremony sound, checks delegated to `webauthn-rs-core`, no `unsafe`/TODOs/request-path unwraps. Session ID: `auth.login` regenerates it (`laravel-rust-http` 0.2.0 `src/auth/guard.rs:617,690`), so no fixation issue. Fix: user-handle secret falls back to `APP_KEY` then empty string (`config.rs:130-135`); options route throttled 6/min (`provider.rs:170`), too low for autofill page loads. Low: no server-side challenge expiry, login and confirm share a challenge key, delete unthrottled.
-    * Autofill: already works end to end. Server returns empty `allowCredentials`; `@laravel/passkeys` 0.4.1 supports `mediation: 'conditional'`. Our side: `autocomplete="username webauthn"` plus one option. Only gap is the throttle above. PR candidate (S): docs + test for autofill, and a separate throttle for the options route.
+    * Autofill: already works end to end. Server returns empty `allowCredentials`; `@laravel/passkeys` 0.4.1 supports it via `usePasskeyVerify({ autofill: true })`. Our side: `autocomplete="username webauthn"` plus one option. Only gap is the throttle above. PR candidate (S): docs + test for autofill, and a separate throttle for the options route.
     * Before shipping: pin with an exact `=x.y.z` (our convention for all deps), read `src/` (challenge storage, user handle, unwraps), run its tests against Postgres, try autofill. Contribute fixes upstream to it.
   * Magic links: our own, `url::temporary_signed_route` + `auth.login`.
   * Sign out everywhere: our own `session_version` on the user, checked by middleware.
@@ -78,4 +86,17 @@ None left from grilling (2026-12-06). Settled by the spike or at handoff:
 
 * `laravel-rust` 0.2.0 recheck: `docs/research/laravel-rust-0.2-recheck.md`. `migrations!` must be declared at module level. Recheck the latest release at handoff.
 * Parity checklist: generated from the finished `main` at handoff.
-* Upstream proposals to raise (not blocking): native Postgres enums, composite keys (#499), compile-checked queries.
+* Upstream proposals to raise (not blocking): native Postgres enums, composite keys (#499), column types in model metadata, `JsonSchema` for `Uuid`.
+
+## Spike results (2026-12-08)
+
+Every check passed; nothing blocks the port. Code and findings: branch `prototype/laravel-rust`, `SPIKE.md`. Decisions it settled:
+
+* **Table names:** plural, by Laravel convention (`parks`, `revisions`).
+* **SSR:** fork Laravel Rust via `[patch]` with the `INERTIA_SSR_URL` PR, so app and SSR are two separate Dokploy services. The SSR bundle needs `ssr.noExternal: true`; the image needs `ca-certificates`.
+* **Lint and format:** Biome, replacing the starter kit's `vp check`. Vite Plus stays for `vp build` and `vp test`. A deliberate exception to the time-traveller principle.
+* **API docs:** `/docs/api` public in production.
+* **Page props and API responses:** dedicated view structs (Laravel's API Resource pattern), never models.
+* **`users.id`:** `i64` (`bigint`), required by `laravel-passkey`. Public IDs stay UUIDv7 (ADR 0008).
+* **Passkey autofill:** `usePasskeyVerify({ autofill: true })` with `autocomplete="username webauthn"`; raise `passkeys.throttle`.
+* **`cn`:** keep the npm package `cn` (exact pin), as today.
