@@ -36,7 +36,7 @@ Other repos:
 * **`ivanfuhr/laravel-rust-typegen`:** support `laravel-rust` 0.2 (one line; drafted in the spike).
 * **`rivervo/laravel-passkey`:** none needed. The throttle is a config setting (`passkeys.throttle`, default `throttle:6,1`), so we raise it ourselves; the `i64` user key matches Postgres `bigint`.
 
-Proposals beyond PHP parity (no precedent, so build in the app first, then offer working code via an upstream issue; may land better as a separate crate):
+Proposals beyond PHP parity (no precedent, so build in the app first, then the maintainer offers working code upstream; may land better as a separate crate):
 
 * **Magic links:** signed-URL sign-in. Not in Laravel PHP core either.
 * **Revoke all sessions without a password:** Laravel PHP's `logoutOtherDevices` needs the password, which passwordless (passkey/magic-link) users don't have. Frame it as a Laravel-style API, not a Better Auth port.
@@ -65,7 +65,7 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
 * **Deploy:** one image, two Dokploy services: the app and the Inertia SSR process.
 * **Tests:** Laravel Rust HTTP tests replace the axum/sqlx tests; Vitest and Playwright + axe stay. Each ticket ports its existing test cases one for one.
 * **OpenAPI:** `laravel-openapi` (Scramble port), replacing utoipa. **Page types:** `laravel-rust-typegen`, after a PR adding 0.2 support (use our fork via `[patch]` until merged). Fallbacks: utoipa, hand-written types. See `docs/research/laravel-rust-openapi-typegen.md`.
-* **Upstream gaps:** where Laravel PHP has the feature, fix it in a fork used via Cargo `[patch]` pinned to a commit, open the PR, return to the release once merged. Otherwise work around it in the app.
+* **Upstream gaps:** where Laravel PHP has the feature, fix it in a fork used via Cargo `[patch]` pinned to a commit, one branch per fix for the maintainer to open as a PR by hand, return to the release once merged. Otherwise work around it in the app.
 * **Two database roles kept:** a read/write role for the app and a read-only role for the public API. Laravel Rust supports named connections with their own credentials (`docs/database.md:971`) and `db::using_connection` runs a whole future on one (`docs/database.md:901`), so API-group middleware can run every `/api` request on the read-only connection. Local, no upstream change needed.
 
 * **Auth: Laravel Rust's native auth, not Better Auth.** Drops the Node auth service and the JWT bridge; fits "as if built in Laravel from the start". better-auth-rs ruled out.
