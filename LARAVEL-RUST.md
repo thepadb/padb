@@ -5,7 +5,7 @@ PADB is being ported to Laravel Rust. Decided 2026-12-07: port now, then build e
 ## Plan
 
 * **Freeze:** `main` at `a9e6cfc` (#105 done, nothing in progress). No other work proceeds until the port is done.
-* **Order:** spike, then `/to-spec`, then `/to-tickets` on GitHub.
+* **Order:** spike, then `/to-spec`, then `/to-tickets` on GitHub. Spec: #157; children #158 to #161; slices #162 to #173 under #159.
 * **Issues:** an umbrella Laravel Rust port issue with four children, in order:
   1. Update documentation (AGENTS.md, time-traveller ADR rewrites, Devin's onboarding docs, PR rules for the port branch).
   2. Port: a parent with as many tracer-bullet vertical slices as needed. Each slice covers the whole stack: migration, model, page, `/api/v1` endpoint, console command, ported tests.
