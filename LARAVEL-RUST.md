@@ -23,7 +23,7 @@ PADB is being ported to Laravel Rust. Decided 2026-12-07: port now, then build e
 
 ## Upstream PRs to Laravel Rust
 
-Parity with Laravel PHP, so there's precedent and a good chance of acceptance. Open an issue upstream to agree the design before each PR.
+Parity with Laravel PHP, so there's precedent and a good chance of acceptance. Each fix sits on its own branch in our fork; the maintainer opens the PR by hand. Agents never post upstream (no issues, PRs or comments).
 
 * **SMTP mail transport:** Laravel PHP's default mailer is SMTP; Laravel Rust bundles only Resend, SES and log. Needed for Mailpit locally and plain SMTP providers. Upstream issue #500 already open.
 * **`migrate --isolated`:** Laravel PHP takes a lock so only one server migrates at a time; Laravel Rust's `migrate` takes none. Needed to keep ADR 0017's "migrate on start". Related: #464 (open) asks for a public `Migrator` API, which would let us lock and migrate at boot ourselves.
