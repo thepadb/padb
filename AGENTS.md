@@ -6,6 +6,8 @@ Guidance for AI agents working in this repo.
 
 Parks & Attractions Database (PADB): an open, community-edited database of parks, rides and attractions with a public API. See [README](README.md).
 
+PADB is one Laravel Rust app (ADR 0001). It is being built on the `laravel-rust` branch, the default branch until the port is finished; start with the [port guide](docs/port/README.md), which says how the port works and is deleted with the old stack at Finalise.
+
 ## Domain
 
 * Use the terms in [GLOSSARY.md](GLOSSARY.md) exactly, in code and docs.
@@ -14,39 +16,115 @@ Parks & Attractions Database (PADB): an open, community-edited database of parks
 
 ## Stack
 
-* Website: TanStack Start (TypeScript) in `apps/website`, with Better Auth for accounts (ADR 0013), styled with Tailwind and shadcn/ui on Base UI (ADR 0019)
-* Website tests: Vitest for units, Playwright with axe for pages
-* API: Rust in `apps/api`: axum, sqlx (compile-checked SQL and migrations, no ORM), utoipa for the OpenAPI spec
-* Database: PostgreSQL on the `postgis/postgis` image (ADR 0015)
-* API client: generated from the OpenAPI spec with openapi-typescript and openapi-fetch, in `packages/`
-* Tooling: Cargo workspace, pnpm workspace, `just` for shared commands, Biome for JS/TS/JSON lint and format
-* Deploys: GitHub Actions builds images, pushes to GHCR; Dokploy deploys them
+One Laravel Rust app (ADR 0001), serving pages, the public API and console commands from one binary:
+
+* **Framework:** Laravel Rust (`laravel-rust`, `=0.2.0`, with the `database-postgres` feature), with small stand-ins in the app, and a small fork where the app can't fill a gap itself (ADR 0022).
+* **Pages:** Inertia v3 with React and TypeScript, rendered on the server by an Inertia SSR service (ADR 0026); shadcn/ui on Base UI, styled with Tailwind v4 (ADR 0019).
+* **Data:** PostgreSQL on the `postgis/postgis` image (ADR 0015), through Laravel Rust's Eloquent models and query builder, saves included, with schema-builder migrations (ADR 0024). Two database roles: the app's, and a read-only one for the public API (ADR 0020).
+* **Accounts:** Laravel Rust's own session auth, passkeys through `laravel-passkey` (`=0.2.0`) with the `@laravel/passkeys` client (`0.4.1`), and our own magic links (ADR 0013). A Contributor is a row in `users`; the public API sees only its public columns (ADR 0021).
+* **Public API:** Laravel's API route group at `/api/v1`, read-only (ADR 0014), described by `laravel-openapi` (`=0.2.0`), with docs at `/docs/api` (ADR 0025).
+* **Types:** page props and API responses are view structs, never models; `laravel-rust-typegen` (`=0.2.0`, through our fork) generates their TypeScript (ADR 0025). Both generators share `schemars` (`=1.2.1`).
+* **Mail:** SMTP, through the app's own transport (a stand-in until Laravel Rust has one, ADR 0022) (built on `lettre`, `=0.11.21`); Mailpit catches it locally.
+* **Frontend tooling:** Vite Plus (`vite-plus`, `1.8.0`) for the dev server, building (`vp build`) and Vitest (`vp test`); Biome (`@biomejs/biome`, `2.6.8`) for lint and format, not `vp check` (ADR 0023); pnpm, at the version pinned in `package.json`.
+* **Tests:** Laravel Rust HTTP tests in `tests/` for pages, forms, auth and `/api/v1`; Vitest for pure TypeScript; Playwright with axe for pages in a browser.
+* **Deploys:** GitHub Actions builds one image and pushes it to GHCR; Dokploy runs it as two services, the app and SSR (ADR 0026). See [Deploys](#deploys).
+
+**Exact pins:** every Rust and npm dependency is pinned exactly: `=x.y.z` in `Cargo.toml`, a bare `x.y.z` in `package.json`, never `^`, `~` or a bare major. Forks are pinned to a commit. Every dependency, not only those named above, is pinned to the exact version the spike's lockfiles resolved (branch `prototype/laravel-rust`, `spike/Cargo.lock` and `spike/package-lock.json`), unless a newer release is deliberately chosen; Biome is the exception, at the repo's current pin. The spike's own `^` ranges in `spike/Cargo.toml` and `spike/package.json` are not to be copied.
+
+**Being removed:** the old stack (a separate Rust API in `apps/api`, a website in `apps/website`, a generated client in `packages/`, their CI and their `just` recipes) stays in the repo only until Finalise deletes it. Don't build on it or change it; read it, and the old app at the freeze commit, only to port behaviour (see the [port guide](docs/port/README.md)).
 
 Do not introduce other major dependencies without an issue agreeing the choice.
 
 ## Layout
 
+The standard Laravel Rust layout, at the repo root:
+
 ```
-apps/api        Rust API
-apps/website    TanStack Start site
-packages/       Shared code
-docs/agents/    Docs for agents
+src/app.rs              Application setup: migrations, auth, providers, routing, middleware
+src/routes/             web.rs (pages and forms), api.rs (the public API, /api/v1)
+src/http/handlers/      Request handlers by resource; api/ for the public API
+src/http/middleware/    Middleware, e.g. HandleInertiaRequests, the read-only connection
+src/models/             Models, their save functions, factories and policies
+src/config/             Configuration, e.g. database connections
+src/console/            Console commands
+database/migrations/    Schema-builder migrations
+resources/js/pages/     Inertia React pages
+resources/js/components/ Shared components; ui/ holds shadcn/ui (ADR 0019)
+resources/js/generated/ Generated by laravel-rust-typegen; never edit by hand
+resources/css/app.css   Design tokens and Tailwind
+resources/views/        The root view and mail templates
+tests/                  Rust HTTP and unit tests
+e2e/                    Playwright and axe specs
+db/roles.sql            Database roles, run as the superuser (ADR 0020)
+docs/adr/               Decisions
+docs/agents/            Docs for agents
+docs/port/              The port guide, deleted at Finalise
+apps/, packages/        The old stack, being removed
 ```
+
+## Commands
+
+These are the commands the app is built and checked with, as in the Laravel Rust scaffold. Today's `justfile` still holds only the old stack's recipes: #163 (Skeleton and shell), the slice that adds the app, adds `just` recipes wrapping these and updates this section to name them.
+
+```sh
+docker compose up -d                     # local Postgres (PostGIS image) and Mailpit
+pnpm install                             # JS dependencies
+pnpm run dev                             # the app (rebuilt on change), its queue worker and Vite together
+cargo run -- migrate                     # apply migrations; `cargo run -- list` lists every console command
+cargo run -- route:list                  # list routes
+cargo run -- typegen:generate            # regenerate resources/js/generated; add --check to fail when out of date
+cargo run -- openapi:export              # write the public API's OpenAPI document
+cargo test                               # Rust HTTP and unit tests; each test gets its own database copy
+pnpm exec vp test                        # Vitest
+pnpm exec playwright test                # Playwright with axe, against the built app with SSR
+cargo fmt                                # format Rust; `cargo fmt --check` only checks
+cargo fmt --check && cargo clippy --all-targets -- -D warnings   # Rust format and lint checks
+pnpm exec biome check .                  # lint and format check; --write to fix
+pnpm exec tsc --noEmit                   # TypeScript check
+pnpm exec vp build && pnpm exec vp build --ssr   # client assets and the SSR bundle
+node bootstrap/ssr/app.js                # the SSR server, on port 13714
+```
+
+Never run `vp check` (ADR 0023). If the `laravel` CLI is installed, `laravel <command>` is the same as `cargo run -- <command>`.
+
+## Deploys
+
+* **Staging:** each push to the default branch runs CI, pushes the image to GHCR tagged `staging` and with the commit SHA, then calls the Dokploy deploy webhook in the `DOKPLOY_WEBHOOK_URL` repository secret to deploy https://staging.thepadb.org. Sign-ups stay closed there (`SIGNUPS_OPEN` unset) until review of Revisions exists (#29).
+* **Each environment's settings** are its own: `PASSKEY_RP_ID` is its exact host (`staging.thepadb.org`, `thepadb.org`), set once, since changing it strands every passkey already made (ADR 0013).
+* **Releasing** to https://thepadb.org:
+  1. Tag a commit that is already on staging and push the tag: `git tag v1.2.0 <sha> && git push origin v1.2.0`. The release workflow stops if the commit has no image, i.e. it never reached staging.
+  2. Approve the run in the `production` environment (the run's page on GitHub, "Review deployments"). It then tags that commit's image `production` without rebuilding it and calls the webhook in the `production` environment's `DOKPLOY_PRODUCTION_WEBHOOK_URL` secret.
+  3. Once Dokploy has deployed, check https://thepadb.org; the footer's commit link names the tagged commit.
+* **Admin commands in production:** run the app's console commands, such as setting a role or banning a Contributor, inside the app service's container, which already has `DATABASE_URL`: `docker exec <app container> <app binary> <command>` (find the container with `docker ps`). Call the binary directly rather than through `cargo run`, which the image doesn't have.
 
 ## UI
 
 Follow the [design guide](docs/agents/design.md) for any UI work: tokens, the shell, no raw colours, and the accessibility bar.
 
+## Laravel Rust
+
+* Read the installed framework's docs before using an API; never guess Laravel Rust from Laravel PHP or from other Rust frameworks. The scaffold's agent skills (`.agents/skills/`, which arrive with the app in #163) say where they are, and the spike has a copy (`spike/.agents/skills/` on branch `prototype/laravel-rust`).
+* Do it the Laravel way. Where Laravel Rust lacks something, fill it in the app through its public API, as a stand-in shaped like the upstream feature; fork only where the app can't; where Laravel PHP lacks it too, build it the Laravel way in the app. Never block on upstream, and never post upstream yourself: no issues, PRs or comments (ADR 0022).
+
 ## Git workflow
 
 * Every change starts from a GitHub issue.
 * Branch name: `<issue>-<short-slug>`, e.g. `12-park-schema`.
-* Work on every issue in its own worktree; never branch in the main checkout, which stays on `main` (`just cleanup` cannot delete a branch checked out there).
+* Work on every issue in its own worktree; never branch in the main checkout, which stays on the default branch (`just cleanup` cannot delete a branch checked out there). During the port that is `laravel-rust`; it returns to `main` at Finalise.
 * Worktree name: `<issue>` only, e.g. `.claude/worktrees/12`, or `<issue>-prototype` for a prototype. Never put the slug in the worktree name; `just cleanup` relies on this.
 * Commit messages: `<issue>: <summary under 80 chars>`, then a normal body.
 * PR title: `<issue>: <title>`. Body must include `Closes #<issue>`.
 * Merge by **rebase only**. Squash and merge commits are disabled. Keep history linear.
-* Never commit directly to `main`.
+* Never commit directly to `main` or `laravel-rust`; a ruleset on both requires PRs and linear history and forbids force pushes and deletion.
+
+### During the port
+
+* `main` is frozen at `a9e6cfc` until Finalise fast-forwards it. Nothing targets `main`.
+* The main checkout stays on `laravel-rust`, the default branch, not `main`; switch it back to `main` at Finalise.
+* Branch from `origin/laravel-rust`, and open every PR against `laravel-rust`.
+* `laravel-rust` is the default branch, so `Closes #<issue>` in a PR's body closes the issue when the PR merges. Link each PR to its issue that way, and once it merges, check the issue closed; only if it didn't, close it by hand with a comment naming the PR.
+* `just cleanup` checks for commits missing from `origin/main`, so it refuses slice branches; see the [port guide](docs/port/README.md) for removing a merged slice's worktree.
+* `staging.thepadb.org` deploys `laravel-rust`; `thepadb.org` stays undeployed until Finalise.
 
 ## Agent skills
 
