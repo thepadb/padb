@@ -1,0 +1,12 @@
+# Pages render on the server, in a service of their own
+
+Every page is rendered on the server first, with Inertia's server-side rendering, so it arrives as HTML, loads fast and works before JavaScript runs (for example the Park list's Country filter, a plain GET form until the page hydrates). A Node process runs the SSR bundle (`bootstrap/ssr/app.js`, built by `vp build --ssr`), and the app asks it for each page's first load; if it is down, the page still answers and renders in the browser. Titles and meta tags are set on the server with Laravel Rust's `head::merge`, not Inertia's `<Head>`. The title template and default meta tags are configured once, in `with_head`, since without them every title ends "· Laravel" ("Alton Towers · Laravel").
+
+The app and SSR are one Docker image, run as two services in Dokploy:
+
+* **The image** holds the app's binary, the built assets (`public/`), the SSR bundle, the views (`resources/views/`), `storage/`, Node to run the bundle, and `ca-certificates`, without which the SSR client and SMTP over TLS fail. The bundle is built with `ssr: { noExternal: true }` in `vite.config.ts`, so it carries its npm packages and the image needs no `node_modules`.
+* **The app service** migrates (ADR 0017), then serves.
+* **The SSR service** runs `node bootstrap/ssr/app.js`. The app finds it at `INERTIA_SSR_URL`, a setting our fork of Laravel Rust adds as Laravel PHP has `inertia.ssr.url` (ADR 0022); Laravel Rust 0.2 always calls `http://127.0.0.1:13714`.
+* Postgres has a healthcheck, and both services restart (`unless-stopped`), since the app can start before Postgres accepts connections.
+
+We chose rendering on the server over rendering only in the browser because pages must work without JavaScript and appear without a flash of empty shell. We chose two services over one container running both processes, which needs a supervisor and restarts both when either fails, and over SSR sharing the app's network namespace, which ties it to a single app container.
