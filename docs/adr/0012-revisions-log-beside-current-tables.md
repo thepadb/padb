@@ -1,8 +1,8 @@
 # Current tables hold accepted data; Revisions are a typed log beside them
 
-Each record type has ordinary tables holding only its current, accepted state (`park`, `area`, `park_status_history`...), so reads, filters and constraints are plain SQL. Every save also writes one row to a single `revision` table in the same transaction: one save of one record, including its Areas, with creation as the first Revision. We rejected event sourcing (Revisions as the only truth, tables rebuilt by replay) because every read model, migration and fix would have to replay history, and we rejected snapshot tables per record type because every schema change would be made twice.
+Each record type has ordinary tables holding only its current, accepted state (`parks`, `areas`, `park_names`...), so reads, filters and constraints are plain SQL. Every save also writes one row to a single `revisions` table in the same transaction: one save of one record, including its Areas, with creation as the first Revision. We rejected event sourcing (Revisions as the only truth, tables rebuilt by replay) because every read model, migration and fix would have to replay history, and we rejected snapshot tables per record type because every schema change would be made twice.
 
-`revision.changes` is JSONB holding only the fields that changed, each as `{ "from": ..., "to": ... }`; list fields hold `added`, `removed` and `changed` by ID. It is typed in Rust (one serde struct per record type, read through sqlx's `Json<T>`), never free-form, and carries a `schema_version` so old Revisions still decode after fields are renamed.
+`revisions.changes` is JSONB holding only the fields that changed, each as `{ "from": ..., "to": ... }`; list fields hold `added`, `removed` and `changed` by ID. It is typed in Rust (one serde struct per record type, read through the model's `Json<T>` column, ADR 0024), never free-form, and carries a `schema_version` so old Revisions still decode after fields are renamed.
 
 ## Saving lists
 
@@ -10,7 +10,7 @@ Lists without their own IDs (Status History, Name History) are saved whole: the 
 
 ## Review states
 
-State is derived from who accepted and rejected a Revision, never written: `revision.state` is a generated column working it out, so every query reads it the same. CHECK constraints allow only these combinations:
+State is derived from who accepted and rejected a Revision, never written: `revisions.state` is a generated column working it out, so every query reads it the same. CHECK constraints allow only these combinations:
 
 | `accepted_at` | `rejected_at` | State |
 |---|---|---|
@@ -27,7 +27,7 @@ Rejecting an Accepted Revision sets its fields back to their values before it, e
 
 ## Removed IDs
 
-There is no tombstone table; the API works out what an ID means from what exists:
+There is no tombstone table; the app works out what an ID means from what exists:
 
 1. A current row: return it.
 2. A Merge redirect: `301` to the survivor (ADR 0003).

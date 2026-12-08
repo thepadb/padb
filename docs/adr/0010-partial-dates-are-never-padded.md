@@ -7,10 +7,10 @@ In the database a Partial Date is two columns: its first possible day and its pr
 Point-in-time queries answer definitively where the known dates allow, and otherwise return `null` with every Status that could apply, rather than guessing or returning nothing. For example, Nemesis was operating from 1994-03-19, refurbishing from some point in 2022 and operating again from 2024-03-16:
 
 ```json
-GET /v1/rides/{id}/status?on=2023-06-01
+GET /api/v1/rides/{id}/status?on=2023-06-01
 { "on": "2023-06-01", "status": "refurbishing" }
 
-GET /v1/rides/{id}/status?on=2022-06-15
+GET /api/v1/rides/{id}/status?on=2022-06-15
 { "on": "2022-06-15", "status": null, "possible": ["operating", "refurbishing"] }
 ```
 

@@ -1,0 +1,9 @@
+# One repo, one Laravel Rust app; only it touches the data
+
+PADB is one Laravel Rust app in one repo. It compiles to one binary, with its migrations embedded (ADR 0017), that serves the pages, the public API and the console commands; a Node process beside it renders pages on the server (ADR 0026). Pages are React components rendered through Inertia from Laravel Rust routes (`src/routes/web.rs`). The public, read-only API is Laravel's API route group at `/api/v1` (`src/routes/api.rs`, ADR 0014). Saves no person makes, such as seeding and imports, are console commands (`src/console/`).
+
+Only the Rust side touches domain data or holds domain rules: models and their save functions (ADR 0024), validation, and the checks for roles, bans, the contributor terms and Locks. React pages show what the server gives them and send forms back; they never decide a rule the server must enforce. A rule is written once, so every way in (a page, the API, a console command) meets the same one. Pages and the API both send view structs, never models (ADR 0025). Accounts and Contributors are one table, `users`, in the same app (ADR 0013, ADR 0021).
+
+We chose one app over a separate API with a website in front of it, which would make every feature cross a private write API and a token bridge between two auth systems, and so be built twice. The public API stays a product in its own right, with its own routes, its own HTTP tests and its own documented shapes (ADR 0014).
+
+We chose Laravel Rust because it brings routing, models, migrations, auth, mail, queues and Inertia under one set of conventions, so the app is built the Laravel way; where it falls short, ADR 0022 says what to do. The cost is a young framework, still 0.x, whose minor versions may change its API: every dependency is pinned exactly, and each new release is checked before upgrading.
