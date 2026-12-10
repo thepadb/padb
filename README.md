@@ -26,7 +26,7 @@ One [Laravel Rust](https://laravel.com/rust/docs) app serves the website, the pu
 
 ```
 src/            The app: routes, handlers, models, console commands
-database/       Migrations
+database/       Migrations and seeders
 resources/      Pages, components, styles and views
 tests/          Rust HTTP and unit tests
 e2e/            Playwright and axe tests
@@ -47,7 +47,7 @@ just laravel-key
 just laravel-dev
 ```
 
-Copy `.env.example` and generate the app key only on first setup. Keep the key private. `just laravel-install` installs the JavaScript dependencies and Chromium. `just laravel-dev` starts Postgres and Mailpit, applies migrations, then runs the app, queue worker and Vite. Open [PADB](http://localhost:8000), [Mailpit](http://localhost:8025) or the [component playground](http://localhost:8000/dev/components).
+Copy `.env.example` and generate the app key only on first setup. Keep the key private. `just laravel-install` installs the JavaScript dependencies and Chromium. `just laravel-dev` starts Postgres and Mailpit, applies migrations, then runs the app, queue worker and Vite. Run `just laravel-env cargo run -- db:seed` to load demo Parks. Open [PADB](http://localhost:8000), the [API docs](http://localhost:8000/docs/api), [Mailpit](http://localhost:8025) or the [component playground](http://localhost:8000/dev/components).
 
 Keep both database URLs in `.env`: the app uses `DATABASE_URL`, while the public API uses the separate `DB_READ_ONLY_URL`. If you change the Postgres port, set `DB_PORT` and update both URLs.
 

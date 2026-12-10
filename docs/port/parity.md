@@ -157,9 +157,9 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/name_constraints.rs`
 
-* [ ] blank_park_names_are_refused
-* [ ] blank_names_are_refused_in_name_history
-* [ ] blank_area_names_are_refused
+* [x] blank_park_names_are_refused
+* [x] blank_names_are_refused_in_name_history
+* [x] blank_area_names_are_refused
 
 ### `apps/api/tests/name_history_migration.rs`
 
@@ -169,13 +169,13 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/openapi.rs`
 
-* [ ] spec_lists_only_public_routes
-* [ ] internal_spec_lists_only_internal_routes
-* [ ] internal_spec_says_contributor_routes_need_a_token
-* [ ] internal_spec_describes_what_a_save_sends
-* [ ] neither_port_serves_the_internal_spec
-* [ ] docs_page_is_served
-* [ ] internal_router_serves_no_docs
+* [x] spec_lists_only_public_routes
+* ~~internal_spec_lists_only_internal_routes~~ (no Internal API; writes go through Inertia web routes, ADR 0014)
+* ~~internal_spec_says_contributor_routes_need_a_token~~ (no Internal API or bearer tokens; web routes use Laravel Rust session auth, ADR 0013)
+* ~~internal_spec_describes_what_a_save_sends~~ (no Internal API; page props and saves are typed by `laravel-rust-typegen`, ADR 0025)
+* ~~neither_port_serves_the_internal_spec~~ (single app with one public OpenAPI document)
+* [x] docs_page_is_served
+* ~~internal_router_serves_no_docs~~ (no separate internal router)
 
 ### `apps/api/tests/park_revisions.rs`
 
@@ -192,9 +192,9 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/parks.rs`
 
-* [ ] created_park_is_readable_with_no_resort
-* [ ] unknown_park_is_not_found
-* [ ] malformed_park_id_is_a_client_error
+* [x] created_park_is_readable_with_no_resort
+* [x] unknown_park_is_not_found
+* [x] malformed_park_id_is_a_client_error
 * [ ] creating_a_park_writes_one_accepted_revision_by_the_caller_and_one_change
 * [ ] nothing_is_written_when_the_park_fails
 * [ ] nothing_is_written_when_the_revision_fails
@@ -204,13 +204,13 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [ ] unknown_fields_are_refused
 * [ ] refusals_say_what_is_wrong_in_plain_words
 * [ ] names_are_saved_as_entered
-* [ ] write_routes_are_not_reachable_on_the_public_router
+* [x] write_routes_are_not_reachable_on_the_public_router (public `/api/v1` has only GET routes and uses the read-only role)
 
 ### `apps/api/tests/parks_areas.rs`
 
 * [ ] created_areas_get_uuidv7_ids_and_are_readable
-* [ ] a_park_saved_without_areas_has_none
-* [ ] areas_are_listed_by_name
+* [x] a_park_saved_without_areas_has_none
+* [x] areas_are_listed_by_name
 * [ ] an_area_keeps_its_id_when_renamed
 * [ ] areas_can_be_added_and_removed_in_one_save
 * [ ] sending_no_areas_removes_them_all
@@ -223,7 +223,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [ ] the_revision_lists_added_removed_and_changed_areas_by_id
 * [ ] saving_the_same_areas_changes_nothing
 * [ ] a_failed_area_save_writes_nothing
-* [ ] parks_are_listed_with_their_areas
+* [x] parks_are_listed_with_their_areas
 
 ### `apps/api/tests/parks_authors.rs`
 
@@ -243,25 +243,25 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/parks_list.rs`
 
-* [ ] no_parks_is_an_empty_last_page
-* [ ] parks_are_listed_as_they_are_read_one_by_one
-* [ ] paging_forwards_visits_every_park_once
-* [ ] a_full_last_page_has_no_next_cursor
-* [ ] pages_hold_50_parks_by_default
-* [ ] a_park_created_while_paging_is_visited_once
-* [ ] country_filter_lists_only_parks_in_that_country
-* [ ] country_with_no_parks_is_an_empty_list
-* [ ] invalid_cursors_are_refused
-* [ ] invalid_limits_are_refused
-* [ ] invalid_countries_are_refused
-* [ ] repeated_parameters_are_refused
-* [ ] the_largest_limit_is_allowed
-* [ ] docs_state_the_enforced_limits
+* [x] no_parks_is_an_empty_last_page
+* [x] parks_are_listed_as_they_are_read_one_by_one
+* [x] paging_forwards_visits_every_park_once
+* [x] a_full_last_page_has_no_next_cursor
+* [x] pages_hold_50_parks_by_default
+* [x] a_park_created_while_paging_is_visited_once
+* [x] country_filter_lists_only_parks_in_that_country
+* [x] country_with_no_parks_is_an_empty_list
+* [x] invalid_cursors_are_refused
+* [x] invalid_limits_are_refused
+* [x] invalid_countries_are_refused
+* [x] repeated_parameters_are_refused
+* [x] the_largest_limit_is_allowed
+* [x] docs_state_the_enforced_limits
 
 ### `apps/api/tests/parks_name_history.rs`
 
-* [ ] name_history_is_returned_in_the_saved_order_even_when_dates_are_not
-* [ ] partial_dates_are_returned_unpadded_or_null_when_unknown
+* [x] name_history_is_returned_in_the_saved_order_even_when_dates_are_not
+* [x] partial_dates_are_returned_unpadded_or_null_when_unknown
 * [ ] a_left_out_date_is_unknown
 * [ ] the_name_is_the_last_entry_of_the_name_history
 * [ ] a_rename_adds_an_entry_and_changes_the_name
@@ -273,7 +273,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [ ] inserting_an_entry_in_the_middle_renumbers_it
 * [ ] name_history_cannot_be_emptied
 * [ ] leaving_name_history_out_of_an_update_keeps_it
-* [ ] parks_are_listed_with_their_name_history
+* [x] parks_are_listed_with_their_name_history
 * [ ] creating_records_every_entry_as_added
 * [ ] the_revision_lists_added_removed_and_changed_entries
 * [ ] sending_the_same_name_history_changes_nothing
@@ -292,23 +292,23 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/parks_status_history.rs`
 
-* [ ] status_history_is_returned_in_the_saved_order_even_when_dates_are_not
-* [ ] partial_dates_are_returned_unpadded_or_null_when_unknown
+* [x] status_history_is_returned_in_the_saved_order_even_when_dates_are_not
+* [x] partial_dates_are_returned_unpadded_or_null_when_unknown
 * [ ] a_left_out_date_is_unknown
-* [ ] a_park_created_without_status_history_has_none
+* [x] a_park_created_without_status_history_has_none
 * [ ] creating_returns_the_status_history_as_read
 * [ ] inserting_an_entry_in_the_middle_renumbers_it
 * [ ] removing_an_entry_from_the_middle_records_only_that_entry
 * [ ] status_history_can_be_emptied
 * [ ] leaving_status_history_out_of_an_update_keeps_it
-* [ ] parks_are_listed_with_their_status_history
+* [x] parks_are_listed_with_their_status_history
 * [ ] creating_records_every_entry_as_added
 * [ ] creating_without_status_history_records_none
 * [ ] the_revision_lists_added_removed_and_changed_entries
 * [ ] sending_the_same_status_history_changes_nothing
 * [ ] unreadable_status_history_is_refused
 * [ ] malformed_partial_dates_are_refused
-* [ ] leap_days_are_partial_dates
+* [x] leap_days_are_partial_dates
 * [ ] nothing_is_written_when_the_status_history_fails
 
 ### `apps/api/tests/parks_update.rs`
@@ -329,9 +329,9 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/partial_date_constraints.rs`
 
-* [ ] canonical_partial_dates_are_stored
-* [ ] non_canonical_partial_dates_are_refused
-* [ ] negative_positions_are_refused
+* [x] canonical_partial_dates_are_stored
+* [x] non_canonical_partial_dates_are_refused
+* [x] negative_positions_are_refused
 
 ### `apps/api/tests/recent.rs`
 
@@ -452,7 +452,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/src/country.rs`
 
-* [ ] codes_are_sorted_and_unique
+* [x] codes_are_sorted_and_unique
 
 ### `apps/api/src/lib.rs`
 
@@ -461,7 +461,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/src/partial_date.rs`
 
-* [ ] stored_dates_read_back_as_saved
+* [x] stored_dates_read_back_as_saved
 
 ### `apps/api/src/revision.rs`
 
@@ -482,13 +482,13 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/country.test.ts`
 
-* [ ] accepts an officially assigned code
-* [ ] refuses codes the API refuses
-* [ ] holds every officially assigned code once
-* [ ] runs in order of English name, as people look for them
-* [ ] is the country's English name
-* [ ] never depends on the runtime's locale data
-* [ ] is the country's flag emoji, from its code's regional indicators
+* [x] accepts an officially assigned code
+* [x] refuses codes the API refuses
+* [x] holds every officially assigned code once
+* [x] runs in order of English name, as people look for them
+* [x] is the country's English name
+* [x] never depends on the runtime's locale data
+* [x] is the country's flag emoji, from its code's regional indicators
 
 ### `apps/website/src/lib/email-limit.test.ts`
 
@@ -541,10 +541,10 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/partial-date.test.ts`
 
-* [ ] does not read years below 100 as 19xx
-* [ ] gives back what is not a Partial Date as it is, rather than an invented date
-* [ ] ignores a day without a month
-* [ ] names a month in full or short, in English
+* [x] does not read years below 100 as 19xx
+* [x] gives back what is not a Partial Date as it is, rather than an invented date
+* [x] ignores a day without a month
+* [x] names a month in full or short, in English
 
 ### `apps/website/src/lib/passkey-messages.test.ts`
 
@@ -560,15 +560,15 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/placeholder.test.ts`
 
-* [ ] is a hue from 0 to 359
-* [ ] is the same every time for a name, so the page never changes colour
-* [ ] differs between names
+* [x] is a hue from 0 to 359
+* [x] is the same every time for a name, so the page never changes colour
+* [x] differs between names
 
 ### `apps/website/src/lib/preview.test.ts`
 
-* [ ] shows every child when there are 3 or fewer, with none more
-* [ ] shows the first 3 and counts the rest
-* [ ] shows nothing when there are no children
+* [x] shows every child when there are 3 or fewer, with none more
+* [x] shows the first 3 and counts the rest
+* [x] shows nothing when there are no children
 
 ### `apps/website/src/lib/redirect.test.ts`
 
@@ -609,21 +609,21 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/status.test.ts`
 
-* [ ] gives no line without a Status History
-* [ ] says since when it first operated
-* [ ] takes the first of several operating entries in a row
-* [ ] drops the date when the first operating entry has none
-* [ ] gives the reopening at its own precision
-* [ ] dates the reopening from its latest operating entry
-* [ ] ignores time not operating before it first operated
-* [ ] drops the reopening date when it has none
-* [ ] drops the original opening when it has no date
-* [ ] drops its date when it has none
-* [ ] takes the first opening, even after a reopening
-* [ ] drops its date when it has none
-* [ ] drops the opening when it has no date
-* [ ] gives a final Status without "since" or an opening
-* [ ] drops its date when it has none
+* [x] gives no line without a Status History
+* [x] says since when it first operated
+* [x] takes the first of several operating entries in a row
+* [x] drops the date when the first operating entry has none
+* [x] gives the reopening at its own precision
+* [x] dates the reopening from its latest operating entry
+* [x] ignores time not operating before it first operated
+* [x] drops the reopening date when it has none
+* [x] drops the original opening when it has no date
+* [x] drops its date when it has none
+* [x] takes the first opening, even after a reopening
+* [x] drops its date when it has none
+* [x] drops the opening when it has no date
+* [x] gives a final Status without "since" or an opening
+* [x] drops its date when it has none
 
 ### `apps/website/src/lib/username.test.ts`
 
@@ -688,18 +688,18 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/e2e/browse-tree.spec.ts`
 
-* [ ] shows on ${path} with the first page of Parks from the server
-* [ ] "Load more" appends the next page
-* [ ] highlights the Park being viewed, and keeps loaded Parks as you move between them
-* [ ] shows and highlights a Park beyond the loaded pages, by ID alone, once
-* [ ] keeps a Park beyond the loaded pages once as more load
-* [ ] says when Parks could not be loaded, and tries again
-* [ ] can be used with a keyboard
-* [ ] keeps the Parks it has loaded when the screen narrows to Browse
-* [ ] keeps the Parks Browse has loaded when the screen widens to the tree
-* [ ] moves focus in Browse to the first Park of the last page, as "Load more" goes
-* [ ] is hidden on narrow screens, leaving the sheet the full width
-* [ ] passes axe in ${colorScheme}, with a Park highlighted
+* [x] shows on ${path} with the first page of Parks from the server
+* [x] "Load more" appends the next page
+* [x] highlights the Park being viewed, and keeps loaded Parks as you move between them
+* [x] shows and highlights a Park beyond the loaded pages, by ID alone, once
+* [x] keeps a Park beyond the loaded pages once as more load
+* [x] says when Parks could not be loaded, and tries again
+* [x] can be used with a keyboard
+* [x] keeps the Parks it has loaded when the screen narrows to Browse
+* [x] keeps the Parks Browse has loaded when the screen widens to the tree
+* [x] moves focus in Browse to the first Park of the last page, as "Load more" goes
+* [x] is hidden on narrow screens, leaving the sheet the full width
+* [x] passes axe in ${colorScheme}, with a Park highlighted
 
 ### `apps/website/e2e/components.spec.ts`
 
@@ -728,16 +728,16 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [ ] reaches back to year 1 and no further
 * [ ] stays the same size at every level
 * [ ] works with only a keyboard
-* [ ] opens on hover with the placeholder, name, status line, 3 children and how many more
-* [ ] lists every child with none more when there are 3 or fewer
-* [ ] hides the child list when there are no children
-* [ ] shows a Ride's facts in place of children
-* [ ] Escape closes it after hovering
-* [ ] opens when the link is focused by keyboard, and Escape closes it
-* [ ] tapping opens no card
-* [ ] tapping follows the link
+* [x] opens on hover with the placeholder, name, status line, 3 children and how many more
+* [x] lists every child with none more when there are 3 or fewer
+* [x] hides the child list when there are no children
+* [x] shows a Ride's facts in place of children
+* [x] Escape closes it after hovering
+* [x] opens when the link is focused by keyboard, and Escape closes it
+* [x] tapping opens no card
+* [x] tapping follows the link
 * [ ] passes axe with the Partial Date picker open in ${colorScheme}
-* [ ] passes axe with a Preview Card open in ${colorScheme}
+* [x] passes axe with a Preview Card open in ${colorScheme}
 * [x] passes axe in ${colorScheme} (generic components)
 * [x] passes axe with errors shown in ${colorScheme}
 * [ ] passes axe with the delete dialog open, refusing, in ${colorScheme}
@@ -759,19 +759,19 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/e2e/mobile.spec.ts`
 
-* [ ] hides the tree, and the bottom nav offers Browse and Parks
-* [ ] Browse opens the tree full-screen
-* [ ] Browse closes with Escape, giving focus back
-* [ ] Browse closes by touch
-* [ ] Browse closes when the screen widens past the tree breakpoint
-* [ ] choosing a Park in Browse opens it and closes Browse
-* [ ] choosing the Park being viewed in Browse closes Browse
-* [ ] never scrolls sideways
-* [ ] has touch targets of at least 44px
-* [ ] passes axe in ${colorScheme}
-* [ ] the skip link is a 44px touch target once focused
-* [ ] the Browse view has touch targets of at least 44px
-* [ ] passes axe with Browse open in ${colorScheme}
+* [x] hides the tree, and the bottom nav offers Browse and Parks
+* [x] Browse opens the tree full-screen
+* [x] Browse closes with Escape, giving focus back
+* [x] Browse closes by touch
+* [x] Browse closes when the screen widens past the tree breakpoint
+* [x] choosing a Park in Browse opens it and closes Browse
+* [x] choosing the Park being viewed in Browse closes Browse
+* [x] never scrolls sideways (all current pages; account/review pages join with their slices)
+* [x] has touch targets of at least 44px (all current pages; account/review pages join with their slices)
+* [x] passes axe in ${colorScheme} (all current pages; account/review pages join with their slices)
+* [x] the skip link is a 44px touch target once focused
+* [x] the Browse view has touch targets of at least 44px
+* [x] passes axe with Browse open in ${colorScheme}
 
 ### `apps/website/e2e/park-editing.spec.ts`
 
@@ -807,25 +807,25 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/e2e/parks-list.spec.ts`
 
-* [ ] sits inside the shell and shows each Park as a card with its initials and name
-* [ ] narrows the list to a country, kept in the URL
-* [ ] filters without JavaScript, through the server
-* [ ] says when a country has no Parks
-* [ ] shows every country for a country it does not know
-* [ ] "Load more" appends the next page, then goes
-* [ ] starts again from the first page when the country changes
-* [ ] says when more Parks could not be loaded, and tries again
-* [ ] passes axe in ${colorScheme} on ${path}
+* [x] sits inside the shell and shows each Park as a card with its initials and name
+* [x] narrows the list to a country, kept in the URL
+* [x] filters without JavaScript, through the server
+* [x] says when a country has no Parks
+* [x] shows every country for a country it does not know
+* [x] "Load more" appends the next page, then goes
+* [x] starts again from the first page when the country changes
+* [x] says when more Parks could not be loaded, and tries again
+* [x] passes axe in ${colorScheme} on ${path}
 
 ### `apps/website/e2e/parks.spec.ts`
 
-* [ ] sits inside the shell, with its record on the sheet
-* [ ] shows breadcrumbs, the placeholder, the name, then each section, in that order
-* [ ] shows Partial Dates at their own precision, unpadded, in the order saved
-* [ ] says under the name what the Park is now and since when
-* [ ] says when a Park has nothing recorded yet
-* [ ] is not found inside the shell when the Park does not exist
-* [ ] passes axe in ${colorScheme} for the ${which} Park
+* [x] sits inside the shell, with its record on the sheet
+* [x] shows breadcrumbs, the placeholder, the name, then each section, in that order
+* [x] shows Partial Dates at their own precision, unpadded, in the order saved
+* [x] says under the name what the Park is now and since when
+* [x] says when a Park has nothing recorded yet
+* [x] is not found inside the shell when the Park does not exist
+* [x] passes axe in ${colorScheme} for the ${which} Park
 
 ### `apps/website/e2e/passkeys.spec.ts`
 
