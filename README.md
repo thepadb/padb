@@ -24,9 +24,9 @@ One [Laravel Rust](https://laravel.com/rust/docs) app serves the website, the pu
 
 ## Editing Parks
 
-Onboarded Contributors can create Parks from **New Park** and rename them, correct their current name, or change their Country on the Park sheet. These saves take effect immediately and show up in the sheet's Revisions section and at `GET /api/v1/parks/{park}/revisions`. If someone else saves first, reload the Park before trying again.
+Onboarded Contributors can create Parks from **New Park**. On the Park sheet they can edit the Name, Country, Status, Areas, Name History and Status History. For historical dates, the picker saves just the year, month or day known. These saves take effect immediately and show up in the sheet's Revisions section and at `GET /api/v1/parks/{park}/revisions`. If someone else saves first, reload the Park before trying again.
 
-For imports, pipe JSON into `cargo run -- create-park` (one object or an array, each with `country` and `name_history`) or `cargo run -- update-park <id>` (either or both fields). These commands save as the system Contributor and write the same Revisions as page saves. A batch is decoded before it writes anything; if an individual save is then refused, earlier successful saves stand.
+For imports, pipe JSON into `cargo run -- create-park` (one object or an array, each with `country` and `name_history`, and optionally `status_history` and `areas`) or `cargo run -- update-park <id>` (only the fields to replace). Histories are saved in the order sent. When sending Areas, include the ID of each existing Area to keep; entries without IDs are added and existing Areas left out are removed. These commands save as the system Contributor and write the same Revisions as page saves. A batch is decoded before it writes anything; if an individual save is then refused, earlier successful saves stand.
 
 ## Repository layout
 

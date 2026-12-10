@@ -4,6 +4,7 @@ import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
 import { CountryCombobox } from '@/components/country-combobox';
+import { PartialDatePicker } from '@/components/partial-date-picker';
 import { type Preview, PreviewLink } from '@/components/preview-card';
 import { Facts } from '@/components/sheet';
 import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
@@ -179,6 +180,7 @@ function SampleForm() {
     const hydrated = useHydrated();
     const [errors, setErrors] = useState<Errors>({});
     const [result, setResult] = useState<string>('');
+    const [opened, setOpened] = useState<string | null>(null);
     return (
         <Form
             aria-label="Sample Park"
@@ -189,7 +191,7 @@ function SampleForm() {
                 setErrors(found);
                 setResult(
                     Object.keys(found).length === 0
-                        ? `Looks good: ${values.name}, ${values.status}, in ${values.country}. Nothing was saved.`
+                        ? `Looks good: ${values.name}, ${values.status}, in ${values.country}.${values.opened ? ` Opened: ${values.opened}.` : ''} Nothing was saved.`
                         : '',
                 );
             }}
@@ -232,6 +234,16 @@ function SampleForm() {
                     <CountryCombobox name="country" />
                     <FieldError />
                 </Field>
+            </Example>
+            <Example title="Partial Date picker">
+                <Field name="opened">
+                    <FieldLabel>Opened</FieldLabel>
+                    <PartialDatePicker name="opened" value={opened} onValueChange={setOpened} />
+                    <FieldDescription>Save at the year, month or day you know.</FieldDescription>
+                </Field>
+                <p className={quietNote}>
+                    Partial Date: <code>{opened ?? 'none'}</code>
+                </p>
             </Example>
             <Example title="Checkbox">
                 <Field name="seasonal">

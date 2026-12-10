@@ -53,7 +53,7 @@ test('renaming adds to Name History and fixing a mistake corrects its last entry
     const typo = `New Prak ${suffix}`;
     const corrected = `New Park ${suffix}`;
     await page.goto(`/parks/${park.id}`);
-    const pencil = page.getByRole('button', { name: 'Edit name' });
+    const pencil = page.getByRole('button', { name: 'Edit name', exact: true });
     await pencil.click();
     await page.getByRole('button', { name: 'It was renamed' }).click();
     const rename = page.getByRole('form', { name: 'Rename' });

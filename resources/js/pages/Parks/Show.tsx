@@ -1,20 +1,18 @@
 import { Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
 import { useRef, useState } from 'react';
-import { type NameEdit, NameEditButton, ParkCountryEditor, ParkNameEditor } from '@/components/park-editors';
-import { ParkRevisions } from '@/components/park-revisions';
 import {
-    Breadcrumbs,
-    EmptyNote,
-    Facts,
-    HistoryTable,
-    Placeholder,
-    RecordName,
-    Section,
-    StatusName,
-} from '@/components/sheet';
-import { compactText, textLink, touchTarget } from '@/components/text';
-import { change_country, change_name, index as parksIndex } from '@/generated/routes/parks';
+    type NameEdit,
+    NameEditButton,
+    ParkCountryEditor,
+    ParkNameEditor,
+    useParkStatusEditor,
+} from '@/components/park-editors';
+import { ParkAreas, ParkNameHistory, ParkStatusHistory } from '@/components/park-list-editors';
+import { ParkRevisions } from '@/components/park-revisions';
+import { Breadcrumbs, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
+import { textLink, touchTarget } from '@/components/text';
+import { change_country, change_name, change_status, index as parksIndex } from '@/generated/routes/parks';
 import type { ParkShowProps, SharedProps } from '@/generated/types';
 import { statusLine } from '@/lib/status';
 
@@ -39,6 +37,15 @@ export default function ParkShow({ park, version, revisions }: ParkShowProps) {
         }
     };
     const parkParam = url.split('?')[0].slice('/parks/'.length);
+    const line = statusLine(park.status_history);
+    const status = useParkStatusEditor({
+        action: change_status.url({ park: parkParam }),
+        current: park.status_history.at(-1),
+        line,
+        version,
+        editable: canEdit,
+    });
+    const sections = { park, parkParam, version, editable: canEdit };
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
             <Breadcrumbs className={firstColumn}>
@@ -55,7 +62,9 @@ export default function ParkShow({ park, version, revisions }: ParkShowProps) {
             />
             <RecordName
                 name={park.name}
-                line={statusLine(park.status_history)}
+                line={line}
+                statusAction={status.action}
+                statusEditor={status.editor}
                 className={cn(firstColumn, 'mt-4 mb-8')}
                 action={canEdit && <NameEditButton editing={editingName} open={openName} button={nameButton} />}
             >
@@ -88,37 +97,10 @@ export default function ParkShow({ park, version, revisions }: ParkShowProps) {
                     ]}
                 />
             </Section>
-            <Section title="Areas" count={park.areas.length} className={firstColumn}>
-                {park.areas.length === 0 ? (
-                    <EmptyNote>No Areas yet.</EmptyNote>
-                ) : (
-                    <ul className="flex flex-wrap gap-1.5">
-                        {park.areas.map(area => (
-                            <li key={area.id} className={cn(compactText, 'rounded-md border bg-muted px-2 py-0.5')}>
-                                {area.name}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </Section>
+            <ParkAreas {...sections} className={firstColumn} />
             <div className={cn(firstColumn, 'grid gap-x-8 md:grid-cols-2')}>
-                <Section title="Status History">
-                    <HistoryTable
-                        headings={['Status', 'From']}
-                        rows={park.status_history.map(entry => [
-                            <StatusName key={entry.status} status={entry.status} />,
-                            entry.began,
-                        ])}
-                        empty="No Status History yet."
-                    />
-                </Section>
-                <Section title="Name History">
-                    <HistoryTable
-                        headings={['Name', 'First used']}
-                        rows={park.name_history.map(entry => [entry.name, entry.first_used])}
-                        empty="No Name History yet."
-                    />
-                </Section>
+                <ParkStatusHistory {...sections} />
+                <ParkNameHistory {...sections} />
             </div>
             <Section title="Revisions" className={firstColumn}>
                 <ParkRevisions key={`${park.id}:${version}`} id={park.id} page={revisions} />
