@@ -72,9 +72,12 @@ pub async fn index(
     if let Some(raw_query) = request.uri().query() {
         let mut seen = HashSet::new();
         for pair in raw_query.split('&').filter(|part| !part.is_empty()) {
-            let key = pair.split('=').next().unwrap_or(pair);
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
             if !seen.insert(key) {
                 return Ok(Err(bad_request(format!("repeated parameter {key:?}"))));
+            }
+            if matches!(key, "after" | "limit" | "country") && value.is_empty() {
+                return Ok(Err(bad_request(format!("{key} must not be blank"))));
             }
         }
     }

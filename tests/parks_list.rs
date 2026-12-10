@@ -110,6 +110,9 @@ async fn refuses_bad_after_limit_and_country(app: Application) -> laravel::Resul
     for repeated in [
         "/api/v1/parks?country=GB&country=FR",
         "/api/v1/parks?limit=10&limit=20",
+        "/api/v1/parks?after=",
+        "/api/v1/parks?limit=",
+        "/api/v1/parks?country=",
     ] {
         let response = app.get(repeated).await;
         response.assert_status(400);
