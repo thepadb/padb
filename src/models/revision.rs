@@ -42,6 +42,7 @@ impl<T: Eq + Clone> FieldChange<T> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct NameHistoryEntry {
     pub name: String,
     pub first_used: Option<PartialDate>,

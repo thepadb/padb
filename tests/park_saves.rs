@@ -209,6 +209,9 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
         };
         let first = json!({"name_history":[{"name":"First Park"}],"country":"GB"});
         let second = json!({"name_history":[{"name":"Second Park"}],"country":"FR"});
+        refusal(run(&["create-park"], json!({
+            "name_history":[{"name":"Dated Park","first_use":"1994"}],"country":"GB"
+        })), "name_history[0].first_use: unknown field `first_use`");
         refusal(run(&["create-park"], json!([first, {"country":"ZZ","name_history":[{"name":"Invalid"}]}])), "[1].country");
         app.assert_database_count("parks", 0).await;
         refusal(run(&["create-park"], json!([first, {"country":"GB","name_history":[{"name":" "}]} ,second])), "[1]: name_history");
@@ -224,6 +227,7 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
             (json!({"name_history":null,"country":"FR"}), "name_history"),
             (json!({"name_history":[{"name":"Refused Park"}],"country":null}), "country"),
             (json!({"name_hsitory":[{"name":"Refused Park"}],"country":"FR"}), "name_hsitory"),
+            (json!({"name_history":[{"name":"Dated Park","first_use":"1994"}],"country":"FR"}), "name_history[0].first_use: unknown field `first_use`"),
         ] {
             refusal(run(&["update-park", id], input), field);
         }
