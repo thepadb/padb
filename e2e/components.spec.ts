@@ -22,6 +22,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Button',
         'Avatar and Dropdown Menu',
         'Preview Card',
+        'Delete account',
         'Tabs',
         'Field and text input',
         'Select',
@@ -165,6 +166,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await goHydrated(page);
         await sheet(page).getByRole('link', { name: 'Hollowmere Resort', exact: true }).hover();
         await shown(page.getByRole('group', { name: 'Preview of Hollowmere Resort' }));
+        await expectAccessible(page);
+    });
+
+    test(`passes axe with the delete dialog open, refusing, in ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await goHydrated(page);
+        await sheet(page).getByRole('button', { name: 'Delete account' }).click();
+        const dialog = page.getByRole('alertdialog', { name: 'Delete your account?' });
+        await dialog.getByRole('button', { name: 'Delete account' }).click();
+        await expect(dialog.getByRole('link', { name: 'Sign in again' })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Delete account' })).toBeHidden();
         await expectAccessible(page);
     });
 }
