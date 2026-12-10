@@ -1,13 +1,24 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
-import { LayoutGridIcon, ListTreeIcon, XIcon } from 'lucide-react';
+import { LayoutGridIcon, ListTreeIcon, LogOutIcon, SettingsIcon, UserIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BrowseTree, BrowseTreePages } from '@/components/browse-tree';
 import { touchTarget } from '@/components/text';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { show as home } from '@/generated/routes/home';
 import { index as parksIndex } from '@/generated/routes/parks';
 import type { SharedProps } from '@/generated/types';
+import { accountInitial } from '@/lib/account-initial';
 import { sourceCodeLink } from '@/lib/source-code';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -43,15 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
                                     Parks
                                 </Link>
                             </nav>
-                            <Link
-                                href="/sign-in"
-                                className={cn(
-                                    touchTarget,
-                                    'rounded-md px-2.5 text-sm font-medium text-primary hover:bg-muted lg:py-1',
-                                )}
-                            >
-                                Sign in
-                            </Link>
+                            <Account viewer={page.props.viewer} path={page.url} />
                         </div>
                     </div>
                 </header>
@@ -90,6 +93,68 @@ export function Shell({ children }: { children: ReactNode }) {
                 <BottomNav parks={parks} />
             </div>
         </BrowseTreePages>
+    );
+}
+
+function Account({ viewer, path }: { viewer: SharedProps['viewer']; path: string }) {
+    const hydrated = useHydrated();
+    if (!viewer) {
+        const href =
+            path.startsWith('/sign-in') || path === '/'
+                ? '/sign-in'
+                : `/sign-in?${new URLSearchParams({ redirect: path })}`;
+        return (
+            <Link
+                href={href}
+                className={cn(touchTarget, 'rounded-md px-2.5 text-sm font-medium text-primary hover:bg-muted lg:py-1')}
+            >
+                Sign in
+            </Link>
+        );
+    }
+    const avatar = (
+        <>
+            <Avatar>
+                <AvatarFallback aria-hidden="true">{accountInitial(viewer)}</AvatarFallback>
+            </Avatar>
+            <span className="sr-only">Signed in as {viewer.email}</span>
+        </>
+    );
+    if (!hydrated) return <span className="grid size-11 place-items-center lg:size-9">{avatar}</span>;
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger className="grid size-11 place-items-center rounded-full hover:bg-muted data-popup-open:bg-muted lg:size-9">
+                {avatar}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuGroup>
+                    <DropdownMenuLabel>
+                        {viewer.username && (
+                            <span className="block truncate text-sm font-medium text-foreground">
+                                {viewer.username}
+                            </span>
+                        )}
+                        <span className="block truncate">{viewer.email}</span>
+                    </DropdownMenuLabel>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                {viewer.username && (
+                    <>
+                        <DropdownMenuItem
+                            render={<Link href={`/contributors/${encodeURIComponent(viewer.username)}`} />}
+                        >
+                            <UserIcon aria-hidden="true" /> Your profile
+                        </DropdownMenuItem>
+                        <DropdownMenuItem render={<Link href="/settings" />}>
+                            <SettingsIcon aria-hidden="true" /> Settings
+                        </DropdownMenuItem>
+                    </>
+                )}
+                <DropdownMenuItem onClick={() => router.post('/sign-out')}>
+                    <LogOutIcon aria-hidden="true" /> Sign out
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 

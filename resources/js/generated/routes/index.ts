@@ -3,7 +3,9 @@
  * Do not edit manually.
  */
 
+export * as accounts from './accounts'
 export * as api from './api'
 export * as home from './home'
 export * as not_found from './not_found'
+export * as onboarding from './onboarding'
 export * as parks from './parks'
