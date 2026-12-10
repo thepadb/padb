@@ -33,6 +33,17 @@ export type ConfirmAccountSwitchProps = {
   choosePassword: boolean
 }
 
+export type ContributorProfile = {
+  username: string
+  created_at: string
+  role: Role
+}
+
+export type ContributorShowProps = {
+  contributor: ContributorProfile
+  revisions: RevisionPage
+}
+
 export type ForgotPasswordProps = {
   expired: boolean
 }
@@ -133,6 +144,8 @@ export type RevisionResource = {
   erased_at: string | null
   erased_by: string | null
 }
+
+export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
 
 export type SettingsProps = {
   username: string | null

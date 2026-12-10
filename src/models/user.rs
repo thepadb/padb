@@ -1,8 +1,21 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::model;
+use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    #[default]
+    Contributor,
+    TrustedContributor,
+    Moderator,
+    Admin,
+}
 
 #[model]
 #[derive(Authenticatable)]
@@ -13,6 +26,9 @@ pub struct User {
     pub email: Option<String>,
     pub email_verified_at: Option<Timestamp>,
     pub username: Option<String>,
+    #[default]
+    pub role: Role,
+    pub joined_at: Option<Timestamp>,
     pub terms_accepted_at: Option<Timestamp>,
     pub terms_version: Option<String>,
     #[serde(skip)]
