@@ -7,15 +7,20 @@ use laravel::prelude::*;
 use laravel::routing::Params;
 use laravel::str::Uuid;
 use laravel::url;
-use laravel::validation::invalid;
+use laravel::validation::{InvalidInput, Sometimes, ValidRequest, invalid};
 use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
 
 use crate::http::handlers::not_found;
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, list_park_revisions, list_parks, load_park_resources,
 };
-use crate::models::{Country, Park, ParkSave, ParkSaveResult, PartialDate, User};
+use crate::models::{
+    AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkSave, ParkSaveResult,
+    ParkSections, ParkStatus, PartialDate, StatusHistoryEntry, User,
+};
 
 use super::accounts::sign_in_page;
 
@@ -55,6 +60,9 @@ pub struct ParkNewProps {}
 pub struct CreatePark {
     name: Option<String>,
     country: Option<String>,
+    name_history: Sometimes<Option<Value>>,
+    status_history: Sometimes<Option<Value>>,
+    areas: Sometimes<Option<Value>>,
 }
 
 #[laravel::input]
@@ -72,6 +80,40 @@ pub struct ChangeName {
 #[serde(deny_unknown_fields)]
 pub struct ChangeCountry {
     country: Option<String>,
+    version: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeStatus {
+    status: Option<Value>,
+    began: Option<Value>,
+    operation: String,
+    version: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeAreas {
+    areas: Value,
+    version: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeNameHistory {
+    name_history: Value,
+    version: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeStatusHistory {
+    status_history: Value,
     version: String,
 }
 
@@ -154,18 +196,55 @@ fn country_field(value: Option<String>) -> Option<Country> {
 
 pub async fn store(
     laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
-    Valid(form): Valid<CreatePark>,
+    form: ValidRequest<CreatePark>,
 ) -> laravel::Result<Redirect> {
-    let (name, country) = match (name_field(form.name), country_field(form.country)) {
-        (Some(name), Some(country)) => (name, country),
-        (None, None) => {
+    let (form, request) = form.into_parts();
+    let mut raw = section_json(&request);
+    let name = name_field(form.name);
+    let country = match (
+        name.is_some() || !form.name_history.is_missing(),
+        country_field(form.country),
+    ) {
+        (true, Some(country)) => country,
+        (false, None) => {
             invalid!(name => "Enter the Park’s name.", country => "Choose the Park’s country.")
         }
-        (None, _) => invalid!(name => "Enter the Park’s name."),
+        (false, _) => invalid!(name => "Enter the Park’s name."),
         (_, None) => invalid!(country => "Choose the Park’s country."),
     };
-    let park =
-        saved(Park::save_revision(None, user.id, ParkSave::Create { name, country }).await?)?;
+    let mut sent = |field: &str, value: Sometimes<Option<Value>>| {
+        raw.remove(field).or_else(|| match value {
+            Sometimes::Missing => None,
+            Sometimes::Present(value) => Some(value.unwrap_or_default()),
+        })
+    };
+    let edit = match (
+        name,
+        sent("name_history", form.name_history),
+        sent("status_history", form.status_history),
+        sent("areas", form.areas),
+    ) {
+        (Some(name), None, None, None) => ParkSave::Create { name, country },
+        (Some(_), Some(_), _, _) => invalid!(name => "Send either a name or a Name History."),
+        (name, history, statuses, areas) => ParkSave::Sections(ParkSections {
+            country: Some(country),
+            names: if let Some(history) = history {
+                Some(section_entries(history, "name_history", "name")?)
+            } else {
+                name.map(|name| {
+                    vec![NameHistoryEntry {
+                        name,
+                        first_used: None,
+                    }]
+                })
+            },
+            statuses: statuses.map(status_entries).transpose()?,
+            areas: areas
+                .map(|areas| section_entries(areas, "areas", "areas"))
+                .transpose()?,
+        }),
+    };
+    let park = saved(Park::save_revision(None, user.id, edit).await?)?;
     let slug = park
         .name
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -221,6 +300,191 @@ pub async fn change_country(
     .await
 }
 
+pub async fn change_status(
+    laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
+    Params(path): Params<ParkSlugPath>,
+    form: ValidRequest<ChangeStatus>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = form.into_parts();
+    let mut raw = section_json(&request);
+    let status = raw
+        .remove("status")
+        .or(form.status)
+        .filter(|value| value.as_str() != Some(""));
+    let began = raw.remove("began").or(form.began);
+    let entry = status_entries(json!([{ "status": status, "began": began }]))?.remove(0);
+    let replace = match form.operation.as_str() {
+        "add" => false,
+        "fix" => true,
+        _ => invalid!(save => "Choose how the Status changed."),
+    };
+    edit_park(
+        user.id,
+        &path.park,
+        &form.version,
+        ParkSave::ChangeStatus { entry, replace },
+    )
+    .await
+}
+
+pub async fn change_areas(
+    laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
+    Params(path): Params<ParkSlugPath>,
+    form: ValidRequest<ChangeAreas>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = form.into_parts();
+    let value = section_json(&request).remove("areas").unwrap_or(form.areas);
+    let areas: Vec<AreaSave> = section_entries(value, "areas", "areas")?;
+    edit_park(
+        user.id,
+        &path.park,
+        &form.version,
+        ParkSave::Sections(ParkSections {
+            areas: Some(areas),
+            ..ParkSections::default()
+        }),
+    )
+    .await
+}
+
+pub async fn change_name_history(
+    laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
+    Params(path): Params<ParkSlugPath>,
+    form: ValidRequest<ChangeNameHistory>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = form.into_parts();
+    let value = section_json(&request)
+        .remove("name_history")
+        .unwrap_or(form.name_history);
+    let names = section_entries(value, "name_history", "name")?;
+    edit_park(
+        user.id,
+        &path.park,
+        &form.version,
+        ParkSave::Sections(ParkSections {
+            names: Some(names),
+            ..ParkSections::default()
+        }),
+    )
+    .await
+}
+
+pub async fn change_status_history(
+    laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
+    Params(path): Params<ParkSlugPath>,
+    form: ValidRequest<ChangeStatusHistory>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = form.into_parts();
+    let value = section_json(&request)
+        .remove("status_history")
+        .unwrap_or(form.status_history);
+    let statuses = status_entries(value)?;
+    edit_park(
+        user.id,
+        &path.park,
+        &form.version,
+        ParkSave::Sections(ParkSections {
+            statuses: Some(statuses),
+            ..ParkSections::default()
+        }),
+    )
+    .await
+}
+
+// Section names are saved as entered and Partial Dates must match their exact syntax.
+fn section_json(request: &Request) -> Map<String, Value> {
+    request
+        .content()
+        .and_then(|bytes| serde_json::from_slice(bytes).ok())
+        .unwrap_or_default()
+}
+
+fn section_entries<T: DeserializeOwned>(
+    value: Value,
+    section: &str,
+    field: &str,
+) -> Result<Vec<T>, InvalidInput> {
+    serde_path_to_error::deserialize(value).map_err(|error| {
+        let path = error.path().to_string();
+        let message = error.into_inner().to_string();
+        let mut errors = InvalidInput::new().with(field, &message);
+        if path.starts_with('[') {
+            errors.add(format!("{section}{path}"), message);
+        }
+        errors
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StatusDraft {
+    status: Option<Value>,
+    began: Option<Value>,
+}
+
+fn status_entries(value: Value) -> Result<Vec<StatusHistoryEntry>, InvalidInput> {
+    let Value::Array(rows) = value else {
+        return Err(InvalidInput::new().with("status", "Send a list of Status History entries."));
+    };
+    let mut errors = InvalidInput::new();
+    if rows.iter().any(|row| {
+        row.as_object()
+            .is_some_and(|fields| fields.get("status").is_none_or(Value::is_null))
+    }) {
+        errors.add("status", "Choose a Status.");
+    }
+    let mut entries = Vec::with_capacity(rows.len());
+    for (index, row) in rows.into_iter().enumerate() {
+        let draft: StatusDraft = match serde_json::from_value(row) {
+            Ok(draft) => draft,
+            Err(error) => {
+                status_error(&mut errors, index, "status", error.to_string());
+                continue;
+            }
+        };
+        let status = match draft.status {
+            Some(status) => status_part::<ParkStatus>(status, &mut errors, index, "status"),
+            None => {
+                status_error(&mut errors, index, "status", "Choose a Status.".to_owned());
+                None
+            }
+        };
+        let began = draft
+            .began
+            .and_then(|began| status_part(began, &mut errors, index, "began"));
+        if let Some(status) = status {
+            entries.push(StatusHistoryEntry { status, began });
+        }
+    }
+    if errors.is_empty() {
+        Ok(entries)
+    } else {
+        Err(errors)
+    }
+}
+
+fn status_part<T: DeserializeOwned>(
+    value: Value,
+    errors: &mut InvalidInput,
+    index: usize,
+    field: &str,
+) -> Option<T> {
+    match serde_json::from_value(value) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            status_error(errors, index, field, error.to_string());
+            None
+        }
+    }
+}
+
+fn status_error(errors: &mut InvalidInput, index: usize, field: &str, message: String) {
+    if !errors.errors().contains_key(field) {
+        errors.add(field, &message);
+    }
+    errors.add(format!("status_history[{index}].{field}"), message);
+}
+
 async fn edit_park(
     user: i64,
     path: &str,
@@ -247,6 +511,24 @@ fn saved(result: ParkSaveResult) -> laravel::Result<Park> {
         ParkSaveResult::Unchanged => invalid!(save => "This save changes nothing."),
         ParkSaveResult::Refused => {
             invalid!(save => "Accept the current contributor terms before saving.")
+        }
+        ParkSaveResult::Invalid(error) => {
+            let message = error.to_string();
+            match error {
+                InvalidParkSave::EmptyNameHistory => invalid!(name => message),
+                InvalidParkSave::BlankName(index) => invalid!(
+                    name => "Enter the Park’s name.",
+                    format!("name_history[{index}].name") => "Enter the Park’s name."
+                ),
+                InvalidParkSave::BlankArea(index) => invalid!(
+                    areas => "Enter the Area’s name.",
+                    format!("areas[{index}].name") => "Enter the Area’s name."
+                ),
+                InvalidParkSave::UnknownArea(index, _)
+                | InvalidParkSave::DuplicateArea(index, _) => {
+                    invalid!(areas => &message, format!("areas[{index}].id") => message)
+                }
+            }
         }
     }
 }

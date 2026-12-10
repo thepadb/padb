@@ -6,6 +6,19 @@
 import { buildUrl, type RouteDefinition, type RouteOptions, type RouteParameter } from '../runtime'
 
 /**
+ * `POST /parks/{park}/areas`
+ * @see app::http::handlers::parks::change_areas
+ */
+export const change_areas = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_areas.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/parks/{park}/areas' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(change_areas.definition, args, options),
+    post: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_areas.url(args, options), method: 'post' }),
+  },
+)
+
+/**
  * `POST /parks/{park}/country`
  * @see app::http::handlers::parks::change_country
  */
@@ -28,6 +41,45 @@ export const change_name = Object.assign(
     definition: { methods: ['post'], url: '/parks/{park}/name' } as const,
     url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(change_name.definition, args, options),
     post: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_name.url(args, options), method: 'post' }),
+  },
+)
+
+/**
+ * `POST /parks/{park}/name-history`
+ * @see app::http::handlers::parks::change_name_history
+ */
+export const change_name_history = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_name_history.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/parks/{park}/name-history' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(change_name_history.definition, args, options),
+    post: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_name_history.url(args, options), method: 'post' }),
+  },
+)
+
+/**
+ * `POST /parks/{park}/status`
+ * @see app::http::handlers::parks::change_status
+ */
+export const change_status = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_status.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/parks/{park}/status' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(change_status.definition, args, options),
+    post: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_status.url(args, options), method: 'post' }),
+  },
+)
+
+/**
+ * `POST /parks/{park}/status-history`
+ * @see app::http::handlers::parks::change_status_history
+ */
+export const change_status_history = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_status_history.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/parks/{park}/status-history' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(change_status_history.definition, args, options),
+    post: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_status_history.url(args, options), method: 'post' }),
   },
 )
 
