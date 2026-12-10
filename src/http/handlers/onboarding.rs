@@ -167,11 +167,13 @@ pub async fn onboard(
         .filter(
             User::terms_accepted_at.is_null() | User::username.is_null() | User::password.is_null(),
         );
+    let joined = laravel::now().timestamp();
     let changed = match update!(outstanding {
         username: username,
         password: &form.password,
         terms_version: CURRENT_TERMS_VERSION,
-        terms_accepted_at: laravel::now(),
+        terms_accepted_at: joined,
+        joined_at: joined,
     })
     .await
     {

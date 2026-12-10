@@ -36,23 +36,37 @@ pub struct RevisionPage {
 #[derive(db::FromRow)]
 struct PublicRevision {
     id: Uuid,
+    record_type: RecordType,
+    record_id: Uuid,
+    name: String,
     author: String,
     created_at: String,
 }
 
-pub async fn list_park_revisions(
-    id: Uuid,
-    name: &str,
+pub enum RevisionScope {
+    Park(Uuid),
+    Contributor(Uuid),
+}
+
+pub async fn list_revisions(
+    scope: RevisionScope,
     after: Option<Uuid>,
     limit: u64,
 ) -> laravel::Result<RevisionPage> {
+    let (park, contributor) = match scope {
+        RevisionScope::Park(id) => (Some(id), None),
+        RevisionScope::Contributor(id) => (None, Some(id)),
+    };
     let limit_plus_one = (limit + 1) as i64;
     let mut rows: Vec<PublicRevision> = db::query!(
-        "SELECT id, author, to_char(created_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
-         FROM public_revisions
-         WHERE record_type = 'park' AND record_id = {id}
-           AND ({after}::uuid IS NULL OR id < {after})
-         ORDER BY id DESC LIMIT {limit_plus_one}"
+        "SELECT r.id, r.record_type, r.record_id, p.name, r.author,
+                to_char(r.created_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
+         FROM public_revisions r
+         JOIN parks p ON r.record_type = 'park' AND r.record_id = p.id
+         WHERE ({park}::uuid IS NULL OR r.record_id = {park})
+           AND ({contributor}::uuid IS NULL OR r.author_public_id = {contributor})
+           AND ({after}::uuid IS NULL OR r.id < {after})
+         ORDER BY r.id DESC LIMIT {limit_plus_one}"
     )
     .select_as()
     .await?;
@@ -67,9 +81,9 @@ pub async fn list_park_revisions(
         .map(|row| RevisionResource {
             id: row.id.to_string(),
             record: RevisionRecord {
-                record_type: RecordType::Park,
-                id: id.to_string(),
-                name: Some(name.to_owned()),
+                record_type: row.record_type,
+                id: row.record_id.to_string(),
+                name: Some(row.name),
             },
             author: row.author,
             created_at: row.created_at,
