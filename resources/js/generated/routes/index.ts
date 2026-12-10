@@ -5,6 +5,7 @@
 
 export * as accounts from './accounts'
 export * as api from './api'
+export * as contributors from './contributors'
 export * as home from './home'
 export * as not_found from './not_found'
 export * as onboarding from './onboarding'

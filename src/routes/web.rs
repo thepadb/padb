@@ -3,7 +3,8 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, dev_components, home, not_found, onboarding, parks, passkeys, settings,
+    accounts, api::health, contributors, dev_components, home, not_found, onboarding, parks,
+    passkeys, settings,
 };
 use crate::models::User;
 
@@ -35,6 +36,7 @@ pub fn routes(route: &mut Router, development: bool) {
         .post("/parks/{park}/status-history", parks::change_status_history)
         .middleware(parks::require_park_contributor);
     route.get("/parks/{park}", parks::show);
+    route.get("/contributors/{username}", contributors::show);
     route.get("/sign-up", accounts::sign_up_page);
     route.post("/sign-up", accounts::sign_up);
     route.get("/sign-in", accounts::sign_in_page);
