@@ -134,6 +134,10 @@ test('visitors cannot edit and sign in returns a Contributor to New Park', async
 
 test('New Park sends an un-onboarded user to Welcome', async ({ page }) => {
     await verifyEmail(page, await register(page, `editor-${crypto.randomUUID()}@example.test`));
+    const park = await addPark({ name: 'Read Only Park', country: 'GB' });
+    await page.goto(`/parks/${park.id}`);
+    await expect(page).toHaveURL(`/welcome?redirect=%2Fparks%2F${park.id}`);
+    await expect(newParkLink(page)).toHaveCount(0);
     await page.goto('/parks/new');
     await expect(page).toHaveURL('/welcome?redirect=%2Fparks%2Fnew');
     await expect(newParkLink(page)).toHaveCount(0);

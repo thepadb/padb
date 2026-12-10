@@ -220,7 +220,28 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
         let id = batch[0]["id"].as_str().unwrap();
         let update = parse(run(&["update-park", id], json!({"name_history":[{"name":"Updated Park"}],"country":"IE"})));
         assert_eq!(update["country"], "IE");
-        refusal(run(&["update-park", id], json!({"country":null})), "country");
+        for (input, field) in [
+            (json!({"name_history":null,"country":"FR"}), "name_history"),
+            (json!({"name_history":[{"name":"Refused Park"}],"country":null}), "country"),
+            (json!({"name_hsitory":[{"name":"Refused Park"}],"country":"FR"}), "name_hsitory"),
+        ] {
+            refusal(run(&["update-park", id], input), field);
+        }
+        for country in ["", "gb", "G", "GBR", "826", "XX", "UK"] {
+            refusal(run(&["update-park", id], json!({
+                "name_history":[{"name":"Refused Park"}],"country":country
+            })), "country");
+        }
+        for name in ["", "   ", "\t\n"] {
+            refusal(run(&["update-park", id], json!({
+                "name_history":[{"name":name}],"country":"FR"
+            })), "name_history[0].name");
+        }
+        app.get(format!("/api/v1/parks/{id}")).await.assert_ok()
+            .assert_json_path("name", "Updated Park")
+            .assert_json_path("country", "IE");
+        app.assert_database_count("revisions", 5).await;
+        app.assert_database_count("changes", 5).await;
         let unknown = run(&["delete-park"], json!({}));
         let message = String::from_utf8_lossy(&unknown.stderr);
         assert_eq!(unknown.status.code(), Some(2));

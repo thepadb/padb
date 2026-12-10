@@ -322,14 +322,14 @@ Review state, rejection, removal and erasure cases remain with Review (#172), wh
 * [x] updating_writes_one_revision_of_only_the_changed_fields_and_one_change
 * [x] revision_holds_every_changed_field
 * [x] a_save_that_changes_nothing_is_refused
-* [x] null_fields_are_refused (Name and Country update forms)
+* [x] null_fields_are_refused (Name and Country update forms and combined CLI updates)
 * [x] blank_names_are_refused (Name update form)
 * [x] invalid_country_codes_are_refused (Country update form)
 * [x] nothing_is_written_when_the_park_fails
 * [x] nothing_is_written_when_the_revision_fails
 * [x] nothing_is_written_when_the_change_fails
 * [x] updates_are_not_reachable_on_the_public_router
-* [x] unknown_fields_are_refused (both update forms)
+* [x] unknown_fields_are_refused (both update forms and combined CLI updates)
 
 ### `apps/api/tests/partial_date_constraints.rs`
 
@@ -647,7 +647,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * ~~is undefined when the internal API can't say, so no page sends them to the welcome page for it~~ (Private API only; the viewer is loaded directly from the Laravel session.)
 * [ ] is true only for a Contributor who accepted another version than `current` (#170)
 * [ ] is false before onboarding, or when the internal API can't say, so no page asks for terms on that (#170)
-* [ ] lets only someone onboarded edit (#168)
+* [x] lets only someone onboarded edit (Park sheet controls and Welcome redirects in Playwright)
 * [ ] asks only an onboarded Contributor on old terms to accept the current ones (#170)
 * [x] is the username's first letter, capitalised (Vitest.)
 * [x] falls back to the email before onboarding, or when the API cannot say (Vitest for pre-Onboarding; no private API fallback remains.)
