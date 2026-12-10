@@ -1,5 +1,5 @@
 import { Form } from '@base-ui/react/form';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import { DeleteAccount } from '@/components/delete-account';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { type Preview, PreviewLink } from '@/components/preview-card';
 import { Facts } from '@/components/sheet';
+import { TermsDialog } from '@/components/terms-gate';
 import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { index as parksIndex } from '@/generated/routes/parks';
-import type { ComponentsProps } from '@/generated/types';
+import type { ComponentsProps, SharedProps } from '@/generated/types';
 import { statusLine } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -66,6 +67,9 @@ export default function ComponentsPage(_: ComponentsProps) {
                         <Button variant="destructive">Delete</Button>
                         <Button disabled>Saving</Button>
                     </div>
+                </Example>
+                <Example title="Terms dialog">
+                    <TermsDialogSample />
                 </Example>
                 <Example title="Avatar and Dropdown Menu">
                     <div className="flex items-center gap-3">
@@ -108,6 +112,27 @@ export default function ComponentsPage(_: ComponentsProps) {
                 </Example>
                 <SampleForm />
             </div>
+        </>
+    );
+}
+
+function TermsDialogSample() {
+    const { termsVersion } = usePage<SharedProps>().props;
+    const [open, setOpen] = useState(false);
+    const close = () => setOpen(false);
+    return (
+        <>
+            <Button variant="outline" onClick={() => setOpen(true)}>
+                Ask for the new terms
+            </Button>
+            <TermsDialog open={open} termsVersion={termsVersion} onCancel={close}>
+                <div className="flex flex-wrap gap-2 border-t p-4">
+                    <Button onClick={close}>Accept and continue</Button>
+                    <Button variant="outline" onClick={close}>
+                        Cancel
+                    </Button>
+                </div>
+            </TermsDialog>
         </>
     );
 }

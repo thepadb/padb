@@ -1,5 +1,4 @@
 import { Form as BaseForm } from '@base-ui/react/form';
-import { router } from '@inertiajs/react';
 import { PencilIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
@@ -7,10 +6,11 @@ import { CountryCombobox } from '@/components/country-combobox';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
 import { StatusSelect } from '@/components/status-select';
+import { draftText, useResumeTermsDraft, useTermsDraft, useTermsGate, useTermsPost } from '@/components/terms-gate';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import type { StatusHistoryEntryResource } from '@/generated/types';
+import type { ParkStatus, StatusHistoryEntryResource } from '@/generated/types';
 import { countryName } from '@/lib/country';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -29,8 +29,23 @@ export function ParkForm({
     optionalDate?: string;
     children: ReactNode;
 }) {
+    const post = useTermsPost();
+    const { discard } = useTermsDraft(action);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
+    const save = (data: Parameters<typeof post>[1]) =>
+        post(action, data, {
+            preserveScroll: !!cancel,
+            onStart: () => setProcessing(true),
+            onFinish: () => setProcessing(false),
+            onError: setErrors,
+            onSuccess: () => {
+                discard();
+                setErrors({});
+                onSuccess?.();
+            },
+        });
+    useResumeTermsDraft(action, save);
     return (
         <BaseForm
             aria-label={label}
@@ -42,16 +57,7 @@ export function ParkForm({
                 if (processing) return;
                 const data = Object.fromEntries(new FormData(event.currentTarget));
                 if (optionalDate && data[optionalDate] === '') delete data[optionalDate];
-                router.post(action, data, {
-                    preserveScroll: !!cancel,
-                    onStart: () => setProcessing(true),
-                    onFinish: () => setProcessing(false),
-                    onError: setErrors,
-                    onSuccess: () => {
-                        setErrors({});
-                        onSuccess?.();
-                    },
-                });
+                save(data);
             }}
         >
             {children}
@@ -151,6 +157,7 @@ export function ParkNameEditor({
     choose: (edit: NameEdit) => void;
     close: () => void;
 }) {
+    const { data } = useTermsDraft(action);
     const firstChoice = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         if (editing === 'choose') firstChoice.current?.focus();
@@ -186,10 +193,19 @@ export function ParkNameEditor({
                 <input type="hidden" name="operation" value={editing} />
                 <input type="hidden" name="version" value={version} />
                 <del className="text-muted-foreground">Currently {name}</del>
-                <ParkNameField label={editing === 'rename' ? 'New name' : 'Name'} initial={name} focus />
+                <ParkNameField
+                    label={editing === 'rename' ? 'New name' : 'Name'}
+                    initial={draftText(data, 'name') ?? name}
+                    focus
+                />
                 <Field name="first_used">
                     <FieldLabel>First used</FieldLabel>
-                    <PartialDatePicker name="first_used" defaultValue={editing === 'correct' ? firstUsed : null} />
+                    <PartialDatePicker
+                        name="first_used"
+                        defaultValue={
+                            data ? (draftText(data, 'first_used') ?? null) : editing === 'correct' ? firstUsed : null
+                        }
+                    />
                     <FieldError />
                 </Field>
             </ParkForm>
@@ -240,15 +256,26 @@ export function useParkStatusEditor({
     editable: boolean;
 }) {
     const hydrated = useHydrated();
+    const { whenAccepted } = useTermsGate();
+    const { data, discard } = useTermsDraft(action);
     const [editing, setEditing] = useState<'choose' | 'add' | 'fix' | null>(null);
     const [baseVersion, setBaseVersion] = useState(version);
     const [status, setStatus] = useState<StatusHistoryEntryResource['status'] | null>(null);
     const pencil = useRef<HTMLButtonElement>(null);
     const firstChoice = useRef<HTMLButtonElement>(null);
     useEffect(() => {
+        const operation = draftText(data, 'operation');
+        if (operation === 'add' || operation === 'fix') {
+            setBaseVersion(draftText(data, 'version') ?? version);
+            setStatus((draftText(data, 'status') as ParkStatus | undefined) ?? null);
+            setEditing(operation);
+        }
+    }, [data, version]);
+    useEffect(() => {
         if (editing === 'choose') firstChoice.current?.focus();
     }, [editing]);
     const close = () => {
+        discard();
         setEditing(null);
         pencil.current?.focus();
     };
@@ -265,10 +292,11 @@ export function useParkStatusEditor({
                 expanded={editing !== null}
                 onClick={() => {
                     if (editing) close();
-                    else {
-                        setBaseVersion(version);
-                        setEditing('choose');
-                    }
+                    else
+                        whenAccepted(() => {
+                            setBaseVersion(version);
+                            setEditing('choose');
+                        });
                 }}
             />
         ),
@@ -313,7 +341,16 @@ export function useParkStatusEditor({
                         </Field>
                         <Field name="began">
                             <FieldLabel>From</FieldLabel>
-                            <PartialDatePicker name="began" defaultValue={editing === 'fix' ? current?.began : null} />
+                            <PartialDatePicker
+                                name="began"
+                                defaultValue={
+                                    data
+                                        ? (draftText(data, 'began') ?? null)
+                                        : editing === 'fix'
+                                          ? current?.began
+                                          : null
+                                }
+                            />
                             <FieldError />
                         </Field>
                     </ParkForm>
@@ -334,10 +371,19 @@ export function ParkCountryEditor({
     canEdit: boolean;
 }) {
     const hydrated = useHydrated();
+    const { whenAccepted } = useTermsGate();
+    const { data, discard } = useTermsDraft(action);
     const [editing, setEditing] = useState(false);
     const [baseVersion, setBaseVersion] = useState(version);
     const button = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (data) {
+            setBaseVersion(draftText(data, 'version') ?? version);
+            setEditing(true);
+        }
+    }, [data, version]);
     const close = () => {
+        discard();
         setEditing(false);
         button.current?.focus();
     };
@@ -356,10 +402,11 @@ export function ParkCountryEditor({
                         aria-expanded={editing}
                         onClick={() => {
                             if (editing) close();
-                            else {
-                                setBaseVersion(version);
-                                setEditing(true);
-                            }
+                            else
+                                whenAccepted(() => {
+                                    setBaseVersion(version);
+                                    setEditing(true);
+                                });
                         }}
                     >
                         <PencilIcon aria-hidden="true" />
@@ -370,7 +417,7 @@ export function ParkCountryEditor({
                 <ParkForm label="Change the country" action={action} onSuccess={close} cancel={close}>
                     <input type="hidden" name="version" value={baseVersion} />
                     <del className="text-muted-foreground">Currently {countryName(country)}</del>
-                    <ParkCountryField label="New country" initial={country} focus />
+                    <ParkCountryField label="New country" initial={draftText(data, 'country') ?? country} focus />
                 </ParkForm>
             )}
         </>

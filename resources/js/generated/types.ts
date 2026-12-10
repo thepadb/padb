@@ -3,6 +3,11 @@
  * Do not edit manually.
  */
 
+export type AcceptTermsProps = {
+  redirect: string
+  termsVersion: string
+}
+
 /** An Area belonging to a Park. */
 export type AreaResource = {
   /** UUIDv7 identifier. */
@@ -132,6 +137,7 @@ export type SharedProps = {
   name: string
   tree: ParkPageResource | null
   viewer: Viewer | null
+  termsVersion: string
 }
 
 export type SignInLinkProps = {
@@ -162,6 +168,7 @@ export type TermsProps = {
 export type Viewer = {
   email: string
   username: string | null
+  needsTerms: boolean
 }
 
 export type WelcomeProps = {
