@@ -360,6 +360,52 @@ async fn onboarding_returns_to_the_page_and_cannot_be_repeated(app: Application)
 }
 
 #[laravel::test(app = open_sign_ups)]
+async fn an_unverified_user_can_reset_their_password_but_still_needs_verification(
+    app: Application,
+) {
+    let mail = mail::fake();
+    let email = "unverified-reset@example.com";
+    app.post("/sign-up")
+        .form([("email", email), ("password", "the old password")])
+        .await
+        .assert_redirect_to("/check-your-email");
+    app.post("/forgot-password")
+        .form([("email", email)])
+        .await
+        .assert_redirect_to("/check-your-email");
+    let reset = mail
+        .sent::<Message>()
+        .into_iter()
+        .find(|message| message.subject() == "Reset your PADB password")
+        .expect("an unverified account receives a reset link");
+    let link = link_in_email(reset.text().unwrap());
+    let token = link
+        .split("/reset-password/")
+        .nth(1)
+        .unwrap()
+        .split('?')
+        .next()
+        .unwrap();
+
+    app.post("/reset-password")
+        .form([
+            ("email", email),
+            ("token", token),
+            ("password", "the new password"),
+        ])
+        .await
+        .assert_redirect_to("/sign-in");
+    app.post("/sign-in")
+        .json(serde_json::json!({ "email": email, "password": "the new password" }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path(
+            "errors.email.0",
+            "Verify your email address before signing in.",
+        );
+}
+
+#[laravel::test(app = open_sign_ups)]
 async fn password_reset_replaces_the_password_and_uses_up_the_link(app: Application) {
     let mail = mail::fake();
     let email = "reset@example.com";

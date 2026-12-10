@@ -241,7 +241,6 @@ pub async fn request_password_reset(
     .await??;
     if let Some(user) = User::query()
         .filter(User::email.eq(&form.email))
-        .filter(User::email_verified_at.is_not_null())
         .first()
         .await?
     {
