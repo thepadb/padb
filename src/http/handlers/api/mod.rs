@@ -1,2 +1,77 @@
+pub mod contributors;
 pub mod health;
 pub mod parks;
+
+use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
+use laravel::http::{Json, StatusCode};
+use laravel::str::Uuid;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use crate::http::resources::{DEFAULT_LIMIT, ErrorBody, MAX_LIMIT};
+
+#[derive(Deserialize)]
+pub struct RevisionParams {
+    pub after: Option<String>,
+    pub limit: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RevisionQuery {
+    /// Cursor from the previous page's `next` field.
+    pub after: Option<String>,
+    /// Maximum number of Revisions to return (1 to 100, default 50).
+    #[schemars(range(min = 1, max = 100))]
+    #[serde(default = "default_limit")]
+    pub limit: Option<u64>,
+}
+
+const fn default_limit() -> Option<u64> {
+    Some(DEFAULT_LIMIT)
+}
+
+type ApiError = (StatusCode, Json<ErrorBody>);
+type ApiResult<T> = Result<Json<T>, ApiError>;
+
+fn bad_request(message: impl Into<String>) -> ApiError {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(ErrorBody {
+            error: message.into(),
+        }),
+    )
+}
+
+fn not_found(message: impl Into<String>) -> ApiError {
+    (
+        StatusCode::NOT_FOUND,
+        Json(ErrorBody {
+            error: message.into(),
+        }),
+    )
+}
+
+fn revision_paging(
+    query: Result<RawQuery<RevisionParams>, QueryRejection>,
+) -> Result<(Option<Uuid>, u64), ApiError> {
+    let RawQuery(query) = query.map_err(|error| bad_request(error.body_text()))?;
+    let after = query
+        .after
+        .map(|raw| {
+            Uuid::parse_str(&raw).map_err(|_| bad_request(format!("{raw:?} is not a cursor")))
+        })
+        .transpose()?;
+    let limit = match query.limit {
+        None => DEFAULT_LIMIT,
+        Some(raw) => raw
+            .parse::<u64>()
+            .ok()
+            .filter(|n| (1..=MAX_LIMIT).contains(n))
+            .ok_or_else(|| {
+                bad_request(format!(
+                    "limit must be a whole number from 1 to {MAX_LIMIT}, not {raw:?}"
+                ))
+            })?,
+    };
+    Ok((after, limit))
+}
