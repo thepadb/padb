@@ -1,7 +1,6 @@
 // Editing a Park's Areas, Status History and Name History in place on its sheet: entries are added, changed,
 // reordered and removed in the section itself, then saved together. See docs/agents/design.md
 import { Form } from '@base-ui/react/form';
-import { router } from '@inertiajs/react';
 import { cn } from 'cn';
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from 'lucide-react';
 import type * as React from 'react';
@@ -11,6 +10,7 @@ import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
 import { StatusSelect } from '@/components/status-select';
 import { EmptyNote, HistoryTable, Section, StatusName } from '@/components/sheet';
+import { draftText, useResumeTermsDraft, useTermsDraft, useTermsGate, useTermsPost } from '@/components/terms-gate';
 import { compactText, quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -47,6 +47,7 @@ type EntriesEditorProps<T> = {
     /** The Add button's words, e.g. "Add an Area" */
     addLabel: string;
     entries: ReadonlyArray<T>;
+    draft?: ReadonlyArray<T>;
     blank: () => T;
     /** An entry as the struck-through text beside it once changed */
     summarise: (entry: T) => string;
@@ -74,6 +75,7 @@ function EntriesEditor<T>({
     entryName,
     addLabel,
     entries,
+    draft,
     blank,
     summarise,
     reorderable,
@@ -86,9 +88,9 @@ function EntriesEditor<T>({
     onCancel,
 }: EntriesEditorProps<T>) {
     const [rows, setRows] = useState<Array<Row<T>>>(() =>
-        entries.map((entry, key) => ({ key, was: entry, value: entry })),
+        (draft ?? entries).map((entry, key) => ({ key, was: draft ? null : entry, value: entry })),
     );
-    const nextKey = useRef(entries.length);
+    const nextKey = useRef(rows.length);
     const [said, say] = useState('');
     const form = useRef<HTMLFormElement>(null);
     // The first entry's field when it opens, or Add when there are none
@@ -272,20 +274,39 @@ function ListSection<T extends Record<string, string | null>>({
     'list' | 'fact' | 'entryName' | 'addLabel' | 'reorderable' | 'keepOne' | 'blank' | 'summarise' | 'fields'
 >) {
     const hydrated = useHydrated();
+    const { whenAccepted } = useTermsGate();
+    const post = useTermsPost();
+    const routes = { areas: change_areas, name_history: change_name_history, status_history: change_status_history };
+    const action = routes[editing.list].url({ park: parkParam });
+    const { data, discard } = useTermsDraft(action);
     const pencil = useRef<HTMLButtonElement>(null);
     const [baseVersion, setBaseVersion] = useState<string | null>(null);
     const [errors, setErrors] = useState<ParkErrors>({});
     const [busy, setBusy] = useState(false);
+    const draft = data?.[editing.list];
     const wasEditing = useRef(false);
     useEffect(() => {
         if (wasEditing.current && baseVersion === null) pencil.current?.focus();
         wasEditing.current = baseVersion !== null;
     }, [baseVersion]);
     const stop = () => {
+        discard();
         setErrors({});
         setBaseVersion(null);
     };
-    const routes = { areas: change_areas, name_history: change_name_history, status_history: change_status_history };
+    const save = (payload: Parameters<typeof post>[1]) =>
+        post(action, payload, {
+            preserveScroll: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+            onError: setErrors,
+            onSuccess: stop,
+        });
+    useEffect(() => {
+        const savedVersion = draftText(data, 'version');
+        if (editable && savedVersion) setBaseVersion(savedVersion);
+    }, [data, editable]);
+    useResumeTermsDraft(action, save);
     return (
         <Section
             title={title}
@@ -298,7 +319,7 @@ function ListSection<T extends Record<string, string | null>>({
                     <Pencil
                         ref={pencil}
                         label={`Edit ${title}`}
-                        onClick={() => setBaseVersion(version)}
+                        onClick={() => whenAccepted(() => setBaseVersion(version))}
                         className={headingPencil}
                     />
                 )
@@ -311,22 +332,13 @@ function ListSection<T extends Record<string, string | null>>({
                     {...editing}
                     label={`Edit the ${title}`}
                     entries={entries}
+                    draft={Array.isArray(draft) ? (draft as Array<T>) : undefined}
                     errors={errors}
                     setErrors={setErrors}
                     busy={busy}
                     onSave={next => {
                         if (busy) return;
-                        router.post(
-                            routes[editing.list].url({ park: parkParam }),
-                            { version: baseVersion, [editing.list]: next },
-                            {
-                                preserveScroll: true,
-                                onStart: () => setBusy(true),
-                                onFinish: () => setBusy(false),
-                                onError: setErrors,
-                                onSuccess: stop,
-                            },
-                        );
+                        save({ version: baseVersion, [editing.list]: next });
                     }}
                     onCancel={stop}
                 />

@@ -3,10 +3,11 @@
  * Do not edit manually.
  */
 
-import type { CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ForgotPasswordProps, HomeProps, NotFoundProps, ParkNewProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, SettingsProps, SharedProps as SharedPropsSchema, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
+import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ForgotPasswordProps, HomeProps, NotFoundProps, ParkNewProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, SettingsProps, SharedProps as SharedPropsSchema, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
+  'Accounts/AcceptTerms': AcceptTermsProps
   'Accounts/CheckYourEmail': CheckYourEmailProps
   'Accounts/ConfirmAccountSwitch': ConfirmAccountSwitchProps
   'Accounts/ForgotPassword': ForgotPasswordProps
