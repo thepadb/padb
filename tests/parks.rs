@@ -148,19 +148,19 @@ async fn reads_name_history_in_saved_order_with_partial_dates(
 }
 
 #[laravel::test]
-async fn reads_areas_in_oldest_first_order(app: Application) -> laravel::Result<()> {
+async fn reads_areas_in_alphabetical_order(app: Application) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Alton Towers".to_owned(),
         country: "GB".to_owned(),
     })
     .await?;
 
-    let first = create!(Area {
+    let second = create!(Area {
         park_id: park.id,
         name: "Forbidden Valley".to_owned(),
     })
     .await?;
-    let second = create!(Area {
+    let first = create!(Area {
         park_id: park.id,
         name: "Dark Forest".to_owned(),
     })
@@ -169,14 +169,17 @@ async fn reads_areas_in_oldest_first_order(app: Application) -> laravel::Result<
     let response = app.get(format!("/api/v1/parks/{}", park.id)).await;
     response.assert_ok();
     let body: Value = serde_json::from_str(&response.text()).unwrap();
-    let mut expected = [first, second];
-    expected.sort_by_key(|area| area.id);
     assert_eq!(
         body["areas"],
         json!([
-            { "id": expected[0].id.to_string(), "name": expected[0].name },
-            { "id": expected[1].id.to_string(), "name": expected[1].name }
+            { "id": first.id.to_string(), "name": "Dark Forest" },
+            { "id": second.id.to_string(), "name": "Forbidden Valley" }
         ])
     );
+
+    let list_response = app.get("/api/v1/parks").await;
+    list_response.assert_ok();
+    let list_body: Value = serde_json::from_str(&list_response.text()).unwrap();
+    assert_eq!(list_body["parks"][0]["areas"], body["areas"]);
     Ok(())
 }

@@ -62,7 +62,7 @@ pub struct ParkResource {
     pub status_history: Vec<StatusHistoryEntryResource>,
     /// Name History in saved order; the last entry is the current name.
     pub name_history: Vec<NameHistoryEntryResource>,
-    /// Areas belonging to the Park, oldest first.
+    /// Areas belonging to the Park, by name.
     pub areas: Vec<AreaResource>,
 }
 
@@ -120,6 +120,7 @@ pub async fn load_park_resources(parks: Vec<Park>) -> laravel::Result<Vec<ParkRe
 
     let areas = Area::query()
         .filter(Area::park_id.is_in(ids.clone()))
+        .order_by(Area::name)
         .order_by(Area::id)
         .get()
         .await?;
