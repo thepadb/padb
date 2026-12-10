@@ -15,7 +15,8 @@ use serde_json::{Map, Value, json};
 
 use crate::http::handlers::not_found;
 use crate::http::resources::{
-    DEFAULT_LIMIT, ParkResource, RevisionPage, list_park_revisions, list_parks, load_park_resources,
+    DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_parks, list_revisions,
+    load_park_resources,
 };
 use crate::models::{
     AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkSave, ParkSaveResult,
@@ -153,7 +154,7 @@ pub async fn show(Params(path): Params<ParkSlugPath>) -> laravel::Result<Page> {
         .await?
         .pop()
         .expect("one Park");
-    let revisions = list_park_revisions(id, &park.name, None, DEFAULT_LIMIT).await?;
+    let revisions = list_revisions(RevisionScope::Park(id), None, DEFAULT_LIMIT).await?;
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
         park,

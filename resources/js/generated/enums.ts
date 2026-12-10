@@ -19,3 +19,11 @@ export type RecordType = 'park'
 export const RecordType = {
   Park: 'park',
 } as const satisfies Record<string, RecordType>
+
+export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
+export const Role = {
+  Contributor: 'contributor',
+  TrustedContributor: 'trusted_contributor',
+  Moderator: 'moderator',
+  Admin: 'admin',
+} as const satisfies Record<string, Role>

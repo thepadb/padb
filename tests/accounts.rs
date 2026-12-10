@@ -79,7 +79,7 @@ async fn closed_sign_ups_have_no_form_and_refuse_registration(app: Application) 
         .await
         .assert_forbidden();
     mail.assert_nothing_sent();
-    app.assert_database_empty("users").await;
+    app.assert_database_count("users", 1).await;
 }
 
 #[laravel::test(app = disabled_sign_ups)]
@@ -608,6 +608,13 @@ async fn onboarding_returns_to_the_page_and_cannot_be_repeated(
         .with_cookies_from(&welcome)
         .await;
     onboarded.assert_redirect_to("/parks?country=GB");
+    let contributor = User::query()
+        .filter(User::username.eq("ParksFan"))
+        .first()
+        .await?
+        .unwrap();
+    assert!(contributor.joined_at.is_some());
+    assert_eq!(contributor.joined_at, contributor.terms_accepted_at);
     app.get("/parks?country=GB")
         .with_cookies_from(&onboarded)
         .await
