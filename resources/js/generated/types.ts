@@ -71,7 +71,7 @@ export type PartialDate = string
 
 export type SharedProps = {
   name: string
-  tree: ParkPageResource
+  tree: ParkPageResource | null
 }
 
 /** One entry in a Park's Status History. */
