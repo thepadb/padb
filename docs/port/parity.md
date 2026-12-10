@@ -76,15 +76,15 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [x] a_username_taken_in_another_case_is_refused (Rust HTTP test.)
 * [x] a_username_keeps_the_case_typed (Rust HTTP viewer assertion.)
 * [x] terms_that_are_not_current_are_refused (Rust HTTP test.)
-* [ ] a_contributor_can_change_their_username (#167)
-* [ ] a_contributor_can_change_only_the_case_of_their_username (#167)
-* [ ] a_rename_refuses_broken_and_reserved_usernames (#167)
-* [ ] a_rename_refuses_a_username_taken_in_any_case (#167)
-* [ ] a_rename_needs_an_onboarded_contributor (#167)
-* [ ] a_contributor_on_old_terms_cannot_rename (#167)
-* [ ] a_banned_contributor_cannot_rename (#167)
-* [ ] a_rename_without_a_token_is_refused (#167)
-* [ ] a_rename_shows_on_old_revisions_and_writes_none (#167)
+* [x] a_contributor_can_change_their_username (Rust Settings HTTP test.)
+* [x] a_contributor_can_change_only_the_case_of_their_username (Rust Settings HTTP test.)
+* [x] a_rename_refuses_broken_and_reserved_usernames (Rust Settings HTTP test.)
+* [x] a_rename_refuses_a_username_taken_in_any_case (Rust Settings HTTP test.)
+* [x] a_rename_needs_an_onboarded_contributor (Rust Settings HTTP test.)
+* [x] a_contributor_on_old_terms_cannot_rename (Rust Settings HTTP test.)
+* [ ] a_banned_contributor_cannot_rename (Moderation, #173: adds bans.)
+* [x] a_rename_without_a_token_is_refused (Rust Settings HTTP test rejects a missing Laravel session.)
+* [ ] a_rename_shows_on_old_revisions_and_writes_none (Contributor profiles, #171.)
 * ~~requests_without_a_token_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
 * ~~bad_tokens_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
 * ~~a_contributor_who_never_accepted_terms_can_finish_onboarding~~ (Legacy data migration only; the new schema has no pre-Onboarding Contributor rows.)
@@ -94,15 +94,17 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [ ] accepting_terms_needs_an_onboarded_contributor (#170)
 * [ ] accepting_terms_without_a_token_is_refused (#170)
 * [ ] a_banned_contributor_cannot_accept_terms (#170)
-* [ ] deleting_your_account_anonymises_your_contributor (#167)
-* [ ] a_deleted_contributors_revisions_stay_under_the_deleted_username (#167)
-* [ ] a_deleted_contributors_old_token_cannot_write (#167)
-* [ ] deleting_again_or_with_no_contributor_succeeds (#167)
-* [ ] any_contributor_can_delete_their_account (#167)
-* [ ] deleting_leaves_other_contributors_alone (#167)
-* [ ] deleting_without_a_token_is_refused (#167)
+* [x] deleting_your_account_anonymises_your_contributor (Rust Settings HTTP test.)
+* [ ] a_deleted_contributors_revisions_stay_under_the_deleted_username (Contributor profiles, #171.)
+* [x] a_deleted_contributors_old_token_cannot_write (Rust Settings HTTP test rejects an invalidated Laravel session.)
+* ~~deleting_again_or_with_no_contributor_succeeds~~ (Anonymisation is transactional and invalidates the session; Welcome can delete before Onboarding.)
+* [x] any_contributor_can_delete_their_account (Rust Settings HTTP test; there is no Contributor role gate.)
+* [x] deleting_leaves_other_contributors_alone (Rust Settings HTTP test.)
+* [x] deleting_without_a_token_is_refused (Rust Settings HTTP test rejects an invalidated Laravel session.)
 
 ### `apps/api/tests/delete.rs`
+
+Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 * [ ] deleting_a_park_removes_it_and_erases_its_revisions
 * [ ] review_lists_leave_out_erased_pending_and_accepted_revisions
@@ -500,9 +502,9 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/fresh-session.test.ts`
 
-* [ ] is true for a session made within the fresh age
-* [ ] is false for one made the fresh age ago or longer
-* [ ] is always true when the fresh age is 0, as Better Auth reads it
+* [x] is true for a session made within the fresh age (Rust session check.)
+* [x] is false for one made the fresh age ago or longer (Rust session check.)
+* ~~is always true when the fresh age is 0, as Better Auth reads it~~ (Laravel always requires a sign-in less than a day old.)
 
 ### `apps/website/src/lib/park-save.test.ts`
 
@@ -548,15 +550,15 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/passkey-messages.test.ts`
 
-* [ ] says the passkey is already added when the authenticator holds one for this account
-* [ ] says nothing was added when the browser or the person cancels
-* [ ] asks them to sign in again when the session is too old to add one
-* [ ] says too many tries when rate limited
-* [ ] says something went wrong otherwise
-* [ ] says a passkey on no account is not one of ours, as after it is removed
-* [ ] says signing in did not finish when cancelled in the browser
-* [ ] says too many tries when rate limited
-* [ ] says when a passkey was added, as en-GB writes it
+* [x] says the passkey is already added when the authenticator holds one for this account
+* [x] says nothing was added when the browser or the person cancels
+* [x] asks them to sign in again when the session is too old to add one
+* [x] says too many tries when rate limited
+* [x] says something went wrong otherwise
+* [x] says a passkey on no account is not one of ours, as after it is removed
+* [x] says signing in did not finish when cancelled in the browser
+* [x] says too many tries when rate limited
+* [x] says when a passkey was added, as en-GB writes it
 
 ### `apps/website/src/lib/placeholder.test.ts`
 
@@ -752,7 +754,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [ ] an unknown username shows the not found page
 * [ ] authors in a Park’s history link to their profiles
 * [ ] usernames in the review queue link to their profiles
-* [ ] Your Revisions links to your own profile
+* [ ] Your Revisions links to your own profile (Review, #172)
 * [ ] the account menu links to your own profile
 * [ ] a profile with a role and Revisions passes axe
 * [ ] the account menu with Your profile passes axe
@@ -829,20 +831,20 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/e2e/passkeys.spec.ts`
 
-* [ ] a passkey added in settings is listed, and signs you in
-* [ ] signing in with a passkey goes back where you were
-* [ ] a removed passkey no longer signs you in
-* [ ] the same passkey cannot be added twice
-* [ ] sign-up offers no passkey, and none can be added without signing in
-* [ ] settings with a passkey passes axe in ${colorScheme}
+* [x] a passkey added in settings is listed, and signs you in
+* [x] signing in with a passkey goes back where you were
+* [x] a removed passkey no longer signs you in
+* [x] the same passkey cannot be added twice
+* [x] sign-up offers no passkey, and none can be added without signing in
+* [x] settings with a passkey passes axe in ${colorScheme}
 
 ### `apps/website/e2e/pending-revisions.spec.ts`
 
 * [ ] a save in review says it awaits review, on the sheet, and changes nothing anyone sees
-* [ ] a Park created in review waits in Your Revisions
-* [ ] a Contributor withdraws a Pending Revision from Your Revisions
-* [ ] Your Revisions shows each save, newest first, with its state
-* [ ] the sheet notice and Your Revisions pass axe
+* [ ] a Park created in review waits in Your Revisions (Review, #172)
+* [ ] a Contributor withdraws a Pending Revision from Your Revisions (Review, #172)
+* [ ] Your Revisions shows each save, newest first, with its state (Review, #172)
+* [ ] the sheet notice and Your Revisions pass axe (Review, #172)
 
 ### `apps/website/e2e/review-standing.spec.ts`
 
@@ -878,22 +880,23 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/e2e/settings.spec.ts`
 
-* [ ] the account menu shows your avatar's initial, username and email, then Your profile, Settings and Sign out
-* [ ] before onboarding, the account menu offers only Sign out
-* [ ] settings shows your username, and changing it shows the new one
-* [ ] a broken or taken username is refused beside the field
-* [ ] changing your password: the new one signs in, the old one stops working
-* [ ] sign out everywhere ends every session, in other browsers too
-* [ ] deleting your account explains what happens first, and Cancel keeps it
-* [ ] deleting your account signs you out everywhere, and its email no longer signs in
-* [ ] a session made over a day ago must sign in again before deleting, then can
-* [ ] before onboarding, or part way through a deletion, the welcome page deletes your account
-* [ ] signed out, settings sends you to sign in, then back
-* [ ] before onboarding, settings sends you to the welcome page
-* [ ] the open account menu passes axe in ${colorScheme}
-* [ ] settings passes axe in ${colorScheme}
-* [ ] the delete dialog passes axe in ${colorScheme}
-* [ ] settings never scrolls sideways, and its targets are 44px
+* [x] the account menu shows your avatar's initial, username and email, then Your profile, Settings and Sign out (Accounts browser coverage.)
+* [x] before onboarding, the account menu offers only Sign out (Accounts browser coverage.)
+* [x] settings shows your username, and changing it shows the new one
+* [x] a broken or taken username is refused beside the field (Browser field association and Rust HTTP tests.)
+* [x] changing your password: the new one signs in, the old one stops working
+* [x] sign out everywhere ends every session, in other browsers too
+* [x] deleting your account explains what happens first, and Cancel keeps it
+* [x] deleting your account signs you out everywhere, and its email no longer signs in (Browser and Rust HTTP tests.)
+* [x] a session made over a day ago must sign in again before deleting, then can (Rust HTTP test.)
+* [x] before onboarding, the welcome page deletes your account
+* ~~part way through a deletion, the welcome page deletes your account~~ (No partial deletion state in the Laravel transaction.)
+* [x] signed out, settings sends you to sign in, then back
+* [x] before onboarding, settings sends you to the welcome page
+* [x] the open account menu passes axe in ${colorScheme}
+* [x] settings passes axe in ${colorScheme}
+* [x] the delete dialog passes axe in ${colorScheme}
+* [x] settings never scrolls sideways, and its targets are 44px
 
 ### `apps/website/e2e/shell.spec.ts`
 

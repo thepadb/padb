@@ -2,15 +2,19 @@ use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, OgType};
 use laravel::{Application, inertia, model};
+use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
 use crate::http::handlers::{accounts::AccountsConfig, api};
-use crate::http::middleware::{HandleInertiaRequests, read_only_database, require_onboarding};
+use crate::http::middleware::{
+    HandleInertiaRequests, check_session_version, read_only_database, require_onboarding,
+};
 use crate::http::resources::{ErrorBody, ParkPageResource, ParkResource};
 use crate::mail::{SmtpConfig, SmtpTransport};
 use crate::models::User;
 use crate::routes;
 
 pub const NAME: &str = "Parks & Attractions Database";
+pub const PASSKEY_ATTEMPTS_PER_MINUTE: u32 = 60;
 const DESCRIPTION: &str = "An open, community-edited database of parks, rides and attractions.";
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -23,6 +27,11 @@ pub fn configure() -> ApplicationBuilder {
         })
         // See ADR 0025.
         .with_providers(|providers| {
+            providers.add(
+                PasskeysServiceProvider::<User>::new()
+                    .ignore_routes()
+                    .authorize_login_using(|_, user, _| Ok(user.email.is_some() && user.email_verified_at.is_some())),
+            );
             providers.add(typegen::TypegenServiceProvider::default());
             providers.add(
                 laravel_openapi::OpenApiServiceProvider::new()
@@ -58,6 +67,13 @@ pub fn configure() -> ApplicationBuilder {
             );
         })
         .with_config(|config, env| {
+            let app_url = reqwest::Url::parse(&config.app.url).expect("APP_URL must be a valid URL");
+            let host = app_url.host_str().expect("APP_URL must have a host");
+            let rp_id: String = env.get("PASSKEY_RP_ID").unwrap_or_else(|| host.to_owned());
+            assert!(host.eq_ignore_ascii_case(&rp_id), "PASSKEY_RP_ID must match APP_URL's host");
+            let passkeys = config.section_mut::<PasskeysConfig>();
+            passkeys.relying_party_id = Some(rp_id);
+            passkeys.throttle = Some(format!("throttle:{PASSKEY_ATTEMPTS_PER_MINUTE},1"));
             config.set(AccountsConfig {
                 signups_open: env.get::<String>("SIGNUPS_OPEN").as_deref() == Some("true"),
             });
@@ -97,6 +113,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
+                web.append(check_session_version);
                 web.append(inertia::middleware(HandleInertiaRequests));
                 web.append(require_onboarding);
             });

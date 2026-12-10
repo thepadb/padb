@@ -586,10 +586,15 @@ async fn recent_mail(key: &str) -> laravel::Result<(i64, Vec<i64>)> {
 
 async fn finish_sign_in(auth: &Auth<User>, user: &User, request: &Request) -> laravel::Result<()> {
     auth.login(user).await?;
-    request
-        .session()?
-        .put("signed_in_at", laravel::now().timestamp().as_second());
+    stamp_sign_in(user, request.session()?);
     Ok(())
+}
+
+pub(super) fn stamp_sign_in(user: &User, session: &laravel::session::Session) {
+    session.put("signed_in_at", laravel::now().timestamp().as_second());
+    session.put("session_version", user.session_version);
+    // Laravel Rust 0.2 reads this key when associating database sessions with their user.
+    session.put("_auth.web.id", user.id);
 }
 
 pub(super) fn safe_path(path: Option<&str>) -> &str {

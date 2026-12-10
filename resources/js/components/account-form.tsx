@@ -20,7 +20,7 @@ export function AccountSubmit({ processing, children }: { processing: boolean; c
 }
 
 export function AccountEmail(props: Omit<ComponentProps<typeof Input>, 'type' | 'inputMode' | 'name'>) {
-    return <Input {...props} type="text" inputMode="email" name="email" autoComplete="username" />;
+    return <Input autoComplete="username" {...props} type="text" inputMode="email" name="email" />;
 }
 
 export function AccountAlert({ children, ...props }: ComponentProps<'p'>) {
