@@ -1,0 +1,412 @@
+use app::models::User;
+use laravel::mail::{self, Message};
+use laravel::model::create;
+use laravel::str;
+use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
+
+fn open_sign_ups() -> Application {
+    app::testing::configure()
+        .with_env("SIGNUPS_OPEN", "true")
+        .create()
+}
+
+#[laravel::test]
+async fn contributor_constraints_refuse_partial_terms_and_duplicate_names(
+    _app: Application,
+) -> laravel::Result<()> {
+    let partial = create!(User {
+        public_id: str::uuid7(),
+        name: "",
+        username: "Reader",
+        terms_version: "2026-12-01",
+    })
+    .await
+    .expect_err("terms timestamp must be set with the version");
+    assert!(partial.to_string().contains("users_terms_together"));
+
+    let user = create!(User {
+        public_id: str::uuid7(),
+        name: "",
+        username: "Reader",
+        terms_version: "2026-12-01",
+        terms_accepted_at: laravel::now(),
+    })
+    .await?;
+    assert_eq!(user.username.as_deref(), Some("Reader"));
+
+    for username in ["Reader", "reader"] {
+        let duplicate = create!(User {
+            public_id: str::uuid7(),
+            name: "",
+            username: username,
+            terms_version: "2026-12-01",
+            terms_accepted_at: laravel::now(),
+        })
+        .await
+        .expect_err("a username cannot be shared");
+        assert!(
+            duplicate
+                .to_string()
+                .contains("users_username_lower_unique")
+        );
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn closed_sign_ups_have_no_form_and_refuse_registration(app: Application) {
+    let mail = mail::fake();
+    app.get("/sign-up")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Accounts/SignUp")
+        .equals("signupsOpen", false);
+
+    app.post("/sign-up")
+        .form([
+            ("email", "new@example.com"),
+            ("password", "a long password"),
+            ("password_confirmation", "a long password"),
+        ])
+        .await
+        .assert_forbidden();
+    mail.assert_nothing_sent();
+    app.assert_database_empty("users").await;
+}
+
+#[laravel::test(app = open_sign_ups)]
+async fn verification_is_required_and_the_email_link_signs_in(app: Application) {
+    let mail = mail::fake();
+    let email = "new@example.com";
+    let password = "a long password";
+
+    app.post("/sign-up")
+        .form([("email", email), ("password", password)])
+        .await
+        .assert_redirect_to("/check-your-email");
+    mail.assert_queued_where::<Message>(|message| {
+        message.has_to(email) && message.subject() == "Verify your email for PADB"
+    });
+
+    app.post("/sign-in")
+        .json(serde_json::json!({ "email": email, "password": password }))
+        .await
+        .assert_unprocessable();
+
+    let sent = mail.queued::<Message>();
+    let link = sent[0]
+        .text()
+        .unwrap()
+        .lines()
+        .find(|line| line.starts_with("http"))
+        .expect("a verification URL");
+    let verified = app.get(link).await;
+    verified.assert_redirect_to("/");
+    app.post("/sign-out")
+        .with_cookies_from(&verified)
+        .await
+        .assert_redirect_to("/");
+}
+
+#[laravel::test(app = open_sign_ups)]
+async fn a_magic_link_returns_to_the_requested_page_and_works_once(app: Application) {
+    let mail = mail::fake();
+    let email = "magic@example.com";
+    app.post("/sign-up")
+        .form([("email", email), ("password", "a long password")])
+        .await
+        .assert_redirect_to("/check-your-email");
+    let verification = mail.queued::<Message>();
+    app.get(link_in_email(verification[0].text().unwrap()))
+        .await
+        .assert_redirect_to("/");
+
+    app.post("/sign-in-link")
+        .form([("email", email), ("redirect", "/parks?country=GB")])
+        .await
+        .assert_redirect_to("/check-your-email");
+    let messages = mail.queued::<Message>();
+    let link = link_in_email(messages[1].text().unwrap());
+    app.get(link).await.assert_redirect_to("/parks?country=GB");
+    app.get(link)
+        .await
+        .assert_redirect_to("/sign-in-link?expired=true");
+    app.get(link.split('?').next().unwrap())
+        .await
+        .assert_redirect_to("/sign-in-link?expired=true");
+}
+
+fn link_in_email(text: &str) -> &str {
+    text.lines()
+        .find(|line| line.starts_with("http"))
+        .expect("an account URL")
+}
+
+#[laravel::test(app = open_sign_ups)]
+async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Application) {
+    let mail = mail::fake();
+    let email = "quotas@example.com";
+    let other_email = "other-quotas@example.com";
+    app.post("/sign-up")
+        .form([("email", email), ("password", "a long password")])
+        .await
+        .assert_redirect();
+    let messages = mail.queued::<Message>();
+    app.get(link_in_email(messages[0].text().unwrap()))
+        .await
+        .assert_redirect();
+    app.post("/sign-up")
+        .form([("email", other_email), ("password", "a long password")])
+        .await
+        .assert_redirect();
+    let messages = mail.queued::<Message>();
+    app.get(link_in_email(messages[1].text().unwrap()))
+        .await
+        .assert_redirect();
+
+    for (route, subject, limit) in [
+        ("/sign-in-link", "Sign in to PADB", 5),
+        ("/forgot-password", "Reset your PADB password", 3),
+    ] {
+        for number in 0..6 {
+            app.post(route)
+                .with_ip([192, 0, 2, number + 1])
+                .form([(
+                    "email",
+                    if number % 2 == 0 {
+                        email
+                    } else {
+                        "QUOTAS@example.com"
+                    },
+                )])
+                .await
+                .assert_redirect_to("/check-your-email");
+            if route == "/forgot-password" && number < 3 {
+                let sent = mail.queued::<Message>();
+                let link = link_in_email(sent.last().unwrap().text().unwrap());
+                let token = link
+                    .split("/reset-password/")
+                    .nth(1)
+                    .unwrap()
+                    .split('?')
+                    .next()
+                    .unwrap();
+                app.post("/reset-password")
+                    .form([
+                        ("email", email),
+                        ("token", token),
+                        ("password", "a new long password"),
+                    ])
+                    .await
+                    .assert_redirect_to("/sign-in");
+            }
+        }
+        for _ in 0..5 {
+            app.post(route)
+                .with_ip([192, 0, 2, 100])
+                .form([("email", "unknown@example.com")])
+                .await
+                .assert_redirect_to("/check-your-email");
+        }
+        app.post(route)
+            .with_ip([192, 0, 2, 100])
+            .form([("email", "unknown@example.com")])
+            .await
+            .assert_status(429);
+        assert_eq!(
+            mail.queued::<Message>()
+                .iter()
+                .filter(|message| message.subject() == subject)
+                .count(),
+            limit
+        );
+    }
+    app.assert_database_missing("users", serde_json::json!({"email": "unknown@example.com"}))
+        .await;
+    app.post("/sign-in-link")
+        .form([("email", other_email)])
+        .await
+        .assert_redirect();
+    mail.assert_queued_where::<Message>(|message| {
+        message.has_to(other_email) && message.subject() == "Sign in to PADB"
+    });
+
+    app.travel(61.minutes());
+    app.post("/sign-in-link")
+        .form([("email", email)])
+        .await
+        .assert_redirect();
+    assert_eq!(
+        mail.queued::<Message>()
+            .iter()
+            .filter(|message| message.has_to(email) && message.subject() == "Sign in to PADB")
+            .count(),
+        6
+    );
+}
+
+#[laravel::test]
+async fn failed_password_sign_ins_are_generic_and_throttled(app: Application) {
+    for _ in 0..5 {
+        app.post("/sign-in")
+            .json(serde_json::json!({"email": "unknown@example.com", "password": "incorrect"}))
+            .await
+            .assert_unprocessable()
+            .assert_json_path("errors.email.0", "The email or password is wrong.");
+    }
+    app.post("/sign-in")
+        .json(serde_json::json!({"email": "unknown@example.com", "password": "incorrect"}))
+        .await
+        .assert_status(429);
+}
+
+#[laravel::test(app = open_sign_ups)]
+async fn onboarding_refuses_taken_names_ignoring_case(app: Application) -> laravel::Result<()> {
+    create!(User {
+        public_id: str::uuid7(),
+        name: "",
+        username: "Reader",
+        terms_version: "2026-12-01",
+        terms_accepted_at: laravel::now(),
+    })
+    .await?;
+    let mail = mail::fake();
+    app.post("/sign-up")
+        .form([
+            ("email", "onboarding@example.com"),
+            ("password", "a long password"),
+        ])
+        .await
+        .assert_redirect();
+    let messages = mail.queued::<Message>();
+    let signed_in = app.get(link_in_email(messages[0].text().unwrap())).await;
+    for username in ["Reader", "reader"] {
+        app.post("/welcome")
+            .json(
+                serde_json::json!({"username":username,"terms":"on","terms_version":"2026-12-01"}),
+            )
+            .with_cookies_from(&signed_in)
+            .await
+            .assert_unprocessable()
+            .assert_json_path(
+                "errors.username.0",
+                "That username is taken. Choose another.",
+            );
+    }
+    Ok(())
+}
+
+#[laravel::test(app = open_sign_ups)]
+async fn onboarding_returns_to_the_page_and_cannot_be_repeated(app: Application) {
+    let mail = mail::fake();
+    app.post("/sign-up")
+        .form([
+            ("email", "welcome@example.com"),
+            ("password", "a long password"),
+        ])
+        .await
+        .assert_redirect();
+    let messages = mail.queued::<Message>();
+    let signed_in = app.get(link_in_email(messages[0].text().unwrap())).await;
+    let gate = app
+        .get("/parks?country=GB")
+        .with_cookies_from(&signed_in)
+        .await;
+    gate.assert_redirect_contains("/welcome");
+    let welcome = app
+        .get(gate.header("location").unwrap())
+        .with_cookies_from(&gate)
+        .await;
+    welcome
+        .assert_ok()
+        .assert_inertia()
+        .component("Accounts/Welcome")
+        .equals("viewer.username", serde_json::Value::Null)
+        .equals("redirect", "/parks?country=GB");
+    let form = [
+        ("username", "ParksFan"),
+        ("terms", "on"),
+        ("terms_version", "2026-12-01"),
+        ("redirect", "/parks?country=GB"),
+    ];
+    app.post("/welcome")
+        .json(serde_json::json!({"username":"ParksFan","terms":"on","terms_version":"1900-01-01"}))
+        .with_cookies_from(&welcome)
+        .await
+        .assert_unprocessable()
+        .assert_json_path(
+            "errors.terms.0",
+            "The contributor terms have changed. Read and accept the current version.",
+        );
+    let onboarded = app
+        .post("/welcome")
+        .form(form)
+        .with_cookies_from(&welcome)
+        .await;
+    onboarded.assert_redirect_to("/parks?country=GB");
+    app.get("/parks?country=GB")
+        .with_cookies_from(&onboarded)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("viewer.username", "ParksFan");
+    app.post("/welcome")
+        .form(form)
+        .with_cookies_from(&onboarded)
+        .await
+        .assert_forbidden();
+}
+
+#[laravel::test(app = open_sign_ups)]
+async fn password_reset_replaces_the_password_and_uses_up_the_link(app: Application) {
+    let mail = mail::fake();
+    let email = "reset@example.com";
+    app.post("/sign-up")
+        .form([("email", email), ("password", "the old password")])
+        .await
+        .assert_redirect_to("/check-your-email");
+    let messages = mail.queued::<Message>();
+    app.get(link_in_email(messages[0].text().unwrap()))
+        .await
+        .assert_redirect();
+    app.post("/forgot-password")
+        .form([("email", email)])
+        .await
+        .assert_redirect_to("/check-your-email");
+    let messages = mail.queued::<Message>();
+    let link = link_in_email(messages[1].text().unwrap());
+    let token = link
+        .split("/reset-password/")
+        .nth(1)
+        .unwrap()
+        .split('?')
+        .next()
+        .unwrap();
+    app.get(link).await.assert_ok();
+    let reset = [
+        ("email", email),
+        ("token", token),
+        ("password", "the new password"),
+    ];
+    app.post("/reset-password")
+        .form(reset)
+        .await
+        .assert_redirect_to("/sign-in");
+    app.get(link)
+        .await
+        .assert_redirect_to("/forgot-password?expired=true");
+    app.post("/reset-password")
+        .form(reset)
+        .await
+        .assert_redirect_to("/forgot-password?expired=true");
+    app.post("/sign-in")
+        .json(serde_json::json!({ "email": email, "password": "the old password" }))
+        .await
+        .assert_unprocessable();
+    app.post("/sign-in")
+        .form([("email", email), ("password", "the new password")])
+        .await
+        .assert_redirect();
+}

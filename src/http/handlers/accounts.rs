@@ -1,0 +1,458 @@
+use laravel::auth::{Auth, Passwords};
+use laravel::hash::Password;
+use laravel::inertia::{Inertia, Page};
+use laravel::mail::{self, Message};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
+use laravel::validation::{ValidRequest, invalid};
+use laravel::{cache, str, url};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::models::User;
+
+pub struct AccountsConfig {
+    pub signups_open: bool,
+}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/SignUp")]
+#[serde(rename_all = "camelCase")]
+pub struct SignUpProps {
+    pub signups_open: bool,
+}
+
+pub async fn sign_up_page() -> Page {
+    typegen::render(SignUpProps {
+        signups_open: laravel::config().section::<AccountsConfig>().signups_open,
+    })
+}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/SignIn")]
+pub struct SignInProps {
+    pub redirect: String,
+}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/SignInLink")]
+pub struct SignInLinkProps {
+    pub redirect: String,
+    pub expired: bool,
+}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/CheckYourEmail")]
+pub struct CheckYourEmailProps {}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/ForgotPassword")]
+pub struct ForgotPasswordProps {
+    expired: bool,
+}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/ResetPassword")]
+pub struct ResetPasswordProps {
+    pub email: String,
+    pub token: String,
+}
+
+#[laravel::query]
+pub struct ReturnPath {
+    pub(super) redirect: Option<String>,
+}
+
+#[laravel::query]
+pub struct SignInLinkQuery {
+    redirect: Option<String>,
+    #[default]
+    expired: bool,
+}
+
+#[laravel::query]
+pub struct ForgotPasswordQuery {
+    #[default]
+    expired: bool,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Registration {
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(254), unique(User::email))]
+    email: String,
+    #[validate(required, password)]
+    password: Password,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Login {
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(254))]
+    email: String,
+    #[validate(required)]
+    password: Password,
+    redirect: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct EmailLink {
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(254))]
+    email: String,
+    redirect: Option<String>,
+}
+
+#[laravel::query]
+pub struct ResetAddress {
+    #[default]
+    email: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ResetPassword {
+    #[validate(required, email, max_length(254))]
+    email: String,
+    #[validate(required)]
+    token: String,
+    #[validate(required, password)]
+    password: Password,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Verification {
+    user_id: i64,
+    email: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SignInLink {
+    user_id: i64,
+    redirect: String,
+}
+
+pub async fn sign_up(request: Request) -> laravel::Result<Redirect> {
+    laravel::abort_unless(
+        laravel::config().section::<AccountsConfig>().signups_open,
+        403,
+    )?;
+    rate_limit::attempt(&format!("sign-up:{}", request.ip()), Limit::per_minute(10)).await??;
+    let form: Registration = request.validate().await?;
+    let user = create!(User {
+        public_id: str::uuid7(),
+        name: "",
+        email: &form.email,
+        password: &form.password,
+    })
+    .await?;
+    send_verification(&user).await?;
+    Ok(Redirect::to("/check-your-email"))
+}
+
+#[laravel::auth::page(login)]
+pub async fn sign_in_page(Query(path): Query<ReturnPath>) -> Page {
+    typegen::render(SignInProps {
+        redirect: safe_path(path.redirect.as_deref()).to_owned(),
+    })
+}
+
+pub async fn check_your_email() -> Page {
+    typegen::render(CheckYourEmailProps {})
+}
+
+pub async fn sign_in_link_page(Query(query): Query<SignInLinkQuery>) -> Page {
+    typegen::render(SignInLinkProps {
+        redirect: safe_path(query.redirect.as_deref()).to_owned(),
+        expired: query.expired,
+    })
+}
+
+pub async fn request_sign_in_link(form: ValidRequest<EmailLink>) -> laravel::Result<Redirect> {
+    rate_limit::attempt(
+        &format!("magic-ip:{}", form.request().ip()),
+        Limit::per_minute(5),
+    )
+    .await??;
+    if let Some(user) = User::query()
+        .filter(User::email.eq(&form.email))
+        .filter(User::email_verified_at.is_not_null())
+        .first()
+        .await?
+        && allow_email(&format!("magic-mail:{}", user.id), 5).await?
+    {
+        let token: String = str::random(40);
+        let lifetime = 5.minutes();
+        cache::put(
+            &link_key("magic-token", &token),
+            SignInLink {
+                user_id: user.id,
+                redirect: safe_path(form.redirect.as_deref()).into(),
+            },
+            lifetime,
+        )
+        .await?;
+        let link = url::temporary_signed_route(consume_sign_in_link, lifetime, &token)?;
+        mail::to(&form.email)
+            .queue(Message::new().subject("Sign in to PADB").text(format!(
+                "Open this link to sign in to PADB:\n\n{link}\n\nIt works once, within 5 minutes. If you didn't ask to sign in, ignore this email."
+            )))
+            .await?;
+    }
+    Ok(Redirect::to("/check-your-email"))
+}
+
+pub async fn consume_sign_in_link(
+    auth: Auth<User>,
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let expired = || Redirect::to("/sign-in-link?expired=true");
+    if !request.has_valid_signature() {
+        return Ok(expired());
+    }
+    let Some(link) = take_link::<SignInLink>(&link_key("magic-token", &token)).await? else {
+        return Ok(expired());
+    };
+    let user = User::find(link.user_id).await?.or_abort(403)?;
+    laravel::abort_unless(user.email_verified_at.is_some(), 403)?;
+    finish_sign_in(&auth, &user, &request).await?;
+    Ok(Redirect::to(safe_path(Some(&link.redirect))))
+}
+
+pub async fn forgot_password_page(Query(query): Query<ForgotPasswordQuery>) -> Page {
+    typegen::render(ForgotPasswordProps {
+        expired: query.expired,
+    })
+}
+
+pub async fn request_password_reset(
+    passwords: Passwords<User>,
+    form: ValidRequest<EmailLink>,
+) -> laravel::Result<Redirect> {
+    rate_limit::attempt(
+        &format!("reset-ip:{}", form.request().ip()),
+        Limit::per_minute(5),
+    )
+    .await??;
+    if let Some(user) = User::query()
+        .filter(User::email.eq(&form.email))
+        .filter(User::email_verified_at.is_not_null())
+        .first()
+        .await?
+    {
+        cache::lock(&format!("reset-password:{}", user.id), 30.seconds())?
+            .get(async || {
+                let key = format!("reset-mail:{}", user.id);
+                let (now, mut sent) = recent_mail(&key).await?;
+                if sent.len() < 3 {
+                    passwords.send_reset_link_with(&form.email, async |_, token| {
+                        let link = url::route(reset_password_page, [("token", token.as_str()), ("email", form.email.as_str())])?;
+                        mail::to(&form.email).queue(Message::new().subject("Reset your PADB password").text(format!(
+                            "Open this link to choose a new password for PADB:\n\n{link}\n\nIt works once, within an hour. If you didn't ask to reset your password, ignore this email."
+                        ))).await?;
+                        sent.push(now);
+                        cache::put(&key, sent, 1.hours()).await
+                    }).await?;
+                }
+                Ok(())
+            }).await?;
+    }
+    Ok(Redirect::to("/check-your-email"))
+}
+
+#[laravel::auth::page(reset_password)]
+pub async fn reset_password_page(
+    passwords: Passwords<User>,
+    Params(token): Params<String>,
+    Query(ResetAddress { email }): Query<ResetAddress>,
+) -> laravel::Result<Response> {
+    if passwords.validate(&email, &token).await?.is_none() {
+        return Ok(expired_reset_link().into_response());
+    }
+    Ok(typegen::render(ResetPasswordProps { email, token }).into_response())
+}
+
+fn expired_reset_link() -> Redirect {
+    Redirect::to("/forgot-password?expired=true")
+}
+
+pub async fn reset_password(
+    passwords: Passwords<User>,
+    Valid(form): Valid<ResetPassword>,
+) -> laravel::Result<Redirect> {
+    let Some(user) = passwords.validate(&form.email, &form.token).await? else {
+        return Ok(expired_reset_link());
+    };
+    let changed = cache::lock(&format!("reset-password:{}", user.id), 30.seconds())?
+        .get(async || {
+            if passwords
+                .validate(&form.email, &form.token)
+                .await?
+                .is_none()
+            {
+                return Ok(false);
+            }
+            passwords
+                .reset(&form.email, &form.token, &form.password)
+                .await?;
+            Ok(true)
+        })
+        .await?;
+    Ok(if changed == Some(true) {
+        Redirect::to("/sign-in")
+    } else {
+        expired_reset_link()
+    })
+}
+
+pub async fn sign_in(auth: Auth<User>, form: ValidRequest<Login>) -> laravel::Result<Redirect> {
+    let key = format!("sign-in:{}|{}", form.email, form.request().ip());
+    let limit = Limit::per_minute(5);
+    rate_limit::check(&key, limit).await??;
+    let Some(user) = auth.validate(&form.email, &form.password).await? else {
+        rate_limit::hit(&key, limit).await?;
+        invalid!(email => "The email or password is wrong.");
+    };
+    if user.email_verified_at.is_none() {
+        rate_limit::hit(&key, limit).await?;
+        send_verification(&user).await?;
+        invalid!(email => "Verify your email address before signing in.");
+    }
+    rate_limit::clear(&key).await?;
+    finish_sign_in(&auth, &user, form.request()).await?;
+    Ok(Redirect::to(safe_path(form.redirect.as_deref())))
+}
+
+pub async fn verify_email(
+    auth: Auth<User>,
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let key = link_key("verify-email", &token);
+    let Some(verification) = take_link::<Verification>(&key).await? else {
+        return Err(laravel::abort(403));
+    };
+    let query = User::query()
+        .filter(User::id.eq(verification.user_id))
+        .filter(User::email.eq(verification.email))
+        .filter(User::email_verified_at.is_null());
+    let verified = update!(query {
+        email_verified_at: laravel::now()
+    })
+    .await?;
+    laravel::abort_unless(verified == 1, 403)?;
+    let user = User::find(verification.user_id).await?.or_abort(403)?;
+    finish_sign_in(&auth, &user, &request).await?;
+    Ok(Redirect::to("/"))
+}
+
+pub async fn sign_out(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
+    auth.logout().await?;
+    inertia.clear_history();
+    Ok(Redirect::to("/"))
+}
+
+async fn send_verification(user: &User) -> laravel::Result<()> {
+    let Some(email) = &user.email else {
+        return Ok(());
+    };
+    let limit =
+        rate_limit::attempt(&format!("verify-email:{}", user.id), Limit::per_hour(5)).await?;
+    if limit.is_ok() {
+        let token: String = str::random(40);
+        let lifetime = 1.hours();
+        let link = url::temporary_signed_route(verify_email, lifetime, &token)?;
+        cache::put(
+            &link_key("verify-email", &token),
+            Verification {
+                user_id: user.id,
+                email: email.clone(),
+            },
+            lifetime,
+        )
+        .await?;
+        mail::to(email)
+            .queue(Message::new().subject("Verify your email for PADB").text(format!(
+                "Open this link to verify your email address and sign in to PADB:\n\n{link}\n\nIf you didn't sign up, ignore this email."
+            )))
+            .await?;
+    }
+    Ok(())
+}
+
+fn link_key(namespace: &str, token: &str) -> String {
+    let hash = hex::encode(Sha256::digest(token.as_bytes()));
+    format!("{namespace}:{hash}")
+}
+
+async fn take_link<T: serde::de::DeserializeOwned + Send>(key: &str) -> laravel::Result<Option<T>> {
+    // Cache pull reads and deletes separately, so two link requests must not run it together.
+    let value = cache::lock(&format!("consume:{key}"), 30.seconds())?
+        .get(async || cache::pull(key).await)
+        .await?;
+    Ok(value.flatten())
+}
+
+async fn allow_email(key: &str, max: usize) -> laravel::Result<bool> {
+    let allowed = cache::lock(&format!("quota:{key}"), 30.seconds())?
+        .get(async || {
+            let (now, mut sent) = recent_mail(key).await?;
+            if sent.len() >= max {
+                return Ok(false);
+            }
+            sent.push(now);
+            cache::put(key, sent, 1.hours()).await?;
+            Ok(true)
+        })
+        .await?;
+    Ok(allowed.unwrap_or(false))
+}
+
+async fn recent_mail(key: &str) -> laravel::Result<(i64, Vec<i64>)> {
+    let now = laravel::now().timestamp().as_second();
+    let mut sent = cache::get::<Vec<i64>>(key).await?.unwrap_or_default();
+    sent.retain(|time| now - time < 3600);
+    Ok((now, sent))
+}
+
+async fn finish_sign_in(auth: &Auth<User>, user: &User, request: &Request) -> laravel::Result<()> {
+    auth.login(user).await?;
+    request
+        .session()?
+        .put("signed_in_at", laravel::now().timestamp().as_second());
+    Ok(())
+}
+
+pub(super) fn safe_path(path: Option<&str>) -> &str {
+    path.filter(|path| {
+        path.starts_with('/')
+            && !path.starts_with("//")
+            && !path.contains('\\')
+            && !path.chars().any(char::is_control)
+    })
+    .unwrap_or("/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_path;
+
+    #[test]
+    fn return_paths_keep_queries_but_stay_on_this_site() {
+        assert_eq!(safe_path(Some("/parks?country=GB")), "/parks?country=GB");
+        for path in [
+            "https://example.com",
+            "//example.com",
+            "/\\example.com",
+            "/\n/example.com",
+        ] {
+            assert_eq!(safe_path(Some(path)), "/");
+        }
+    }
+}

@@ -22,7 +22,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/auth_schema_access.rs`
 
-* [ ] the_api_role_cannot_read_the_auth_schema
+* ~~the_api_role_cannot_read_the_auth_schema~~ (Better Auth only; there is no separate auth schema.)
 
 ### `apps/api/tests/banned_by_migration.rs`
 
@@ -46,8 +46,8 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/contributor_constraints.rs`
 
-* [ ] terms_accepted_at_and_terms_version_are_set_together
-* [ ] usernames_are_unique_ignoring_case
+* [x] terms_accepted_at_and_terms_version_are_set_together (PostgreSQL constraint test.)
+* [x] usernames_are_unique_ignoring_case (PostgreSQL constraint test.)
 
 ### `apps/api/tests/contributor_profiles.rs`
 
@@ -66,41 +66,41 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/contributors.rs`
 
-* [ ] onboarding_creates_the_callers_contributor
-* [ ] me_is_not_found_before_onboarding
-* [ ] a_second_contributor_for_the_same_person_is_refused
-* [ ] broken_usernames_are_refused
-* [ ] usernames_at_the_edges_of_the_rules_are_accepted
-* [ ] reserved_usernames_are_refused
-* [ ] a_taken_username_is_refused
-* [ ] a_username_taken_in_another_case_is_refused
-* [ ] a_username_keeps_the_case_typed
-* [ ] terms_that_are_not_current_are_refused
-* [ ] a_contributor_can_change_their_username
-* [ ] a_contributor_can_change_only_the_case_of_their_username
-* [ ] a_rename_refuses_broken_and_reserved_usernames
-* [ ] a_rename_refuses_a_username_taken_in_any_case
-* [ ] a_rename_needs_an_onboarded_contributor
-* [ ] a_contributor_on_old_terms_cannot_rename
-* [ ] a_banned_contributor_cannot_rename
-* [ ] a_rename_without_a_token_is_refused
-* [ ] a_rename_shows_on_old_revisions_and_writes_none
-* [ ] requests_without_a_token_are_refused
-* [ ] bad_tokens_are_refused
-* [ ] a_contributor_who_never_accepted_terms_can_finish_onboarding
-* [ ] once_the_terms_change_a_contributor_on_the_old_ones_cannot_save
-* [ ] accepting_the_current_terms_lets_a_contributor_save_again
-* [ ] accepting_terms_that_are_not_current_is_refused
-* [ ] accepting_terms_needs_an_onboarded_contributor
-* [ ] accepting_terms_without_a_token_is_refused
-* [ ] a_banned_contributor_cannot_accept_terms
-* [ ] deleting_your_account_anonymises_your_contributor
-* [ ] a_deleted_contributors_revisions_stay_under_the_deleted_username
-* [ ] a_deleted_contributors_old_token_cannot_write
-* [ ] deleting_again_or_with_no_contributor_succeeds
-* [ ] any_contributor_can_delete_their_account
-* [ ] deleting_leaves_other_contributors_alone
-* [ ] deleting_without_a_token_is_refused
+* [x] onboarding_creates_the_callers_contributor (HTTP Onboarding flow.)
+* ~~me_is_not_found_before_onboarding~~ (Private API only; the session viewer has no username before Onboarding.)
+* [x] a_second_contributor_for_the_same_person_is_refused (HTTP Onboarding flow.)
+* [x] broken_usernames_are_refused (Rust username rule test.)
+* [x] usernames_at_the_edges_of_the_rules_are_accepted (Rust username rule test.)
+* [x] reserved_usernames_are_refused (Rust username rule test.)
+* [x] a_taken_username_is_refused (Rust HTTP test.)
+* [x] a_username_taken_in_another_case_is_refused (Rust HTTP test.)
+* [x] a_username_keeps_the_case_typed (Rust HTTP viewer assertion.)
+* [x] terms_that_are_not_current_are_refused (Rust HTTP test.)
+* [ ] a_contributor_can_change_their_username (#167)
+* [ ] a_contributor_can_change_only_the_case_of_their_username (#167)
+* [ ] a_rename_refuses_broken_and_reserved_usernames (#167)
+* [ ] a_rename_refuses_a_username_taken_in_any_case (#167)
+* [ ] a_rename_needs_an_onboarded_contributor (#167)
+* [ ] a_contributor_on_old_terms_cannot_rename (#167)
+* [ ] a_banned_contributor_cannot_rename (#167)
+* [ ] a_rename_without_a_token_is_refused (#167)
+* [ ] a_rename_shows_on_old_revisions_and_writes_none (#167)
+* ~~requests_without_a_token_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
+* ~~bad_tokens_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
+* ~~a_contributor_who_never_accepted_terms_can_finish_onboarding~~ (Legacy data migration only; the new schema has no pre-Onboarding Contributor rows.)
+* [ ] once_the_terms_change_a_contributor_on_the_old_ones_cannot_save (#170)
+* [ ] accepting_the_current_terms_lets_a_contributor_save_again (#170)
+* [ ] accepting_terms_that_are_not_current_is_refused (#170)
+* [ ] accepting_terms_needs_an_onboarded_contributor (#170)
+* [ ] accepting_terms_without_a_token_is_refused (#170)
+* [ ] a_banned_contributor_cannot_accept_terms (#170)
+* [ ] deleting_your_account_anonymises_your_contributor (#167)
+* [ ] a_deleted_contributors_revisions_stay_under_the_deleted_username (#167)
+* [ ] a_deleted_contributors_old_token_cannot_write (#167)
+* [ ] deleting_again_or_with_no_contributor_succeeds (#167)
+* [ ] any_contributor_can_delete_their_account (#167)
+* [ ] deleting_leaves_other_contributors_alone (#167)
+* [ ] deleting_without_a_token_is_refused (#167)
 
 ### `apps/api/tests/delete.rs`
 
@@ -125,8 +125,8 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/jwks.rs`
 
-* [ ] keys_are_fetched_once_and_kept
-* [ ] unfetchable_keys_make_the_api_unavailable
+* ~~keys_are_fetched_once_and_kept~~ (Better Auth only; Laravel sessions do not fetch JWT signing keys.)
+* ~~unfetchable_keys_make_the_api_unavailable~~ (Better Auth only; the public API does not depend on JWT signing keys.)
 
 ### `apps/api/tests/leaving_review.rs`
 
@@ -447,8 +447,8 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/src/contributor.rs`
 
-* [ ] usernames_follow_the_rules
-* [ ] the_websites_check_reserves_the_same_names
+* [x] usernames_follow_the_rules (Rust username rule test.)
+* ~~the_websites_check_reserves_the_same_names~~ (One server-side validator replaces the duplicated client and API checks.)
 
 ### `apps/api/src/country.rs`
 
@@ -475,10 +475,10 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/contributors.test.ts`
 
-* [ ] names no role for a Contributor, as everyone is one
-* [ ] says the day they joined, in UTC, so the server and the browser agree
-* [ ] says the day they were banned, in UTC, so the server and the browser agree
-* [ ] says the day their role was last changed, in UTC, so the server and the browser agree
+* [ ] names no role for a Contributor, as everyone is one (#171)
+* [ ] says the day they joined, in UTC, so the server and the browser agree (#171)
+* [ ] says the day they were banned, in UTC, so the server and the browser agree (#173)
+* [ ] says the day their role was last changed, in UTC, so the server and the browser agree (#173)
 
 ### `apps/website/src/lib/country.test.ts`
 
@@ -492,11 +492,11 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/email-limit.test.ts`
 
-* [ ] allows up to `max` emails to an address within the window
-* [ ] counts each address on its own
-* [ ] counts an address the same in any case
-* [ ] allows again once the earliest email leaves the window
-* [ ] doesn't count a refused email
+* [x] allows up to `max` emails to an address within the window (Rust HTTP quota test.)
+* [x] counts each address on its own (Rust HTTP quota test with a second address.)
+* [x] counts an address the same in any case (Rust HTTP quota test.)
+* [x] allows again once the earliest email leaves the window (Rust HTTP test advances the clock beyond the window.)
+* [x] doesn't count a refused email (Rust HTTP test sends again after the window.)
 
 ### `apps/website/src/lib/fresh-session.test.ts`
 
@@ -572,7 +572,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/redirect.test.ts`
 
-* [ ] keeps a path on this site, with its query
+* [x] keeps a path on this site, with its query (HTTP Onboarding and magic-link flows.)
 
 ### `apps/website/src/lib/review.test.ts`
 
@@ -627,55 +627,55 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/username.test.ts`
 
-* [ ] takes 3 to 30 of A-Z, a-z, 0-9, _ and -
-* [ ] says when it is too short or too long
-* [ ] says when it has other characters
-* [ ] refuses reserved names
+* [x] takes 3 to 30 of A-Z, a-z, 0-9, _ and - (Rust username rule test.)
+* [x] says when it is too short or too long (Rust username rule test.)
+* [x] says when it has other characters (Rust username rule test.)
+* [x] refuses reserved names (Rust username rule test.)
 
 ### `apps/website/src/lib/viewer.test.ts`
 
-* [ ] is the username once they have onboarded
-* [ ] is null before they onboard
-* [ ] is undefined when the internal API can't say, so no page sends them to the welcome page for it
-* [ ] is true only for a Contributor who accepted another version than `current`
-* [ ] is false before onboarding, or when the internal API can't say, so no page asks for terms on that
-* [ ] lets only someone onboarded edit
-* [ ] asks only an onboarded Contributor on old terms to accept the current ones
-* [ ] is the username's first letter, capitalised
-* [ ] falls back to the email before onboarding, or when the API cannot say
-* [ ] keeps a character outside the BMP whole
-* [ ] let Trusted Contributors and above review, and only Moderators and Admins Accept
-* [ ] are false signed out, before onboarding, or when the internal API can't say
+* [x] is the username once they have onboarded (Rust HTTP viewer assertion.)
+* [x] is null before they onboard (Rust HTTP viewer assertion.)
+* ~~is undefined when the internal API can't say, so no page sends them to the welcome page for it~~ (Private API only; the viewer is loaded directly from the Laravel session.)
+* [ ] is true only for a Contributor who accepted another version than `current` (#170)
+* [ ] is false before onboarding, or when the internal API can't say, so no page asks for terms on that (#170)
+* [ ] lets only someone onboarded edit (#168)
+* [ ] asks only an onboarded Contributor on old terms to accept the current ones (#170)
+* [x] is the username's first letter, capitalised (Vitest.)
+* [x] falls back to the email before onboarding, or when the API cannot say (Vitest for pre-Onboarding; no private API fallback remains.)
+* [x] keeps a character outside the BMP whole (Vitest.)
+* [ ] let Trusted Contributors and above review, and only Moderators and Admins Accept (#172)
+* [ ] are false signed out, before onboarding, or when the internal API can't say (#172)
 
 ## Pages (Playwright + axe) (207)
 
 ### `apps/website/e2e/accounts.spec.ts`
 
-* [ ] signing up sends a verification email, whose link signs you in
-* [ ] you can't sign in until you've verified your email
-* [ ] your first sign-in leads to the welcome page, where choosing a username finishes onboarding
-* [ ] until you onboard, every page leads to the welcome page, which returns you there
-* [ ] the welcome page says what is wrong beside each field
-* [ ] once onboarded, you can sign out and sign in again with your password, skipping the welcome page
-* [ ] a wrong password is refused without saying which part was wrong
-* [ ] repeated failed sign-ins are rate limited
-* [ ] the link signs you in, returning you where you started
-* [ ] a link works once
-* [ ] an address with no account gets no email, and no account is made
-* [ ] asking for links is rate limited
-* [ ] an address is sent at most 5 links an hour, however many places ask
-* [ ] the emailed link lets you choose a new password; the old one stops working
-* [ ] a reset link works once
-* [ ] an address with no account gets no email
-* [ ] asking for resets is rate limited
-* [ ] an address is sent at most 3 resets an hour, however many places ask
-* [ ] the form says what is wrong beside each field
-* [ ] the sign-up page says so, with no form
-* [ ] signing up is refused: no account is made and no email sent
-* [ ] ${path} passes axe
-* [ ] the header and the welcome page pass axe when signed in
-* [ ] the welcome page never scrolls sideways
-* [ ] a long email shortens to fit the account menu, keeping Sign out in reach
+* [x] signing up sends a verification email, whose link signs you in (HTTP test and Mailpit browser flow.)
+* [x] you can't sign in until you've verified your email (HTTP test.)
+* [x] your first sign-in leads to the welcome page, where choosing a username finishes onboarding (HTTP Onboarding flow.)
+* [x] until you onboard, every page leads to the welcome page, which returns you there (HTTP Onboarding flow.)
+* [x] the welcome page says what is wrong beside each field (Playwright.)
+* [x] once onboarded, you can sign out and sign in again with your password, skipping the welcome page (Playwright.)
+* [x] a wrong password is refused without saying which part was wrong (Rust HTTP test exercises the generic credential failure.)
+* [x] repeated failed sign-ins are rate limited (Rust HTTP test.)
+* [x] the link signs you in, returning you where you started (HTTP test.)
+* [x] a link works once (HTTP test.)
+* [x] an address with no account gets no email, and no account is made (Rust HTTP test checks the generic response and no extra email.)
+* [x] asking for links is rate limited (Rust HTTP test.)
+* [x] an address is sent at most 5 links an hour, however many places ask (Rust HTTP test with distinct IP addresses and mixed case.)
+* [x] the emailed link lets you choose a new password; the old one stops working (HTTP test.)
+* [x] a reset link works once (HTTP test.)
+* [x] an address with no account gets no email (Rust HTTP test.)
+* [x] asking for resets is rate limited (Rust HTTP test.)
+* [x] an address is sent at most 3 resets an hour, however many places ask (Rust HTTP test with distinct IP addresses and mixed case.)
+* [x] the form says what is wrong beside each field (Playwright accessible descriptions.)
+* [x] the sign-up page says so, with no form (HTTP Inertia prop test.)
+* [x] signing up is refused: no account is made and no email sent (HTTP test checks rejection before form handling.)
+* [x] ${path} passes axe (Playwright for the account routes, including the password reset form.)
+* [x] the header and the welcome page pass axe when signed in (Playwright.)
+* [x] the welcome page never scrolls sideways (Playwright, 320px.)
+* [x] a long email shortens to fit the account menu, keeping Sign out in reach (Playwright, 320px.)
 
 ### `apps/website/e2e/bans.spec.ts`
 

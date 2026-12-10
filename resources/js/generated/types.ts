@@ -11,7 +11,13 @@ export type AreaResource = {
   name: string
 }
 
+export type CheckYourEmailProps = Record<string, unknown>
+
 export type ComponentsProps = Record<string, unknown>
+
+export type ForgotPasswordProps = {
+  expired: boolean
+}
 
 export type HomeProps = Record<string, unknown>
 
@@ -69,9 +75,28 @@ export type ParksIndexProps = {
 /** A Partial Date at year, month or day precision (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), never padded. */
 export type PartialDate = string
 
+export type ResetPasswordProps = {
+  email: string
+  token: string
+}
+
 export type SharedProps = {
   name: string
   tree: ParkPageResource | null
+  viewer: Viewer | null
+}
+
+export type SignInLinkProps = {
+  redirect: string
+  expired: boolean
+}
+
+export type SignInProps = {
+  redirect: string
+}
+
+export type SignUpProps = {
+  signupsOpen: boolean
 }
 
 /** One entry in a Park's Status History. */
@@ -80,4 +105,18 @@ export type StatusHistoryEntryResource = {
   status: ParkStatus
   /** When this Status began, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown. */
   began: PartialDate | null
+}
+
+export type TermsProps = {
+  termsVersion: string
+}
+
+export type Viewer = {
+  email: string
+  username: string | null
+}
+
+export type WelcomeProps = {
+  redirect: string
+  termsVersion: string
 }
