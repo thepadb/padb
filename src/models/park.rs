@@ -1,5 +1,7 @@
 //! Park, Area, Status History and Name History models. See ADR 0024.
 
+use std::collections::{HashMap, HashSet};
+
 use laravel::db::{self, Json};
 use laravel::model::{create, model, update};
 use laravel::prelude::*;
@@ -10,9 +12,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::models::revision::{
-    FieldChange, HistoryChange, NameHistoryEntry, ParkChanges, RecordType, Revision,
+    AreaChange, AreasChange, FieldChange, HistoryChange, NameHistoryEntry, ParkChanges, RecordType,
+    RevisedArea, Revision, StatusHistoryEntry,
 };
-use crate::models::{Country, DatePrecision, User};
+use crate::models::{Country, DatePrecision, PartialDate, User};
 
 /// A Park's operating status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -66,6 +69,44 @@ pub struct ParkNameHistory {
     pub first_used_precision: Option<DatePrecision>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AreaSave {
+    pub id: Option<Uuid>,
+    pub name: String,
+}
+
+#[derive(Default)]
+pub struct ParkSections {
+    pub country: Option<Country>,
+    pub names: Option<Vec<NameHistoryEntry>>,
+    pub statuses: Option<Vec<StatusHistoryEntry>>,
+    pub areas: Option<Vec<AreaSave>>,
+}
+
+#[derive(Debug)]
+pub enum InvalidParkSave {
+    EmptyNameHistory,
+    BlankName(usize),
+    BlankArea(usize),
+    UnknownArea(usize, Uuid),
+    DuplicateArea(usize, Uuid),
+}
+
+impl std::fmt::Display for InvalidParkSave {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EmptyNameHistory => {
+                f.write_str("A Park needs at least one name, the last being its current name")
+            }
+            Self::BlankName(index) => write!(f, "name_history[{index}].name must not be blank"),
+            Self::BlankArea(index) => write!(f, "areas[{index}].name must not be blank"),
+            Self::UnknownArea(_, id) => write!(f, "Area {id} is not one of this Park's Areas"),
+            Self::DuplicateArea(_, id) => write!(f, "Area {id} was sent twice"),
+        }
+    }
+}
+
 pub enum ParkSave {
     Create {
         name: String,
@@ -80,10 +121,11 @@ pub enum ParkSave {
         first_used: Option<crate::models::PartialDate>,
     },
     ChangeCountry(Country),
-    Import {
-        names: Option<Vec<NameHistoryEntry>>,
-        country: Option<Country>,
+    ChangeStatus {
+        entry: StatusHistoryEntry,
+        replace: bool,
     },
+    Sections(ParkSections),
 }
 
 pub enum ParkSaveResult {
@@ -92,6 +134,7 @@ pub enum ParkSaveResult {
     Stale,
     Unchanged,
     Refused,
+    Invalid(InvalidParkSave),
 }
 
 impl Park {
@@ -122,7 +165,7 @@ impl Park {
         edit: ParkSave,
     ) -> laravel::Result<ParkSaveResult> {
         db::transaction(async move |_| {
-            let contributor_id = if let Some(contributor_id) = contributor_id {
+            if let Some(contributor_id) = contributor_id {
                 let author = User::query()
                     .filter(User::id.eq(contributor_id))
                     .filter(User::email.is_not_null() & User::terms_accepted_at.is_not_null())
@@ -136,120 +179,137 @@ impl Park {
                 if author.is_none() {
                     return Ok(ParkSaveResult::Refused);
                 }
-                contributor_id
-            } else {
-                db::query!("SELECT pg_advisory_xact_lock(hashtext('padb:system-contributor'))")
-                    .statement()
-                    .await?;
-                if let Some(system) = User::query()
-                    .filter(User::username.eq("system"))
+            }
+            let park = if let Some((id, version)) = target {
+                let Some(park) = Park::query()
+                    .filter(Park::id.eq(id))
+                    .lock_for_update()
                     .first()
                     .await?
-                {
-                    system.id
-                } else {
-                    create!(User {
-                        name: "",
-                        username: "system",
-                        public_id: laravel::str::uuid7()
-                    })
-                    .await?
-                    .id
+                else {
+                    return Ok(ParkSaveResult::NotFound);
+                };
+                if version.is_some_and(|version| park.version != version) {
+                    return Ok(ParkSaveResult::Stale);
                 }
+                Some(park)
+            } else {
+                None
             };
-
-            let (park, before, names, country) = match (target, edit) {
-                (None, ParkSave::Create { name, country }) => (
-                    None,
-                    Vec::new(),
-                    vec![NameHistoryEntry {
+            let id = park
+                .as_ref()
+                .map_or_else(laravel::str::uuid7, |park| park.id);
+            let before_names = if park.is_some() {
+                read_names(id).await?
+            } else {
+                Vec::new()
+            };
+            let before_statuses = if park.is_some()
+                && (matches!(&edit, ParkSave::ChangeStatus { .. })
+                    || matches!(&edit, ParkSave::Sections(sections) if sections.statuses.is_some()))
+            {
+                read_statuses(id).await?
+            } else {
+                Vec::new()
+            };
+            let ParkSections {
+                country,
+                names,
+                statuses,
+                areas,
+            } = match (park.is_some(), edit) {
+                (false, ParkSave::Create { name, country }) => ParkSections {
+                    names: Some(vec![NameHistoryEntry {
                         name,
                         first_used: None,
-                    }],
-                    country.to_string(),
-                ),
-                (
-                    None,
-                    ParkSave::Import {
+                    }]),
+                    country: Some(country),
+                    ..ParkSections::default()
+                },
+                (_, ParkSave::Sections(sections)) => sections,
+                (true, ParkSave::Rename { name, first_used }) => {
+                    let mut names = before_names.clone();
+                    names.push(NameHistoryEntry { name, first_used });
+                    ParkSections {
                         names: Some(names),
-                        country: Some(country),
-                    },
-                ) => (None, Vec::new(), names, country.to_string()),
-                (Some((id, version)), edit) => {
-                    let Some(park) = Park::query()
-                        .filter(Park::id.eq(id))
-                        .lock_for_update()
-                        .first()
-                        .await?
-                    else {
-                        return Ok(ParkSaveResult::NotFound);
-                    };
-                    if version.is_some_and(|version| park.version != version) {
-                        return Ok(ParkSaveResult::Stale);
+                        ..ParkSections::default()
                     }
-                    let before: Vec<_> = ParkNameHistory::query()
-                        .filter(ParkNameHistory::park_id.eq(id))
-                        .order_by(ParkNameHistory::position)
-                        .get()
-                        .await?
-                        .into_iter()
-                        .map(|entry| NameHistoryEntry {
-                            name: entry.name,
-                            first_used: crate::models::PartialDate::read_stored(
-                                entry.first_used_date,
-                                entry.first_used_precision,
-                            ),
-                        })
-                        .collect();
-                    let mut names = before.clone();
-                    let mut country = park.country.clone();
-                    match edit {
-                        ParkSave::Rename { name, first_used } => {
-                            names.push(NameHistoryEntry { name, first_used })
-                        }
-                        ParkSave::CorrectName { name, first_used } => {
-                            if let Some(last) = names.last_mut() {
-                                *last = NameHistoryEntry { name, first_used };
-                            } else {
-                                return Err(laravel::Error::msg("A Park must have a Name History"));
-                            }
-                        }
-                        ParkSave::ChangeCountry(code) => country = code.to_string(),
-                        ParkSave::Import {
-                            names: imported,
-                            country: code,
-                        } => {
-                            if let Some(imported) = imported {
-                                names = imported;
-                            }
-                            if let Some(code) = code {
-                                country = code.to_string();
-                            }
-                        }
-                        ParkSave::Create { .. } => return Ok(ParkSaveResult::Refused),
-                    }
-                    (Some(park), before, names, country)
                 }
-                (None, _) => return Ok(ParkSaveResult::Refused),
+                (true, ParkSave::CorrectName { name, first_used }) => {
+                    let mut names = before_names.clone();
+                    let Some(last) = names.last_mut() else {
+                        return Ok(ParkSaveResult::Invalid(InvalidParkSave::EmptyNameHistory));
+                    };
+                    *last = NameHistoryEntry { name, first_used };
+                    ParkSections {
+                        names: Some(names),
+                        ..ParkSections::default()
+                    }
+                }
+                (true, ParkSave::ChangeCountry(country)) => ParkSections {
+                    country: Some(country),
+                    ..ParkSections::default()
+                },
+                (true, ParkSave::ChangeStatus { entry, replace }) => {
+                    let mut statuses = before_statuses.clone();
+                    if replace {
+                        statuses.pop();
+                    }
+                    statuses.push(entry);
+                    ParkSections {
+                        statuses: Some(statuses),
+                        ..ParkSections::default()
+                    }
+                }
+                _ => return Ok(ParkSaveResult::Refused),
             };
-
-            let name = names
-                .last()
-                .ok_or_else(|| laravel::Error::msg("A Park must have a Name History"))?
-                .name
-                .clone();
+            let name = if let Some(names) = &names {
+                let Some(last) = names.last() else {
+                    return Ok(ParkSaveResult::Invalid(InvalidParkSave::EmptyNameHistory));
+                };
+                if let Some(index) = names.iter().position(|entry| entry.name.trim().is_empty()) {
+                    return Ok(ParkSaveResult::Invalid(InvalidParkSave::BlankName(index)));
+                }
+                last.name.clone()
+            } else if let Some(park) = &park {
+                park.name.clone()
+            } else {
+                return Ok(ParkSaveResult::Invalid(InvalidParkSave::EmptyNameHistory));
+            };
+            let country = match (country, &park) {
+                (Some(country), _) => country.to_string(),
+                (None, Some(park)) => park.country.clone(),
+                (None, None) => return Ok(ParkSaveResult::Refused),
+            };
+            let areas = if let Some(areas) = areas {
+                match area_changes(id, areas).await? {
+                    Ok(changes) => changes,
+                    Err(error) => return Ok(ParkSaveResult::Invalid(error)),
+                }
+            } else {
+                None
+            };
             let changes = ParkChanges {
                 name: FieldChange::between(park.as_ref().map(|park| &park.name), &name),
                 country: FieldChange::between(park.as_ref().map(|park| &park.country), &country),
-                name_history: HistoryChange::between(&before, &names),
+                name_history: names
+                    .as_ref()
+                    .and_then(|names| HistoryChange::between(&before_names, names)),
+                status_history: statuses
+                    .as_ref()
+                    .and_then(|statuses| HistoryChange::between(&before_statuses, statuses)),
+                areas,
             };
             if changes.is_empty() {
                 return Ok(ParkSaveResult::Unchanged);
             }
-            let write_history = changes.name_history.is_some();
-            let id = park
-                .as_ref()
-                .map_or_else(laravel::str::uuid7, |park| park.id);
+            let names = names.filter(|_| changes.name_history.is_some());
+            let statuses = statuses.filter(|_| changes.status_history.is_some());
+            let areas = changes.areas.clone();
+            let contributor_id = match contributor_id {
+                Some(id) => id,
+                None => system_contributor().await?,
+            };
             create!(Revision {
                 record_type: RecordType::Park,
                 record_id: id,
@@ -272,16 +332,14 @@ impl Park {
             } else {
                 create!(Park { id, name, country }).await?
             };
-            if write_history {
+            if let Some(names) = names {
                 ParkNameHistory::query()
                     .filter(ParkNameHistory::park_id.eq(id))
                     .delete()
                     .await?;
                 for (position, entry) in names.into_iter().enumerate() {
-                    let (first_used_date, first_used_precision) = entry
-                        .first_used
-                        .map(crate::models::PartialDate::to_stored)
-                        .unzip();
+                    let (first_used_date, first_used_precision) =
+                        entry.first_used.map(PartialDate::to_stored).unzip();
                     create!(ParkNameHistory {
                         park_id: id,
                         position: position as i32,
@@ -292,6 +350,27 @@ impl Park {
                     .await?;
                 }
             }
+            if let Some(statuses) = statuses {
+                ParkStatusHistory::query()
+                    .filter(ParkStatusHistory::park_id.eq(id))
+                    .delete()
+                    .await?;
+                for (position, entry) in statuses.into_iter().enumerate() {
+                    let (began_date, began_precision) =
+                        entry.began.map(PartialDate::to_stored).unzip();
+                    create!(ParkStatusHistory {
+                        park_id: id,
+                        position: position as i32,
+                        status: entry.status,
+                        began_date,
+                        began_precision,
+                    })
+                    .await?;
+                }
+            }
+            if let Some(areas) = areas {
+                write_areas(id, areas).await?;
+            }
             db::query!("INSERT INTO changes (record_type, record_id) VALUES ('park', {id})")
                 .statement()
                 .await?;
@@ -299,4 +378,117 @@ impl Park {
         })
         .await
     }
+}
+
+async fn system_contributor() -> laravel::Result<i64> {
+    db::query!("SELECT pg_advisory_xact_lock(hashtext('padb:system-contributor'))")
+        .statement()
+        .await?;
+    if let Some(system) = User::query()
+        .filter(User::username.eq("system"))
+        .first()
+        .await?
+    {
+        return Ok(system.id);
+    }
+    Ok(create!(User {
+        name: "",
+        username: "system",
+        public_id: laravel::str::uuid7()
+    })
+    .await?
+    .id)
+}
+
+async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry>> {
+    Ok(ParkNameHistory::query()
+        .filter(ParkNameHistory::park_id.eq(id))
+        .order_by(ParkNameHistory::position)
+        .get()
+        .await?
+        .into_iter()
+        .map(|entry| NameHistoryEntry {
+            name: entry.name,
+            first_used: PartialDate::read_stored(entry.first_used_date, entry.first_used_precision),
+        })
+        .collect())
+}
+
+async fn read_statuses(id: Uuid) -> laravel::Result<Vec<StatusHistoryEntry>> {
+    Ok(ParkStatusHistory::query()
+        .filter(ParkStatusHistory::park_id.eq(id))
+        .order_by(ParkStatusHistory::position)
+        .get()
+        .await?
+        .into_iter()
+        .map(|entry| StatusHistoryEntry {
+            status: entry.status,
+            began: PartialDate::read_stored(entry.began_date, entry.began_precision),
+        })
+        .collect())
+}
+
+// See ADR 0008 and ADR 0012.
+async fn area_changes(
+    park_id: Uuid,
+    wanted: Vec<AreaSave>,
+) -> laravel::Result<Result<Option<AreasChange>, InvalidParkSave>> {
+    let current = Area::query()
+        .filter(Area::park_id.eq(park_id))
+        .order_by(Area::name)
+        .order_by(Area::id)
+        .get()
+        .await?;
+    let by_id: HashMap<_, _> = current.iter().map(|area| (area.id, &area.name)).collect();
+    let mut kept = HashSet::new();
+    let mut change = AreasChange::default();
+    for (index, area) in wanted.into_iter().enumerate() {
+        if area.name.trim().is_empty() {
+            return Ok(Err(InvalidParkSave::BlankArea(index)));
+        }
+        if let Some(id) = area.id {
+            let Some(&previous) = by_id.get(&id) else {
+                return Ok(Err(InvalidParkSave::UnknownArea(index, id)));
+            };
+            if !kept.insert(id) {
+                return Ok(Err(InvalidParkSave::DuplicateArea(index, id)));
+            }
+            if let Some(name) = FieldChange::between(Some(previous), &area.name) {
+                change.changed.push(AreaChange { id, name });
+            }
+        } else {
+            change.added.push(RevisedArea {
+                id: laravel::str::uuid7(),
+                name: area.name,
+            });
+        }
+    }
+    change.removed = current
+        .into_iter()
+        .filter(|area| !kept.contains(&area.id))
+        .map(|area| RevisedArea {
+            id: area.id,
+            name: area.name,
+        })
+        .collect();
+    Ok(Ok((!change.is_empty()).then_some(change)))
+}
+
+async fn write_areas(park_id: Uuid, changes: AreasChange) -> laravel::Result<()> {
+    for area in changes.removed {
+        Area::query().filter(Area::id.eq(area.id)).delete().await?;
+    }
+    for area in changes.changed {
+        if let Some(name) = area.name.to {
+            Area::query()
+                .filter(Area::id.eq(area.id))
+                .update()
+                .name(name)
+                .await?;
+        }
+    }
+    for RevisedArea { id, name } in changes.added {
+        create!(Area { id, park_id, name }).await?;
+    }
+    Ok(())
 }

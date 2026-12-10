@@ -6,10 +6,11 @@ mod user;
 
 pub use country::{Country, is_alpha_2};
 pub use park::{
-    Area, Park, ParkNameHistory, ParkSave, ParkSaveResult, ParkStatus, ParkStatusHistory,
+    Area, AreaSave, InvalidParkSave, Park, ParkNameHistory, ParkSave, ParkSaveResult, ParkSections,
+    ParkStatus, ParkStatusHistory,
 };
 pub use partial_date::{DatePrecision, PartialDate};
-pub use revision::{NameHistoryEntry, ParkChanges, RecordType, Revision};
+pub use revision::{NameHistoryEntry, ParkChanges, RecordType, Revision, StatusHistoryEntry};
 pub use user::User;
 
 typegen::models!(User, Park, Area, ParkStatusHistory, ParkNameHistory);
