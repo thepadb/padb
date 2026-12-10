@@ -19,6 +19,9 @@ pub struct User {
     pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[default]
+    #[serde(skip)]
+    pub session_version: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -29,4 +32,11 @@ impl User {
     }
 }
 
-impl laravel_passkey::PasskeyAuthenticatable for User {}
+impl laravel_passkey::PasskeyAuthenticatable for User {
+    fn passkey_display_name(&self) -> String {
+        self.username
+            .clone()
+            .or_else(|| self.email.clone())
+            .unwrap_or_else(|| self.id.to_string())
+    }
+}
