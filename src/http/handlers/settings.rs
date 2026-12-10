@@ -147,7 +147,10 @@ pub async fn rename(
 ) -> laravel::Result<Redirect> {
     laravel::abort_unless(user.terms_accepted_at.is_some(), 403)?;
     if user.terms_version.as_deref() != Some(CURRENT_TERMS_VERSION) {
-        invalid!(username => "Accept the current contributor terms before changing your username.");
+        invalid!(
+            terms_outdated => "Accept the current contributor terms before changing your username.",
+            username => "Accept the current contributor terms before changing your username."
+        );
     }
     let username = form.username.as_deref().unwrap_or_default().trim();
     if let Some(problem) = username_problem(username) {

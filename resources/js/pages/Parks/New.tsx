@@ -1,10 +1,13 @@
 import { Link } from '@inertiajs/react';
 import { ParkCountryField, ParkForm, ParkNameField } from '@/components/park-editors';
 import { Breadcrumbs } from '@/components/sheet';
+import { draftText, useTermsDraft } from '@/components/terms-gate';
 import { pageHeading, textLink } from '@/components/text';
 import { index, store } from '@/generated/routes/parks';
 
 export default function ParkNew() {
+    const action = store.url();
+    const { data } = useTermsDraft(action);
     return (
         <>
             <Breadcrumbs>
@@ -16,9 +19,9 @@ export default function ParkNew() {
                 ]}
             </Breadcrumbs>
             <h1 className={`my-5 ${pageHeading}`}>New Park</h1>
-            <ParkForm action={store.url()} label="New Park">
-                <ParkNameField />
-                <ParkCountryField />
+            <ParkForm key={data ? 'restored' : 'new'} action={action} label="New Park">
+                <ParkNameField initial={draftText(data, 'name')} />
+                <ParkCountryField initial={draftText(data, 'country')} />
             </ParkForm>
         </>
     );

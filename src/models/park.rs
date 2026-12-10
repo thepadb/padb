@@ -134,6 +134,7 @@ pub enum ParkSaveResult {
     Stale,
     Unchanged,
     Refused,
+    TermsOutdated,
     Invalid(InvalidParkSave),
 }
 
@@ -169,15 +170,14 @@ impl Park {
                 let author = User::query()
                     .filter(User::id.eq(contributor_id))
                     .filter(User::email.is_not_null() & User::terms_accepted_at.is_not_null())
-                    .filter(
-                        User::terms_version
-                            .eq(crate::http::handlers::onboarding::CURRENT_TERMS_VERSION),
-                    )
                     .shared_lock()
                     .first()
                     .await?;
-                if author.is_none() {
+                let Some(author) = author else {
                     return Ok(ParkSaveResult::Refused);
+                };
+                if crate::http::handlers::onboarding::needs_terms(&author) {
+                    return Ok(ParkSaveResult::TermsOutdated);
                 }
             }
             let park = if let Some((id, version)) = target {

@@ -1,15 +1,21 @@
-use laravel::auth::Authenticated;
+use laravel::auth::{Auth, Authenticated};
+use laravel::head::{self, Head};
 use laravel::inertia::Page;
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::url;
 use laravel::validation::invalid;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::accounts::{ReturnPath, safe_path};
+use super::accounts::{ReturnPath, safe_path, sign_in_page};
 use crate::models::User;
 
 pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
+
+pub fn needs_terms(user: &User) -> bool {
+    user.terms_accepted_at.is_some() && user.terms_version.as_deref() != Some(CURRENT_TERMS_VERSION)
+}
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
 #[page("Accounts/Welcome")]
@@ -24,6 +30,21 @@ pub struct WelcomeProps {
 #[serde(rename_all = "camelCase")]
 pub struct TermsProps {
     terms_version: &'static str,
+}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/AcceptTerms")]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptTermsProps {
+    redirect: String,
+    terms_version: &'static str,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct TermsAcceptance {
+    terms_version: Option<String>,
+    redirect: Option<String>,
 }
 
 #[laravel::input]
@@ -54,6 +75,54 @@ pub async fn terms_page() -> Page {
     typegen::render(TermsProps {
         terms_version: CURRENT_TERMS_VERSION,
     })
+}
+
+pub async fn accept_terms_page(
+    auth: Auth<User>,
+    Query(path): Query<ReturnPath>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let redirect = safe_path(path.redirect.as_deref());
+    let Some(user) = auth.user().await? else {
+        let return_to = request
+            .uri()
+            .path_and_query()
+            .map_or("/accept-terms", |path| path.as_str());
+        return Ok(
+            Redirect::to(url::route(sign_in_page, [("redirect", return_to)])?).into_response(),
+        );
+    };
+    if !needs_terms(&user) {
+        return Ok(Redirect::to(redirect).into_response());
+    }
+    head::merge(Head::new().title("The contributor terms have changed"));
+    let page: Page = typegen::render(AcceptTermsProps {
+        redirect: redirect.to_owned(),
+        terms_version: CURRENT_TERMS_VERSION,
+    });
+    Ok(page.into_response())
+}
+
+// See ADR 0013.
+pub async fn accept_terms(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<TermsAcceptance>,
+) -> laravel::Result<Redirect> {
+    laravel::abort_unless(user.terms_accepted_at.is_some(), 403)?;
+    if form.terms_version.as_deref() != Some(CURRENT_TERMS_VERSION) {
+        invalid!(terms_version => "These terms have changed. Reload the page to read the current ones.");
+    }
+    let outstanding = User::query()
+        .filter(User::id.eq(user.id))
+        .filter(User::email.is_not_null())
+        .filter(User::terms_accepted_at.is_not_null())
+        .filter(User::terms_version.ne(CURRENT_TERMS_VERSION));
+    update!(outstanding {
+        terms_version: CURRENT_TERMS_VERSION,
+        terms_accepted_at: laravel::now(),
+    })
+    .await?;
+    Ok(Redirect::to(safe_path(form.redirect.as_deref())))
 }
 
 pub async fn onboard(
