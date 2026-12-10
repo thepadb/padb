@@ -4,6 +4,7 @@ mod app;
 mod config;
 mod console;
 pub mod http;
+mod mail;
 pub mod models;
 pub mod routes;
 pub mod testing;
