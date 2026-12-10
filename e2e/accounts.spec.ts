@@ -72,6 +72,16 @@ test('verification signs in, and Onboarding returns to the page and updates the 
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL('/');
     await expect(account).toBeVisible();
+
+    await account.click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await page.goto('/sign-in-link?redirect=%2Fparks');
+    await page.getByLabel('Email address').fill(email);
+    await page.getByRole('button', { name: 'Send sign-in link' }).click();
+    await page.goto(await emailLink(page.request, email, 'Sign in to PADB'));
+    await expect(page).toHaveURL('/parks');
+    await expect(account).toBeVisible();
 });
 
 test('sign-up errors are associated with both fields', async ({ page }) => {

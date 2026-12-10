@@ -86,7 +86,7 @@ async fn verification_is_required_and_the_email_link_signs_in(app: Application) 
         .form([("email", email), ("password", password)])
         .await
         .assert_redirect_to("/check-your-email");
-    mail.assert_queued_where::<Message>(|message| {
+    mail.assert_sent_where::<Message>(|message| {
         message.has_to(email) && message.subject() == "Verify your email for PADB"
     });
 
@@ -95,7 +95,7 @@ async fn verification_is_required_and_the_email_link_signs_in(app: Application) 
         .await
         .assert_unprocessable();
 
-    let sent = mail.queued::<Message>();
+    let sent = mail.sent::<Message>();
     let link = sent[0]
         .text()
         .unwrap()
@@ -118,7 +118,7 @@ async fn a_magic_link_returns_to_the_requested_page_and_works_once(app: Applicat
         .form([("email", email), ("password", "a long password")])
         .await
         .assert_redirect_to("/check-your-email");
-    let verification = mail.queued::<Message>();
+    let verification = mail.sent::<Message>();
     app.get(link_in_email(verification[0].text().unwrap()))
         .await
         .assert_redirect_to("/");
@@ -127,7 +127,7 @@ async fn a_magic_link_returns_to_the_requested_page_and_works_once(app: Applicat
         .form([("email", email), ("redirect", "/parks?country=GB")])
         .await
         .assert_redirect_to("/check-your-email");
-    let messages = mail.queued::<Message>();
+    let messages = mail.sent::<Message>();
     let link = link_in_email(messages[1].text().unwrap());
     app.get(link).await.assert_redirect_to("/parks?country=GB");
     app.get(link)
@@ -153,7 +153,7 @@ async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Applicatio
         .form([("email", email), ("password", "a long password")])
         .await
         .assert_redirect();
-    let messages = mail.queued::<Message>();
+    let messages = mail.sent::<Message>();
     app.get(link_in_email(messages[0].text().unwrap()))
         .await
         .assert_redirect();
@@ -161,7 +161,7 @@ async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Applicatio
         .form([("email", other_email), ("password", "a long password")])
         .await
         .assert_redirect();
-    let messages = mail.queued::<Message>();
+    let messages = mail.sent::<Message>();
     app.get(link_in_email(messages[1].text().unwrap()))
         .await
         .assert_redirect();
@@ -184,7 +184,7 @@ async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Applicatio
                 .await
                 .assert_redirect_to("/check-your-email");
             if route == "/forgot-password" && number < 3 {
-                let sent = mail.queued::<Message>();
+                let sent = mail.sent::<Message>();
                 let link = link_in_email(sent.last().unwrap().text().unwrap());
                 let token = link
                     .split("/reset-password/")
@@ -216,7 +216,7 @@ async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Applicatio
             .await
             .assert_status(429);
         assert_eq!(
-            mail.queued::<Message>()
+            mail.sent::<Message>()
                 .iter()
                 .filter(|message| message.subject() == subject)
                 .count(),
@@ -229,7 +229,7 @@ async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Applicatio
         .form([("email", other_email)])
         .await
         .assert_redirect();
-    mail.assert_queued_where::<Message>(|message| {
+    mail.assert_sent_where::<Message>(|message| {
         message.has_to(other_email) && message.subject() == "Sign in to PADB"
     });
 
@@ -239,7 +239,7 @@ async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Applicatio
         .await
         .assert_redirect();
     assert_eq!(
-        mail.queued::<Message>()
+        mail.sent::<Message>()
             .iter()
             .filter(|message| message.has_to(email) && message.subject() == "Sign in to PADB")
             .count(),
@@ -280,7 +280,7 @@ async fn onboarding_refuses_taken_names_ignoring_case(app: Application) -> larav
         ])
         .await
         .assert_redirect();
-    let messages = mail.queued::<Message>();
+    let messages = mail.sent::<Message>();
     let signed_in = app.get(link_in_email(messages[0].text().unwrap())).await;
     for username in ["Reader", "reader"] {
         app.post("/welcome")
@@ -308,7 +308,7 @@ async fn onboarding_returns_to_the_page_and_cannot_be_repeated(app: Application)
         ])
         .await
         .assert_redirect();
-    let messages = mail.queued::<Message>();
+    let messages = mail.sent::<Message>();
     let signed_in = app.get(link_in_email(messages[0].text().unwrap())).await;
     let gate = app
         .get("/parks?country=GB")
@@ -367,7 +367,7 @@ async fn password_reset_replaces_the_password_and_uses_up_the_link(app: Applicat
         .form([("email", email), ("password", "the old password")])
         .await
         .assert_redirect_to("/check-your-email");
-    let messages = mail.queued::<Message>();
+    let messages = mail.sent::<Message>();
     app.get(link_in_email(messages[0].text().unwrap()))
         .await
         .assert_redirect();
@@ -375,7 +375,7 @@ async fn password_reset_replaces_the_password_and_uses_up_the_link(app: Applicat
         .form([("email", email)])
         .await
         .assert_redirect_to("/check-your-email");
-    let messages = mail.queued::<Message>();
+    let messages = mail.sent::<Message>();
     let link = link_in_email(messages[1].text().unwrap());
     let token = link
         .split("/reset-password/")

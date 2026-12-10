@@ -199,10 +199,9 @@ pub async fn request_sign_in_link(form: ValidRequest<EmailLink>) -> laravel::Res
         .await?;
         let link = url::temporary_signed_route(consume_sign_in_link, lifetime, &token)?;
         mail::to(&form.email)
-            .queue(Message::new().subject("Sign in to PADB").text(format!(
+            .send_background(Message::new().subject("Sign in to PADB").text(format!(
                 "Open this link to sign in to PADB:\n\n{link}\n\nIt works once, within 5 minutes. If you didn't ask to sign in, ignore this email."
-            )))
-            .await?;
+            )))?;
     }
     Ok(Redirect::to("/check-your-email"))
 }
@@ -253,9 +252,9 @@ pub async fn request_password_reset(
                 if sent.len() < 3 {
                     passwords.send_reset_link_with(&form.email, async |_, token| {
                         let link = url::route(reset_password_page, [("token", token.as_str()), ("email", form.email.as_str())])?;
-                        mail::to(&form.email).queue(Message::new().subject("Reset your PADB password").text(format!(
+                        mail::to(&form.email).send_background(Message::new().subject("Reset your PADB password").text(format!(
                             "Open this link to choose a new password for PADB:\n\n{link}\n\nIt works once, within an hour. If you didn't ask to reset your password, ignore this email."
-                        ))).await?;
+                        )))?;
                         sent.push(now);
                         cache::put(&key, sent, 1.hours()).await
                     }).await?;
@@ -378,7 +377,7 @@ async fn send_verification(user: &User) -> laravel::Result<()> {
         )
         .await?;
         mail::to(email)
-            .queue(Message::new().subject("Verify your email for PADB").text(format!(
+            .send(Message::new().subject("Verify your email for PADB").text(format!(
                 "Open this link to verify your email address and sign in to PADB:\n\n{link}\n\nIf you didn't sign up, ignore this email."
             )))
             .await?;

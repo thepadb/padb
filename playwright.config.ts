@@ -35,7 +35,7 @@ export default defineConfig({
                 MAIL_MAILER: 'smtp',
                 MAIL_HOST: '127.0.0.1',
                 MAIL_PORT: process.env.SMTP_PORT ?? '1025',
-                QUEUE_CONNECTION: 'sync',
+                QUEUE_CONNECTION: 'database',
             },
         },
     ],
