@@ -1,13 +1,49 @@
 {
     "name": "padb",
     "private": true,
+    "type": "module",
     "license": "AGPL-3.0-only",
     "packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0",
     "scripts": {
         "lint": "biome check .",
-        "format": "biome check --write ."
+        "format": "biome check --write .",
+        "typecheck": "cargo run --quiet -- typegen:generate --check && tsc --noEmit",
+        "test": "vp test",
+        "build": "vp build",
+        "build:ssr": "vp build --ssr",
+        "dev": "concurrently --kill-others \"pnpm dev:server\" \"pnpm dev:queue\" \"pnpm dev:vite\"",
+        "dev:server": "nodemon --watch src --watch database/migrations --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,toml,lock,env --signal SIGTERM --exec \"cargo run -- serve\"",
+        "dev:queue": "cargo run -- queue:work",
+        "dev:vite": "vp dev"
+    },
+    "dependencies": {
+        "@base-ui/react": "1.9.0",
+        "@fontsource-variable/ibm-plex-sans": "5.3.0",
+        "@inertiajs/core": "3.8.0",
+        "@inertiajs/react": "3.8.0",
+        "class-variance-authority": "0.7.1",
+        "cn": "0.5.2",
+        "lucide-react": "1.79.0",
+        "react": "19.3.0",
+        "react-dom": "19.3.0",
+        "tailwindcss": "4.3.3"
     },
     "devDependencies": {
-        "@biomejs/biome": "2.6.8"
+        "@axe-core/playwright": "4.14.0",
+        "@biomejs/biome": "2.6.8",
+        "@inertiajs/vite": "3.8.0",
+        "@playwright/test": "1.65.1",
+        "@tailwindcss/vite": "4.3.3",
+        "@types/node": "22.20.5",
+        "@types/react": "19.3.0",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.1.1",
+        "concurrently": "10.0.6",
+        "laravel-vite-plugin": "3.2.0",
+        "nodemon": "3.1.11",
+        "typescript": "5.9.3",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+        "vite-plus": "1.8.0",
+        "vitest": "5.1.1"
     }
 }

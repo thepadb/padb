@@ -65,7 +65,7 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
 * **Deploy:** one image, two Dokploy services: the app and the Inertia SSR process.
 * **Tests:** Laravel Rust HTTP tests replace the axum/sqlx tests; Vitest and Playwright + axe stay. Each ticket ports its existing test cases one for one.
 * **OpenAPI:** `laravel-openapi` (Scramble port), replacing utoipa. **Page types:** `laravel-rust-typegen`, after a PR adding 0.2 support (use our fork via `[patch]` until merged). Fallbacks: utoipa, hand-written types. See `docs/research/laravel-rust-openapi-typegen.md`.
-* **Upstream gaps:** fill a gap in the app through Laravel Rust's public API where possible, as a small stand-in shaped like the upstream feature (SMTP transport, `migrate:isolated`), deleted once a release has it. Fork only what the app can't do (`INERTIA_SSR_URL`, `refresh_database`, truncation mode when first needed, typegen 0.2, `laravel-passkey`'s fixes), via Cargo `[patch]` pinned to a commit, one branch per fix. Every fix is the smallest change in the style of the code around it; its PR description follows the repo's `CONTRIBUTING.md` or template, else our usual style. Upstream PRs are optional, opened by the maintainer by hand; nothing waits for them (ADR 0022).
+* **Upstream gaps:** use published Laravel Rust and adapt the app or deployment rather than carrying a framework fork. The only temporary patch is typegen compatibility (ADR 0022).
 * **Accounts:** one `users` table; a Contributor is a user who finished Onboarding. Internal `bigint` `id` (for `laravel-passkey`) plus public UUIDv7 `public_id`. `padb_read` is granted only `users`' public columns by name. Deletion anonymises the row in place (ADR 0021).
 * **Two database roles kept:** a read/write role for the app and a read-only role for the public API. Laravel Rust supports named connections with their own credentials (`docs/database.md:971`) and `db::using_connection` runs a whole future on one (`docs/database.md:901`), so API-group middleware can run every `/api` request on the read-only connection. Local, no upstream change needed.
 
@@ -94,7 +94,7 @@ None left from grilling (2026-12-06). Settled by the spike or at handoff:
 Every check passed; nothing blocks the port. Code and findings: branch `prototype/laravel-rust`, `SPIKE.md`. Decisions it settled:
 
 * **Table names:** plural, by Laravel convention (`parks`, `revisions`).
-* **SSR:** fork Laravel Rust via `[patch]` with the `INERTIA_SSR_URL` PR, so app and SSR are two separate Dokploy services. The SSR bundle needs `ssr.noExternal: true`; the image needs `ca-certificates`.
+* **SSR:** use separate containers sharing the app network namespace so SSR is available at the upstream loopback address (ADR 0026). The SSR bundle needs `ssr.noExternal: true`; the image needs `ca-certificates`.
 * **Lint and format:** Biome, replacing the starter kit's `vp check`. Vite Plus stays for `vp build` and `vp test`. A deliberate exception to the time-traveller principle.
 * **API docs:** `/docs/api` public in production.
 * **Page props and API responses:** dedicated view structs (Laravel's API Resource pattern), never models.

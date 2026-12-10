@@ -31,11 +31,11 @@ For each entry, read the old test at the freeze commit (`git show a9e6cfc:apps/a
 
 Write each ported test before the code that makes it pass, one for one: the same behaviour through the new seam. A test exercises behaviour through the highest seam a user or client touches, and never reaches into internals.
 
-* **HTTP tests** (the main seam), in `tests/`: Laravel Rust's `#[laravel::test]` against the whole app with `refresh_database`, which gives each test its own copy of the database. They cover Inertia pages (`assert_inertia()` on the page name and props), forms and redirects, auth flows, and `/api/v1` JSON, including the read-only role refusing writes. They replace the old API's sqlx and axum tests and the website's server functions. The test client starts each request with an empty cookie jar, so carry a session with `with_cookies_from(&response)`. Prior art: the spike's `spike/tests/` (park page, sign-in link, park save, API).
+* **HTTP tests** (the main seam), in `tests/`: Laravel Rust's `#[laravel::test]` against the whole app with `refresh_database`, which gives each test its own copy of the database. They cover Inertia pages (`assert_inertia()` on the page name and props), forms and redirects, auth flows, and `/api/v1` JSON. Check the read-only role's restrictions separately against Postgres (ADR 0020). They replace the old API's sqlx and axum tests and the website's server functions. The test client starts each request with an empty cookie jar, so carry a session with `with_cookies_from(&response)`. Prior art: the spike's `spike/tests/` (park page, sign-in link, park save, API).
 * **Browser tests**, in `e2e/`: Playwright with axe against the built app with SSR, Postgres and Mailpit, porting the old specs and their helpers (seeding, mail, accounts, servers) one for one. Passkeys use a CDP virtual authenticator, as `spike/spike-e2e/passkeys.mjs` does.
 * **Vitest**, beside the code in `resources/js/`: pure client-side logic stays in TypeScript with its tests. A rule the server must enforce moves to Rust, and its cases become HTTP tests.
 * **The schema test** (from #163): every model's table, columns and nullability against the database. A slice that adds a model adds it there.
-* **Locks and concurrency** (ADR 0016): `refresh_database` wraps each test in one uncommitted transaction, so these use the truncation test mode from our fork (see [upstream.md](upstream.md)).
+* **Locks and concurrency** (ADR 0016): `refresh_database` wraps each test in one uncommitted transaction. Use a dedicated disposable database for tests that need to commit or observe concurrent transactions.
 * **Mail:** HTTP tests assert on the log or array mailer; Playwright reads Mailpit.
 
 ## 5. Build until they pass

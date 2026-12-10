@@ -33,11 +33,31 @@ e2e/            Playwright and axe tests
 docs/           Project and agent docs
 ```
 
-`apps/` and `packages/` hold the previous app, which is being removed.
-
 ## Running locally
 
-The Laravel Rust app is being built on the `laravel-rust` branch. Its commands are in [AGENTS.md](AGENTS.md#commands), and this section gains the full setup with the app itself (#163). To run the previous app for comparison, see [docs/port/old-app.md](docs/port/old-app.md).
+Install Docker with Compose, [Rust via rustup](https://rustup.rs/), Node.js (the version in `.node-version`), [Corepack](https://github.com/nodejs/corepack) and [just](https://just.systems/). If your Node.js installation does not include Corepack, install it with `npm install --global corepack`. Corepack uses the pnpm version pinned in `package.json`.
+
+From the repository root:
+
+```sh
+corepack enable
+just laravel-install
+cp .env.example .env
+just laravel-key
+just laravel-dev
+```
+
+Copy `.env.example` and generate the app key only on first setup. Keep the key private. `just laravel-install` installs the JavaScript dependencies and Chromium. `just laravel-dev` starts Postgres and Mailpit, applies migrations, then runs the app, queue worker and Vite. Open [PADB](http://localhost:8000), [Mailpit](http://localhost:8025) or the [component playground](http://localhost:8000/dev/components).
+
+Keep both database URLs in `.env`: the app uses `DATABASE_URL`, while the public API uses the separate `DB_READ_ONLY_URL`. If you change the Postgres port, set `DB_PORT` and update both URLs.
+
+```sh
+just laravel-lint   # Rust and frontend checks, including generated TypeScript
+just laravel-test   # Rust tests and Vitest; start Postgres with just laravel-up first
+just laravel-e2e    # Playwright and axe against the built app and SSR service
+```
+
+Stop the development processes with Ctrl+C, then run `docker compose -f compose.yml down` to stop Postgres and Mailpit without deleting their data. See [AGENTS.md](AGENTS.md#commands) for build and deployment commands.
 
 ## Licensing
 
