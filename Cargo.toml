@@ -1,3 +1,27 @@
+[package]
+name = "padb"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version = "1.99"
+
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+[dependencies]
+laravel-openapi = "=0.2.0"
+laravel-passkey = "=0.2.0"
+laravel-rust = { version = "=0.2.0", features = ["database-postgres"] }
+laravel-rust-typegen = "=0.2.0"
+mimalloc = "=0.1.52"
+# The old workspace member constructs a reqwest client before Laravel installs its provider.
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls"] }
+schemars = "=1.2.1"
+serde = { version = "=1.0.229", features = ["derive"] }
+tokio = { version = "=1.54.1", features = ["process"] }
+
 [workspace]
 resolver = "3"
 members = ["apps/api"]
@@ -7,3 +31,13 @@ edition = "2024"
 # See ADR 0002
 license = "AGPL-3.0-only"
 publish = false
+
+[patch.crates-io]
+# See ADR 0022.
+laravel-rust-typegen = { git = "https://github.com/HarryTheWulf/laravel-rust-typegen", rev = "174ab6278160c881f66dda032cf82f3913ccaf6c" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

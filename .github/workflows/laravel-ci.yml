@@ -1,0 +1,53 @@
+name: Laravel Rust CI
+
+on:
+    pull_request:
+        branches: [laravel-rust]
+    workflow_call:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: laravel-ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        env:
+            APP_ENV: testing
+            DATABASE_URL: postgres://padb_app:padb@127.0.0.1:55432/padb
+            DB_READ_ONLY_URL: postgres://padb_read:padb@127.0.0.1:55432/padb
+        steps:
+            - uses: actions/checkout@v7
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+            - uses: pnpm/action-setup@v6
+            - uses: actions/setup-node@v7
+              with:
+                  node-version-file: .node-version
+                  cache: pnpm
+            - uses: extractions/setup-just@v4
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm exec playwright install --with-deps chromium
+            - run: just laravel-up
+            - run: just laravel-lint
+            - run: just laravel-test
+            - run: pnpm exec playwright test
+
+    image:
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: docker/setup-buildx-action@v4
+            - uses: extractions/setup-just@v4
+            - uses: docker/build-push-action@v7
+              with:
+                  context: .
+                  push: false
+                  load: true
+                  tags: padb:scan
+                  cache-from: type=gha,scope=padb
+            - run: just docker-scan padb:scan
