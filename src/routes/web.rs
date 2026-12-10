@@ -80,6 +80,8 @@ pub fn routes(route: &mut Router, development: bool) {
         .delete("/user/passkeys/{passkey}", passkeys::remove)
         .middleware(passkeys::manage);
     route.get("/terms", onboarding::terms_page);
+    route.get("/accept-terms", onboarding::accept_terms_page);
+    route.post("/accept-terms", onboarding::accept_terms);
     route.get("/check-your-email", accounts::check_your_email);
     route
         .get("/verify-email/{token}", accounts::verify_email)
