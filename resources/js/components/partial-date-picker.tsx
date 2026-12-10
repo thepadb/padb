@@ -246,8 +246,8 @@ type Cell = {
 };
 
 /**
- * Cells in a fixed grid, one Tab stop: the arrow keys move between them, Home and End to the first and last.
- * The selected cell takes the Tab stop, else the current one, else the first.
+ * Cells in a fixed grid, one Tab stop: Home and End move to the first and last enabled cells.
+ * The selected cell takes the Tab stop, else the current one, else the first enabled cell.
  */
 function CellGrid({
     label,
@@ -262,10 +262,16 @@ function CellGrid({
     className: string;
     before?: React.ReactNode;
 }) {
+    const firstEnabled = cells.findIndex(cell => !cell.disabled);
+    const lastEnabled = cells.findLastIndex(cell => !cell.disabled);
     const [active, setActive] = useState(
-        () => [cells.findIndex(cell => cell.selected), cells.findIndex(cell => cell.current)].find(i => i >= 0) ?? 0,
+        () =>
+            [
+                cells.findIndex(cell => cell.selected && !cell.disabled),
+                cells.findIndex(cell => cell.current && !cell.disabled),
+            ].find(i => i >= 0) ?? firstEnabled,
     );
-    const tabStop = Math.min(active, cells.length - 1);
+    const tabStop = cells[active] && !cells[active].disabled ? active : firstEnabled;
     const grid = useRef<HTMLDivElement>(null);
     useKeepFocus(grid);
     const moves: Record<string, number> = {
@@ -287,13 +293,13 @@ function CellGrid({
                 if (from < 0) return;
                 const to =
                     event.key === 'Home'
-                        ? 0
+                        ? firstEnabled
                         : event.key === 'End'
-                          ? buttons.length - 1
+                          ? lastEnabled
                           : event.key in moves
                             ? from + moves[event.key]
                             : undefined;
-                if (to === undefined) return;
+                if (to === undefined || firstEnabled === -1) return;
                 event.preventDefault();
                 buttons[Math.min(Math.max(to, 0), buttons.length - 1)].focus();
             }}

@@ -319,7 +319,15 @@ test.describe('the Partial Date picker', () => {
         await dialog(page).getByRole('button', { name: '0s', exact: true }).click();
         await expect(dialog(page).getByRole('button', { name: '0', exact: true })).toBeDisabled();
         await expect(dialog(page).getByRole('button', { name: 'Earlier decade' })).toBeDisabled();
-        await dialog(page).getByRole('button', { name: '1', exact: true }).click();
+        const firstYear = dialog(page).getByRole('button', { name: '1', exact: true });
+        await dialog(page).getByRole('button', { name: 'Later decade' }).focus();
+        await page.keyboard.press('Tab');
+        await expect(firstYear).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(dialog(page).getByRole('button', { name: '10', exact: true })).toBeFocused();
+        await page.keyboard.press('Home');
+        await expect(firstYear).toBeFocused();
+        await page.keyboard.press('Enter');
         await save(page);
         await expect(picker(page)).toHaveAccessibleName('Opened 1');
         await expect(saved(page)).toHaveText('Partial Date: 0001');
