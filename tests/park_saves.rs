@@ -220,6 +220,17 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
         assert_eq!(batch.as_array().unwrap().len(), 2);
         let single = parse(run(&["create-park"], json!({"name_history":[{"name":" First Park "}],"country":"GB"})));
         assert_eq!(single["name"], " First Park ");
+        let author = app.scope(contributor).await?;
+        let single_id = single["id"].as_str().unwrap();
+        app.post(format!("/parks/{single_id}/name")).acting_as(&author)
+            .header("Accept", "application/json")
+            .form([("name", " First Park "), ("operation", "correct"), ("version", "0")])
+            .await.assert_unprocessable()
+            .assert_json_path("errors.save.0", "This save changes nothing.");
+        app.get(format!("/api/v1/parks/{single_id}")).await.assert_ok()
+            .assert_json_path("name", " First Park ");
+        app.get(format!("/api/v1/parks/{single_id}/revisions")).await.assert_ok()
+            .assert_json_count_at("revisions", 1);
         let id = batch[0]["id"].as_str().unwrap();
         let update = parse(run(&["update-park", id], json!({"name_history":[{"name":"Updated Park"}],"country":"IE"})));
         assert_eq!(update["country"], "IE");

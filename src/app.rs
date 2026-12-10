@@ -1,12 +1,14 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, OgType};
+use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
 use crate::http::handlers::{accounts::AccountsConfig, api};
 use crate::http::middleware::{
-    HandleInertiaRequests, check_session_version, read_only_database, require_onboarding,
+    HandleInertiaRequests, TrimRequestStrings, check_session_version, read_only_database,
+    require_onboarding,
 };
 use crate::http::resources::{ErrorBody, ParkPageResource, ParkResource, RevisionPage};
 use crate::mail::{SmtpConfig, SmtpTransport};
@@ -124,6 +126,11 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes);
         })
         .with_middleware(|middleware, _| {
+            middleware
+                .remove::<TrimStrings>()
+                .remove::<ConvertEmptyStringsToNull>()
+                .append(TrimRequestStrings::default())
+                .append(ConvertEmptyStringsToNull::default());
             middleware.web(|web| {
                 web.append(check_session_version);
                 web.append(inertia::middleware(HandleInertiaRequests));
