@@ -49,7 +49,7 @@ export type ParkResource = {
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
-  /** Areas belonging to the Park, oldest first. */
+  /** Areas belonging to the Park, by name. */
   areas: AreaResource[]
 }
 
