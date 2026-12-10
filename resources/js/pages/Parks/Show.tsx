@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     type NameEdit,
     NameEditButton,
@@ -11,6 +11,7 @@ import {
 import { ParkAreas, ParkNameHistory, ParkStatusHistory } from '@/components/park-list-editors';
 import { ParkRevisions } from '@/components/park-revisions';
 import { Breadcrumbs, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
+import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
 import { change_country, change_name, change_status, index as parksIndex } from '@/generated/routes/parks';
 import type { ParkShowProps, SharedProps } from '@/generated/types';
@@ -21,22 +22,34 @@ const firstColumn = 'xl:col-start-1';
 
 export default function ParkShow({ park, version, revisions }: ParkShowProps) {
     const { props, url } = usePage<SharedProps>();
+    const { whenAccepted } = useTermsGate();
+    const parkParam = url.split('?')[0].slice('/parks/'.length);
+    const nameAction = change_name.url({ park: parkParam });
+    const { data, discard } = useTermsDraft(nameAction);
     const canEdit = !!props.viewer?.username;
     const [editingName, setEditingName] = useState<NameEdit>(null);
     const [baseVersion, setBaseVersion] = useState(version);
     const nameButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        const operation = draftText(data, 'operation');
+        if (operation === 'rename' || operation === 'correct') {
+            setBaseVersion(draftText(data, 'version') ?? version);
+            setEditingName(operation);
+        }
+    }, [data, version]);
     const closeName = () => {
+        discard();
         setEditingName(null);
         nameButton.current?.focus();
     };
     const openName = () => {
         if (editingName) closeName();
-        else {
-            setBaseVersion(version);
-            setEditingName('choose');
-        }
+        else
+            whenAccepted(() => {
+                setBaseVersion(version);
+                setEditingName('choose');
+            });
     };
-    const parkParam = url.split('?')[0].slice('/parks/'.length);
     const line = statusLine(park.status_history);
     const status = useParkStatusEditor({
         action: change_status.url({ park: parkParam }),
@@ -70,7 +83,7 @@ export default function ParkShow({ park, version, revisions }: ParkShowProps) {
             >
                 {canEdit && editingName && (
                     <ParkNameEditor
-                        action={change_name.url({ park: parkParam })}
+                        action={nameAction}
                         name={park.name}
                         firstUsed={park.name_history.at(-1)?.first_used ?? null}
                         version={baseVersion}

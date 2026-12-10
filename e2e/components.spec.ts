@@ -20,6 +20,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
     await expect(sheet(page).getByRole('heading', { level: 1, name: 'Components' })).toBeVisible();
     await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText([
         'Button',
+        'Terms dialog',
         'Avatar and Dropdown Menu',
         'Preview Card',
         'Tabs',
@@ -30,6 +31,21 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Checkbox',
     ]);
     await expectShell(page);
+});
+
+test('the terms dialog opens and returns focus after accepting or cancelling', async ({ page }) => {
+    await goHydrated(page);
+    const trigger = page.getByRole('button', { name: 'Ask for the new terms' });
+    const dialog = page.getByRole('dialog', { name: 'The contributor terms have changed' });
+    const closeWith = async (name: string) => {
+        await trigger.click();
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('button', { name }).click();
+        await expect(dialog).toBeHidden();
+        await expect(trigger).toBeFocused();
+    };
+    await closeWith('Accept and continue');
+    await closeWith('Cancel');
 });
 
 test('the dropdown menu opens by keyboard, moves with the arrows, and Escape gives focus back', async ({ page }) => {
@@ -432,6 +448,14 @@ test.describe('the Partial Date picker', () => {
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
+    test(`passes axe with the terms dialog open in ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await goHydrated(page);
+        await page.getByRole('button', { name: 'Ask for the new terms' }).click();
+        await expect(page.getByRole('dialog', { name: 'The contributor terms have changed' })).toBeVisible();
+        await expectAccessible(page);
+    });
+
     test(`passes axe with the Partial Date picker open in ${colorScheme}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme });
         await goHydrated(page);

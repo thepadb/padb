@@ -23,6 +23,7 @@ use crate::models::{
 };
 
 use super::accounts::sign_in_page;
+use super::onboarding::{accept_terms_page, needs_terms};
 
 #[laravel::query]
 pub struct ParksIndexQuery {
@@ -172,7 +173,7 @@ pub async fn require_park_contributor(
     request: Request,
     next: laravel::http::Next,
 ) -> laravel::Result<Response> {
-    if auth.user().await?.is_none() {
+    let Some(user) = auth.user().await? else {
         let path = if matches!(request.path(), "/parks" | "/parks/new") {
             "/parks/new"
         } else {
@@ -182,6 +183,15 @@ pub async fn require_park_contributor(
                 .map_or("/parks", |(path, _)| path)
         };
         return Ok(Redirect::to(url::route(sign_in_page, [("redirect", path)])?).into_response());
+    };
+    if request.path() == "/parks/new" && needs_terms(&user) && !request.session()?.has("errors") {
+        let return_to = request
+            .uri()
+            .path_and_query()
+            .map_or("/parks/new", |path| path.as_str());
+        return Ok(
+            Redirect::to(url::route(accept_terms_page, [("redirect", return_to)])?).into_response(),
+        );
     }
     Ok(next.run(request).await)
 }
@@ -509,6 +519,9 @@ fn saved(result: ParkSaveResult) -> laravel::Result<Park> {
             invalid!(save => "This Park changed while you were editing. Reload the page and try again.")
         }
         ParkSaveResult::Unchanged => invalid!(save => "This save changes nothing."),
+        ParkSaveResult::TermsOutdated => {
+            invalid!(terms_outdated => "Accept the current contributor terms before saving.", save => "Accept the current contributor terms before saving.")
+        }
         ParkSaveResult::Refused => {
             invalid!(save => "Accept the current contributor terms before saving.")
         }

@@ -4,6 +4,7 @@ import { cn } from 'cn';
 import { LayoutGridIcon, ListTreeIcon, LogOutIcon, PlusIcon, SettingsIcon, UserIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BrowseTree, BrowseTreePages } from '@/components/browse-tree';
+import { TermsGateProvider } from '@/components/terms-gate';
 import { touchTarget } from '@/components/text';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
@@ -79,7 +80,7 @@ export function Shell({ children }: { children: ReactNode }) {
                             tabIndex={-1}
                             className="rounded-lg border bg-card px-4 py-5 sm:px-8 sm:py-7"
                         >
-                            {children}
+                            <TermsGateProvider key={page.url}>{children}</TermsGateProvider>
                         </main>
                     </div>
                 </div>
