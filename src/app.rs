@@ -59,7 +59,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_config(|config, env| {
             config.set(AccountsConfig {
-                signups_open: env.get("SIGNUPS_OPEN").unwrap_or(false),
+                signups_open: env.get::<String>("SIGNUPS_OPEN").as_deref() == Some("true"),
             });
             config
                 .section_mut::<laravel_openapi::OpenApiConfig>()

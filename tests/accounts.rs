@@ -11,6 +11,12 @@ fn open_sign_ups() -> Application {
         .create()
 }
 
+fn disabled_sign_ups() -> Application {
+    app::testing::configure()
+        .with_env("SIGNUPS_OPEN", "disabled")
+        .create()
+}
+
 #[laravel::test]
 async fn contributor_constraints_refuse_partial_terms_and_duplicate_names(
     _app: Application,
@@ -74,6 +80,16 @@ async fn closed_sign_ups_have_no_form_and_refuse_registration(app: Application) 
         .assert_forbidden();
     mail.assert_nothing_sent();
     app.assert_database_empty("users").await;
+}
+
+#[laravel::test(app = disabled_sign_ups)]
+async fn a_non_true_signup_setting_starts_with_signups_closed(app: Application) {
+    app.get("/sign-up")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Accounts/SignUp")
+        .equals("signupsOpen", false);
 }
 
 #[laravel::test(app = open_sign_ups)]
