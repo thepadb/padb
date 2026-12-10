@@ -5,13 +5,20 @@ use laravel::str::Uuid;
 use serde::Deserialize;
 
 use crate::http::resources::load_park_resources;
-use crate::models::{Country, NameHistoryEntry, Park, ParkSave, ParkSaveResult};
+use crate::models::{
+    AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkSave, ParkSaveResult,
+    ParkSections, StatusHistoryEntry,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreatePark {
     country: Country,
     name_history: Vec<NameHistoryEntry>,
+    #[serde(default)]
+    status_history: Vec<StatusHistoryEntry>,
+    #[serde(default)]
+    areas: Vec<AreaSave>,
 }
 
 #[derive(Default, Deserialize)]
@@ -21,6 +28,10 @@ struct UpdatePark {
     country: Option<Country>,
     #[serde(deserialize_with = "present")]
     name_history: Option<Vec<NameHistoryEntry>>,
+    #[serde(deserialize_with = "present")]
+    status_history: Option<Vec<StatusHistoryEntry>>,
+    #[serde(deserialize_with = "present")]
+    areas: Option<Vec<AreaSave>>,
 }
 
 fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
@@ -47,30 +58,15 @@ fn decode<T: serde::de::DeserializeOwned>(input: &str) -> laravel::Result<T> {
     Ok(value)
 }
 
-fn validate_names(names: Vec<NameHistoryEntry>) -> laravel::Result<Vec<NameHistoryEntry>> {
-    if names.is_empty() {
-        return Err(laravel::Error::msg("name_history must not be empty"));
-    }
-    for (index, entry) in names.iter().enumerate() {
-        if entry.name.trim().is_empty() {
-            return Err(laravel::Error::msg(format!(
-                "name_history[{index}].name must not be blank"
-            )));
-        }
-    }
-    Ok(names)
-}
-
-async fn save(
-    id: Option<Uuid>,
-    names: Option<Vec<NameHistoryEntry>>,
-    country: Option<Country>,
-) -> laravel::Result<Park> {
-    let names = names.map(validate_names).transpose()?;
-    match Park::save_as_system(id, ParkSave::Import { names, country }).await? {
+async fn save(id: Option<Uuid>, sections: ParkSections) -> laravel::Result<Park> {
+    match Park::save_as_system(id, ParkSave::Sections(sections)).await? {
         ParkSaveResult::Saved(park) => Ok(park),
         ParkSaveResult::NotFound => Err(laravel::Error::msg("Park not found")),
         ParkSaveResult::Unchanged => Err(laravel::Error::msg("This save changes nothing")),
+        ParkSaveResult::Invalid(InvalidParkSave::EmptyNameHistory) => {
+            Err(laravel::Error::msg("name_history must not be empty"))
+        }
+        ParkSaveResult::Invalid(error) => Err(laravel::Error::msg(error.to_string())),
         _ => Err(laravel::Error::msg("The Park could not be saved")),
     }
 }
@@ -87,7 +83,16 @@ async fn create_park() -> laravel::Result<()> {
     };
     let mut saved = Vec::with_capacity(specs.len());
     for (index, spec) in specs.into_iter().enumerate() {
-        let result = save(None, Some(spec.name_history), Some(spec.country)).await;
+        let result = save(
+            None,
+            ParkSections {
+                country: Some(spec.country),
+                names: Some(spec.name_history),
+                statuses: Some(spec.status_history),
+                areas: Some(spec.areas),
+            },
+        )
+        .await;
         saved.push(result.map_err(|error| indexed_error(many, index, error))?);
     }
     print_saved(saved, many).await
@@ -101,13 +106,22 @@ fn indexed_error(many: bool, index: usize, error: impl std::fmt::Display) -> lar
     })
 }
 
-/// Update a Park's Name History or Country from JSON on stdin as the system Contributor.
+/// Update a Park's sections from JSON on stdin as the system Contributor.
 #[command("update-park")]
 async fn update_park(id: String) -> laravel::Result<()> {
     let id = Uuid::parse_str(&id)
         .map_err(|_| laravel::Error::msg(format!("{id:?} is not a Park ID")))?;
     let spec: UpdatePark = decode(&read_input()?)?;
-    let saved = save(Some(id), spec.name_history, spec.country).await?;
+    let saved = save(
+        Some(id),
+        ParkSections {
+            country: spec.country,
+            names: spec.name_history,
+            statuses: spec.status_history,
+            areas: spec.areas,
+        },
+    )
+    .await?;
     print_saved(vec![saved], false).await
 }
 

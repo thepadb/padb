@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::models::PartialDate;
+use crate::models::{ParkStatus, PartialDate};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -46,6 +46,41 @@ impl<T: Eq + Clone> FieldChange<T> {
 pub struct NameHistoryEntry {
     pub name: String,
     pub first_used: Option<PartialDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusHistoryEntry {
+    pub status: ParkStatus,
+    pub began: Option<PartialDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RevisedArea {
+    pub id: Uuid,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AreaChange {
+    pub id: Uuid,
+    pub name: FieldChange<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AreasChange {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added: Vec<RevisedArea>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<RevisedArea>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<AreaChange>,
+}
+
+impl AreasChange {
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+    }
 }
 
 /// A history entry at its position, as added or removed.
@@ -277,13 +312,21 @@ pub struct ParkChanges {
     pub country: Option<FieldChange<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name_history: Option<NameHistoryChange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_history: Option<HistoryChange<StatusHistoryEntry>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub areas: Option<AreasChange>,
 }
 
 impl ParkChanges {
     pub const SCHEMA_VERSION: i32 = 1;
 
     pub fn is_empty(&self) -> bool {
-        self.name.is_none() && self.country.is_none() && self.name_history.is_none()
+        self.name.is_none()
+            && self.country.is_none()
+            && self.name_history.is_none()
+            && self.status_history.is_none()
+            && self.areas.is_none()
     }
 }
 
