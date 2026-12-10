@@ -3,13 +3,15 @@
  * Do not edit manually.
  */
 
-import type { ComponentsProps, HomeProps, NotFoundProps, SharedProps as SharedPropsSchema } from './types'
+import type { ComponentsProps, HomeProps, NotFoundProps, ParkShowProps, ParksIndexProps, SharedProps as SharedPropsSchema } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
   'Dev/Components': ComponentsProps
   Home: HomeProps
   NotFound: NotFoundProps
+  'Parks/Index': ParksIndexProps
+  'Parks/Show': ParkShowProps
 }
 
 export type PageName = keyof Pages

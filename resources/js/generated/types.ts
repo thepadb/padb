@@ -3,14 +3,81 @@
  * Do not edit manually.
  */
 
+/** An Area belonging to a Park. */
+export type AreaResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Display name of the Area. */
+  name: string
+}
+
 export type ComponentsProps = Record<string, unknown>
 
 export type HomeProps = Record<string, unknown>
+
+/** One entry in a Park's Name History. See ADR 0018. */
+export type NameHistoryEntryResource = {
+  /** The name the Park used. */
+  name: string
+  /** When this name was first used, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown. */
+  first_used: PartialDate | null
+}
 
 export type NotFoundProps = {
   status: number
 }
 
+/** One page of Parks from `/api/v1/parks`. */
+export type ParkPageResource = {
+  /** Parks on this page, oldest first. */
+  parks: ParkResource[]
+  /** Cursor to pass as `after` for the next page, or null when there are no more Parks. */
+  next: string | null
+}
+
+/** A Park as exposed by the public API and Inertia pages. See ADR 0025. */
+export type ParkResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name of the Park. */
+  name: string
+  /** Officially assigned ISO 3166-1 alpha-2 country code. */
+  country: string
+  /** Optional Resort identifier. Always null until Resorts exist. */
+  resort: string | null
+  /** Status History in saved order. */
+  status_history: StatusHistoryEntryResource[]
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+  /** Areas belonging to the Park, oldest first. */
+  areas: AreaResource[]
+}
+
+export type ParkShowProps = {
+  park: ParkResource
+}
+
+/** A Park's operating status. */
+export type ParkStatus = 'announced' | 'under_construction' | 'operating' | 'refurbishing' | 'sbno' | 'closed' | 'demolished' | 'relocated'
+
+export type ParksIndexProps = {
+  parks: ParkResource[]
+  next: string | null
+  country: string | null
+}
+
+/** A Partial Date at year, month or day precision (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), never padded. */
+export type PartialDate = string
+
 export type SharedProps = {
   name: string
+  tree: ParkPageResource
+}
+
+/** One entry in a Park's Status History. */
+export type StatusHistoryEntryResource = {
+  /** The Park's Status during this period. */
+  status: ParkStatus
+  /** When this Status began, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown. */
+  began: PartialDate | null
 }
