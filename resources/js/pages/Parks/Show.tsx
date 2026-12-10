@@ -1,5 +1,8 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
+import { useRef, useState } from 'react';
+import { type NameEdit, NameEditButton, ParkCountryEditor, ParkNameEditor } from '@/components/park-editors';
+import { ParkRevisions } from '@/components/park-revisions';
 import {
     Breadcrumbs,
     EmptyNote,
@@ -11,15 +14,31 @@ import {
     StatusName,
 } from '@/components/sheet';
 import { compactText, textLink, touchTarget } from '@/components/text';
-import { index as parksIndex } from '@/generated/routes/parks';
-import type { ParkShowProps } from '@/generated/types';
-import { countryName } from '@/lib/country';
+import { change_country, change_name, index as parksIndex } from '@/generated/routes/parks';
+import type { ParkShowProps, SharedProps } from '@/generated/types';
 import { statusLine } from '@/lib/status';
 
 // Every block but the placeholder sits in the first column; from xl the placeholder moves beside them.
 const firstColumn = 'xl:col-start-1';
 
-export default function ParkShow({ park }: ParkShowProps) {
+export default function ParkShow({ park, version, revisions }: ParkShowProps) {
+    const { props, url } = usePage<SharedProps>();
+    const canEdit = !!props.viewer?.username;
+    const [editingName, setEditingName] = useState<NameEdit>(null);
+    const [baseVersion, setBaseVersion] = useState(version);
+    const nameButton = useRef<HTMLButtonElement>(null);
+    const closeName = () => {
+        setEditingName(null);
+        nameButton.current?.focus();
+    };
+    const openName = () => {
+        if (editingName) closeName();
+        else {
+            setBaseVersion(version);
+            setEditingName('choose');
+        }
+    };
+    const parkParam = url.split('?')[0].slice('/parks/'.length);
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
             <Breadcrumbs className={firstColumn}>
@@ -38,9 +57,36 @@ export default function ParkShow({ park }: ParkShowProps) {
                 name={park.name}
                 line={statusLine(park.status_history)}
                 className={cn(firstColumn, 'mt-4 mb-8')}
-            />
+                action={canEdit && <NameEditButton editing={editingName} open={openName} button={nameButton} />}
+            >
+                {canEdit && editingName && (
+                    <ParkNameEditor
+                        action={change_name.url({ park: parkParam })}
+                        name={park.name}
+                        firstUsed={park.name_history.at(-1)?.first_used ?? null}
+                        version={baseVersion}
+                        editing={editingName}
+                        choose={setEditingName}
+                        close={closeName}
+                    />
+                )}
+            </RecordName>
             <Section title="Details" className={firstColumn}>
-                <Facts facts={[{ label: 'Country', value: countryName(park.country) }]} />
+                <Facts
+                    facts={[
+                        {
+                            label: 'Country',
+                            value: (
+                                <ParkCountryEditor
+                                    action={change_country.url({ park: parkParam })}
+                                    country={park.country}
+                                    version={version}
+                                    canEdit={canEdit}
+                                />
+                            ),
+                        },
+                    ]}
+                />
             </Section>
             <Section title="Areas" count={park.areas.length} className={firstColumn}>
                 {park.areas.length === 0 ? (
@@ -74,6 +120,9 @@ export default function ParkShow({ park }: ParkShowProps) {
                     />
                 </Section>
             </div>
+            <Section title="Revisions" className={firstColumn}>
+                <ParkRevisions key={`${park.id}:${version}`} id={park.id} page={revisions} />
+            </Section>
         </div>
     );
 }

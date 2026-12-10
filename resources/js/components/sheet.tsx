@@ -48,17 +48,20 @@ export function RecordName({
     name,
     line,
     className,
+    action,
     children,
 }: {
     name: string;
     line: string | null;
     className?: string;
+    action?: React.ReactNode;
     children?: React.ReactNode;
 }) {
     return (
         <div className={className}>
             <div className="flex items-start gap-2">
                 <h1 className={cn(pageHeading, 'min-w-0 text-balance break-words')}>{name}</h1>
+                {action}
             </div>
             {line && (
                 <div className="mt-1.5 flex items-center gap-2">

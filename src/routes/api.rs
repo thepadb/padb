@@ -7,6 +7,7 @@ pub fn routes(route: &mut Router) {
         route.get("/health", health::show);
         route.get("/parks", parks::index);
         route.get("/parks/{park}", parks::show);
+        route.get("/parks/{park}/revisions", parks::revisions);
     });
     route.fallback(async || laravel::abort(404));
 }

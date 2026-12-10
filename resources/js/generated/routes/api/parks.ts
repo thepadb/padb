@@ -19,6 +19,19 @@ export const index = Object.assign(
 )
 
 /**
+ * `GET|HEAD /api/v1/parks/{park}/revisions`
+ * @see app::http::handlers::api::parks::revisions
+ */
+export const revisions = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: revisions.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/api/v1/parks/{park}/revisions' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(revisions.definition, args, options),
+    get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: revisions.url(args, options), method: 'get' }),
+  },
+)
+
+/**
  * `GET|HEAD /api/v1/parks/{park}`
  * @see app::http::handlers::api::parks::show
  */

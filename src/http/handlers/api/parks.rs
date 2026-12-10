@@ -9,15 +9,32 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::http::resources::{
-    DEFAULT_LIMIT, ErrorBody, MAX_LIMIT, ParkPageResource, ParkResource, find_park, list_parks,
+    DEFAULT_LIMIT, ErrorBody, MAX_LIMIT, ParkPageResource, ParkResource, RevisionPage, find_park,
+    list_park_revisions, list_parks,
 };
-use crate::models::Country;
+use crate::models::{Country, Park};
 
 #[laravel::query]
 pub struct ListParksParams {
     pub after: Option<String>,
     pub limit: Option<String>,
     pub country: Option<String>,
+}
+
+#[laravel::query]
+pub struct RevisionParams {
+    pub after: Option<String>,
+    pub limit: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RevisionQuery {
+    /// Cursor from the previous page's `next` field.
+    pub after: Option<String>,
+    /// Maximum number of Revisions to return (1 to 100, default 50).
+    #[schemars(range(min = 1, max = 100))]
+    #[serde(default = "default_limit")]
+    pub limit: Option<u64>,
 }
 
 /// Query parameters for `GET /api/v1/parks`.
@@ -126,4 +143,42 @@ pub async fn show(Params(path): Params<ParkPath>) -> laravel::Result<ApiResult<P
         return Ok(Err(not_found("Park not found")));
     };
     Ok(Ok(Json(park)))
+}
+
+/// List a Park's Revisions, newest first, without exposing their contents.
+pub async fn revisions(
+    Params(path): Params<ParkPath>,
+    Query(query): Query<RevisionParams>,
+) -> laravel::Result<ApiResult<RevisionPage>> {
+    let after = match query.after {
+        None => None,
+        Some(raw) => match Uuid::parse_str(&raw) {
+            Ok(id) => Some(id),
+            Err(_) => return Ok(Err(bad_request(format!("{raw:?} is not a cursor")))),
+        },
+    };
+    let limit = match query.limit {
+        None => DEFAULT_LIMIT,
+        Some(raw) => match raw
+            .parse::<u64>()
+            .ok()
+            .filter(|n| (1..=MAX_LIMIT).contains(n))
+        {
+            Some(n) => n,
+            None => {
+                return Ok(Err(bad_request(format!(
+                    "limit must be a whole number from 1 to {MAX_LIMIT}, not {raw:?}"
+                ))));
+            }
+        },
+    };
+    let Ok(id) = Uuid::parse_str(&path.park) else {
+        return Ok(Err(bad_request("The Park ID must be a UUID")));
+    };
+    let Some(park) = Park::find(id).await? else {
+        return Ok(Err(not_found("Park not found")));
+    };
+    Ok(Ok(Json(
+        list_park_revisions(id, &park.name, after, limit).await?,
+    )))
 }
