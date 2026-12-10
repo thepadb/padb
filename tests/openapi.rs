@@ -40,6 +40,8 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     assert_eq!(
         operations,
         vec![
+            "GET /contributors/{username}",
+            "GET /contributors/{username}/revisions",
             "GET /health",
             "GET /parks",
             "GET /parks/{park}",
@@ -64,6 +66,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         .as_object()
         .expect("component schemas");
     for expected in [
+        "ContributorProfile",
         "ParkResource",
         "ParkPageResource",
         "RevisionPage",

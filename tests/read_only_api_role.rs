@@ -33,6 +33,10 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
 
     // Real API GET runs on `read_only` (`padb_read`) and succeeds.
     app.get("/api/v1/parks").await.assert_ok();
+    app.get("/api/v1/contributors/system").await.assert_ok();
+    app.get("/api/v1/contributors/system/revisions")
+        .await
+        .assert_ok();
 
     // Real API request attempting a write through the API middleware is refused by Postgres.
     let write_response = app.post("/api/v1/_test-write").await;
@@ -68,6 +72,18 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
                 private_message.contains("permission denied"),
                 "expected permission denied on sessions, got: {private_err}"
             );
+            for sql in [
+                "SELECT email FROM users",
+                "SELECT id FROM users",
+                "SELECT changes FROM revisions",
+            ] {
+                let error = db::default_connection()?
+                    .query(sql)
+                    .select()
+                    .await
+                    .expect_err("padb_read must only read public columns and views");
+                assert!(error.to_string().contains("permission denied"), "{error}");
+            }
 
             Ok::<(), laravel::Error>(())
         })

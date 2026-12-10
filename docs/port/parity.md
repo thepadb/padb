@@ -51,18 +51,18 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/contributor_profiles.rs`
 
-* [ ] a_profile_gives_the_username_when_they_joined_and_their_role
-* [ ] a_username_is_found_in_any_case_and_answered_as_chosen
-* [ ] an_unknown_username_is_not_found_on_both_routes
-* [ ] never_says_whether_the_account_is_banned
-* [ ] the_system_contributors_profile_answers_like_any_other
-* [ ] a_deleted_account_answers_under_its_anonymised_username_with_its_revisions
-* [ ] lists_their_revisions_newest_first_across_records_in_the_shared_shape
-* [ ] pages_by_cursor_and_stays_the_same_while_revisions_land
-* [ ] lists_revisions_of_public_records_only
-* [ ] erased_revisions_show_nothing_erased
-* [ ] refuses_what_it_cannot_read_as_json
-* [ ] is_not_on_the_internal_router
+* [x] a_profile_gives_the_username_when_they_joined_and_their_role
+* [x] a_username_is_found_in_any_case_and_answered_as_chosen
+* [x] an_unknown_username_is_not_found_on_both_routes
+* [x] never_says_whether_the_account_is_banned (HTTP checks the exact public fields; setting a ban remains with Moderation, #173.)
+* [x] the_system_contributors_profile_answers_like_any_other
+* [x] a_deleted_account_answers_under_its_anonymised_username_with_its_revisions
+* [x] lists_their_revisions_newest_first_across_records_in_the_shared_shape
+* [x] pages_by_cursor_and_stays_the_same_while_revisions_land
+* [ ] lists_revisions_of_public_records_only (Review, #172: adds Pending creations, Pending edits and Withdrawals.)
+* [ ] erased_revisions_show_nothing_erased (Review, #172)
+* [x] refuses_what_it_cannot_read_as_json
+* ~~is_not_on_the_internal_router~~ (No private API router in Laravel Rust.)
 
 ### `apps/api/tests/contributors.rs`
 
@@ -84,7 +84,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [x] a_contributor_on_old_terms_cannot_rename (Rust Settings HTTP test.)
 * [ ] a_banned_contributor_cannot_rename (Moderation, #173: adds bans.)
 * [x] a_rename_without_a_token_is_refused (Rust Settings HTTP test rejects a missing Laravel session.)
-* [ ] a_rename_shows_on_old_revisions_and_writes_none (Contributor profiles, #171.)
+* [x] a_rename_shows_on_old_revisions_and_writes_none (Contributor profiles HTTP test.)
 * ~~requests_without_a_token_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
 * ~~bad_tokens_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
 * ~~a_contributor_who_never_accepted_terms_can_finish_onboarding~~ (Legacy data migration only; the new schema has no pre-Onboarding Contributor rows.)
@@ -95,7 +95,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [x] accepting_terms_without_a_token_is_refused (HTTP test, without a Laravel session.)
 * ~~a_banned_contributor_cannot_accept_terms~~ (Bans are not in the schema yet; enforce and test with Moderation, #173.)
 * [x] deleting_your_account_anonymises_your_contributor (Rust Settings HTTP test.)
-* [ ] a_deleted_contributors_revisions_stay_under_the_deleted_username (Contributor profiles, #171.)
+* [x] a_deleted_contributors_revisions_stay_under_the_deleted_username (Contributor profiles HTTP test.)
 * [x] a_deleted_contributors_old_token_cannot_write (Rust Settings HTTP test rejects an invalidated Laravel session.)
 * ~~deleting_again_or_with_no_contributor_succeeds~~ (Anonymisation is transactional and invalidates the session; Welcome can delete before Onboarding.)
 * [x] any_contributor_can_delete_their_account (Rust Settings HTTP test; there is no Contributor role gate.)
@@ -479,8 +479,8 @@ Review state, rejection, removal and erasure cases remain with Review (#172), wh
 
 ### `apps/website/src/lib/contributors.test.ts`
 
-* [ ] names no role for a Contributor, as everyone is one (#171)
-* [ ] says the day they joined, in UTC, so the server and the browser agree (#171)
+* [x] names no role for a Contributor, as everyone is one (#171)
+* [x] says the day they joined, in UTC, so the server and the browser agree (#171)
 * [ ] says the day they were banned, in UTC, so the server and the browser agree (#173)
 * [ ] says the day their role was last changed, in UTC, so the server and the browser agree (#173)
 
@@ -754,16 +754,16 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/contributor-profiles.spec.ts`
 
-* [ ] a profile shows the username, when they joined and their Revisions, each linking to its record
-* [ ] "Load more" brings a profile’s next page of Revisions
-* [ ] a profile names a role above Contributor
-* [ ] an unknown username shows the not found page
-* [ ] authors in a Park’s history link to their profiles
-* [ ] usernames in the review queue link to their profiles
+* [x] a profile shows the username, when they joined and their Revisions, each linking to its record
+* [x] "Load more" brings a profile’s next page of Revisions
+* [x] a profile names a role above Contributor
+* [x] an unknown username shows the not found page
+* [x] authors in a Park’s history link to their profiles
+* [ ] usernames in the review queue link to their profiles (Review, #172)
 * [ ] Your Revisions links to your own profile (Review, #172)
-* [ ] the account menu links to your own profile
-* [ ] a profile with a role and Revisions passes axe
-* [ ] the account menu with Your profile passes axe
+* [x] the account menu links to your own profile
+* [x] a profile with a role and Revisions passes axe
+* [x] the account menu with Your profile passes axe
 
 ### `apps/website/e2e/mobile.spec.ts`
 

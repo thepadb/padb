@@ -152,10 +152,12 @@ pub async fn onboard(
         .filter(User::email.is_not_null())
         .filter(User::email_verified_at.is_not_null())
         .filter(User::terms_accepted_at.is_null());
+    let joined = laravel::now().timestamp();
     let changed = match update!(outstanding {
         username: username,
         terms_version: CURRENT_TERMS_VERSION,
-        terms_accepted_at: laravel::now(),
+        terms_accepted_at: joined,
+        joined_at: joined,
     })
     .await
     {

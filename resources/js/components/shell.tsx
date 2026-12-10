@@ -16,6 +16,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { show as contributor } from '@/generated/routes/contributors';
 import { show as home } from '@/generated/routes/home';
 import { index as parksIndex, new_park as newPark } from '@/generated/routes/parks';
 import type { SharedProps } from '@/generated/types';
@@ -148,9 +149,7 @@ function Account({ viewer, path }: { viewer: SharedProps['viewer']; path: string
                 <DropdownMenuSeparator />
                 {viewer.username && (
                     <>
-                        <DropdownMenuItem
-                            render={<Link href={`/contributors/${encodeURIComponent(viewer.username)}`} />}
-                        >
+                        <DropdownMenuItem render={<Link href={contributor.url({ username: viewer.username })} />}>
                             <UserIcon aria-hidden="true" /> Your profile
                         </DropdownMenuItem>
                         <DropdownMenuItem render={<Link href="/settings" />}>

@@ -79,7 +79,7 @@ async fn closed_sign_ups_have_no_form_and_refuse_registration(app: Application) 
         .await
         .assert_forbidden();
     mail.assert_nothing_sent();
-    app.assert_database_empty("users").await;
+    app.assert_database_count("users", 1).await;
 }
 
 #[laravel::test(app = disabled_sign_ups)]
