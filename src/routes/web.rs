@@ -22,6 +22,18 @@ pub fn routes(route: &mut Router, development: bool) {
     route
         .post("/parks/{park}/country", parks::change_country)
         .middleware(parks::require_park_contributor);
+    route
+        .post("/parks/{park}/status", parks::change_status)
+        .middleware(parks::require_park_contributor);
+    route
+        .post("/parks/{park}/areas", parks::change_areas)
+        .middleware(parks::require_park_contributor);
+    route
+        .post("/parks/{park}/name-history", parks::change_name_history)
+        .middleware(parks::require_park_contributor);
+    route
+        .post("/parks/{park}/status-history", parks::change_status_history)
+        .middleware(parks::require_park_contributor);
     route.get("/parks/{park}", parks::show);
     route.get("/sign-up", accounts::sign_up_page);
     route.post("/sign-up", accounts::sign_up);
