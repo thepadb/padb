@@ -5,3 +5,5 @@ pub mod home;
 pub mod not_found;
 pub mod onboarding;
 pub mod parks;
+pub mod passkeys;
+pub mod settings;

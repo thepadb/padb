@@ -4,6 +4,7 @@ import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
 import { CountryCombobox } from '@/components/country-combobox';
+import { DeleteAccount } from '@/components/delete-account';
 import { type Preview, PreviewLink } from '@/components/preview-card';
 import { Facts } from '@/components/sheet';
 import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
@@ -86,6 +87,10 @@ export default function ComponentsPage(_: ComponentsProps) {
                 <Example title="Preview Card">
                     <PreviewSamples />
                 </Example>
+                <DeleteAccount
+                    returnTo="/dev/components"
+                    refuseWith="You signed in over a day ago. Sign in again, then delete your account."
+                />
                 <Example title="Tabs">
                     <Tabs defaultValue="pending">
                         <TabsList aria-label="Revisions">

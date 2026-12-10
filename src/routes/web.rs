@@ -1,9 +1,11 @@
-use laravel::http::middleware::{PreventRequestForgery, ValidateSignature};
+use laravel::http::middleware::{PreventRequestForgery, Throttle, ValidateSignature};
 use laravel::prelude::*;
+use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, dev_components, home, not_found, onboarding, parks,
+    accounts, api::health, dev_components, home, not_found, onboarding, parks, passkeys, settings,
 };
+use crate::models::User;
 
 pub fn routes(route: &mut Router, development: bool) {
     route.get("/", home::show);
@@ -24,6 +26,35 @@ pub fn routes(route: &mut Router, development: bool) {
     route.post("/reset-password", accounts::reset_password);
     route.get("/welcome", onboarding::welcome_page);
     route.post("/welcome", onboarding::onboard);
+    route.get("/settings", settings::show);
+    route.post("/settings/username", settings::rename);
+    route.post("/settings/password", settings::change_password);
+    route.post(
+        "/settings/sign-out-everywhere",
+        settings::sign_out_everywhere,
+    );
+    route.post("/account/delete", settings::delete_account);
+    let throttle = || Throttle::per(crate::app::PASSKEY_ATTEMPTS_PER_MINUTE, 1.minutes());
+    route
+        .get("/passkeys/login/options", passkeys::login_options)
+        .middleware(throttle());
+    route
+        .post("/passkeys/login", passkeys::login)
+        .middleware(throttle());
+    route
+        .get(
+            "/user/passkeys/options",
+            laravel_passkey::http::registration_options::<User>,
+        )
+        .middleware(passkeys::manage)
+        .middleware(throttle());
+    route
+        .post("/user/passkeys", laravel_passkey::http::store::<User>)
+        .middleware(passkeys::manage)
+        .middleware(throttle());
+    route
+        .delete("/user/passkeys/{passkey}", passkeys::remove)
+        .middleware(passkeys::manage);
     route.get("/terms", onboarding::terms_page);
     route.get("/check-your-email", accounts::check_your_email);
     route
