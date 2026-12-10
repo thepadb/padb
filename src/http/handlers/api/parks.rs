@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
 use laravel::http::{Json, Query, Request, StatusCode};
 use laravel::routing::Params;
 use laravel::str::Uuid;
@@ -21,7 +22,7 @@ pub struct ListParksParams {
     pub country: Option<String>,
 }
 
-#[laravel::query]
+#[derive(Deserialize)]
 pub struct RevisionParams {
     pub after: Option<String>,
     pub limit: Option<String>,
@@ -148,8 +149,12 @@ pub async fn show(Params(path): Params<ParkPath>) -> laravel::Result<ApiResult<P
 /// List a Park's Revisions, newest first, without exposing their contents.
 pub async fn revisions(
     Params(path): Params<ParkPath>,
-    Query(query): Query<RevisionParams>,
+    query: Result<RawQuery<RevisionParams>, QueryRejection>,
 ) -> laravel::Result<ApiResult<RevisionPage>> {
+    let RawQuery(query) = match query {
+        Ok(query) => query,
+        Err(error) => return Ok(Err(bad_request(error.body_text()))),
+    };
     let after = match query.after {
         None => None,
         Some(raw) => match Uuid::parse_str(&raw) {

@@ -297,6 +297,22 @@ async fn the_public_api_validates_revision_requests_and_does_not_take_saves(app:
     for query in ["limit=0", "limit=101", "limit=ten", "after=nope"] {
         app.get(format!("{path}?{query}")).await.assert_status(400);
     }
+    for (query, error) in [
+        ("after=", "\"\" is not a cursor"),
+        (
+            "limit=",
+            "limit must be a whole number from 1 to 100, not \"\"",
+        ),
+        (
+            "limit=1&limit=2",
+            "Failed to deserialize query string: duplicate field `limit`",
+        ),
+    ] {
+        app.get(format!("{path}?{query}"))
+            .await
+            .assert_status(400)
+            .assert_json_path("error", error);
+    }
     assert!(matches!(
         app.post(format!("/api/v1/parks/{id}"))
             .json(json!({"country": "IE"}))
