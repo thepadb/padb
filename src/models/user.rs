@@ -33,6 +33,12 @@ impl User {
     pub fn has_completed_onboarding(&self) -> bool {
         self.terms_accepted_at.is_some() && self.username.is_some() && self.password.is_some()
     }
+
+    /// Whether this onboarded Contributor accepted older contributor terms, so must accept the current ones to edit.
+    pub fn needs_terms(&self) -> bool {
+        self.has_completed_onboarding()
+            && self.terms_version.as_deref() != Some(CURRENT_TERMS_VERSION)
+    }
 }
 
 impl laravel_passkey::PasskeyAuthenticatable for User {
