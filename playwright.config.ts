@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = 'http://127.0.0.1:18000';
+const baseURL = 'http://localhost:18000';
 const ssrURL = 'http://127.0.0.1:13714';
 const dbPort = process.env.DB_PORT ?? '55432';
 

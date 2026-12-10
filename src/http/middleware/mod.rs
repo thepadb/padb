@@ -12,6 +12,26 @@ pub use handle_inertia_requests::HandleInertiaRequests;
 
 // See ADR 0013.
 #[middleware]
+pub async fn check_session_version(
+    auth: Auth<User>,
+    request: Request,
+    next: Next,
+) -> laravel::Result<Response> {
+    if let Some(user) = auth.user().await?
+        && (user.email.is_none()
+            || request
+                .session()?
+                .get::<i64>("session_version")
+                .unwrap_or_default()
+                != user.session_version)
+    {
+        auth.logout().await?;
+    }
+    Ok(next.run(request).await)
+}
+
+// See ADR 0013.
+#[middleware]
 pub async fn require_onboarding(
     auth: Auth<User>,
     request: Request,
@@ -19,9 +39,17 @@ pub async fn require_onboarding(
 ) -> laravel::Result<Response> {
     if !matches!(
         request.path(),
-        "/welcome" | "/terms" | "/sign-out" | "/health"
+        "/welcome"
+            | "/terms"
+            | "/sign-out"
+            | "/sign-in"
+            | "/sign-in-link"
+            | "/account/delete"
+            | "/health"
     ) && !request.resembles("/verify-email/*")
         && !request.resembles("/sign-in-link/*")
+        && !request.path().starts_with("/passkeys/")
+        && !request.path().starts_with("/user/passkeys")
         && let Some(user) = auth.user().await?
         && user.terms_accepted_at.is_none()
     {

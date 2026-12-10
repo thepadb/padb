@@ -99,7 +99,7 @@ pub async fn onboard(
     Ok(Redirect::to(safe_path(form.redirect.as_deref())))
 }
 
-fn username_problem(username: &str) -> Option<&'static str> {
+pub(super) fn username_problem(username: &str) -> Option<&'static str> {
     if !(3..=30).contains(&username.len()) {
         return Some("Use 3 to 30 characters.");
     }
