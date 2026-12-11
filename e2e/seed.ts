@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type {
     AreaResource,
@@ -10,6 +10,50 @@ import type {
 const appBinary = fileURLToPath(new URL('../target/debug/padb', import.meta.url));
 const dbPort = process.env.DB_PORT ?? '55432';
 const databaseUrl = process.env.LARAVEL_DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`;
+
+export function deletePark(record: string, username: string, reason: string) {
+    execFileSync(appBinary, ['delete-park', record, '--as', username, '--reason', reason], {
+        env: { ...process.env, APP_ENV: 'testing', DATABASE_URL: databaseUrl },
+    });
+}
+
+export function setReviewFixture(
+    username: string,
+    role: 'contributor' | 'trusted_contributor' | 'moderator' | 'admin',
+    passed: boolean,
+) {
+    fixtureSql(
+        "UPDATE users SET role = :'role', review_passed_at = CASE WHEN :'passed'::boolean THEN now() END WHERE username = :'username';",
+        { username, role, passed: String(passed) },
+    );
+}
+
+export function fixtureSql(sql: string, variables: Record<string, string>) {
+    return execFileSync(
+        'docker',
+        [
+            'compose',
+            '-f',
+            'compose.yml',
+            'exec',
+            '-T',
+            'db',
+            'psql',
+            '-At',
+            '-U',
+            'padb_app',
+            '-d',
+            'padb',
+            '-v',
+            'ON_ERROR_STOP=1',
+            ...Object.entries(variables).flatMap(([key, value]) => ['-v', `${key}=${value}`]),
+        ],
+        {
+            input: sql,
+            encoding: 'utf8',
+        },
+    ).trim();
+}
 
 type SeedPayload = {
     country: string;
@@ -23,7 +67,7 @@ function runSeedParks(parks: Array<SeedPayload>): Promise<Array<ParkResource>> {
         const child = execFile(
             appBinary,
             ['seed:parks'],
-            { env: { ...process.env, DATABASE_URL: databaseUrl } },
+            { env: { ...process.env, APP_ENV: 'testing', DATABASE_URL: databaseUrl } },
             (error, stdout, stderr) => {
                 if (error) {
                     reject(new Error(`padb seed:parks failed: ${stderr || error.message}`));
