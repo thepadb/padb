@@ -60,6 +60,10 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     assert_eq!(limit["schema"]["minimum"], 1);
     assert_eq!(limit["schema"]["maximum"], 100);
     assert_eq!(limit["schema"]["default"], 50);
+    assert_eq!(
+        doc["paths"]["/parks/{park}"]["get"]["responses"]["410"]["description"],
+        "The Park was removed"
+    );
 
     // Check component schemas exist for every public response type
     let schemas = doc["components"]["schemas"]

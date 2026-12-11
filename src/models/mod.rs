@@ -1,6 +1,7 @@
 mod country;
 mod park;
 mod partial_date;
+pub(crate) mod review;
 mod revision;
 mod user;
 

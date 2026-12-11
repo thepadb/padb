@@ -13,6 +13,7 @@ pub struct Viewer {
     pub username: Option<String>,
     #[serde(rename = "needsTerms")]
     pub needs_terms: bool,
+    pub can_review: bool,
 }
 
 #[derive(Serialize, JsonSchema, typegen::SharedProps)]
@@ -32,6 +33,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         let viewer = request.user::<User>().await?.and_then(|user| {
             Some(Viewer {
                 needs_terms: user.needs_terms(),
+                can_review: user.is_contributor() && user.role.can_review(),
                 username: user
                     .has_completed_onboarding()
                     .then_some(user.username)
