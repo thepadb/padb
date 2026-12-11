@@ -7,4 +7,5 @@ pub mod not_found;
 pub mod onboarding;
 pub mod parks;
 pub mod passkeys;
+pub mod review;
 pub mod settings;

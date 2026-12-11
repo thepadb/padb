@@ -5,7 +5,7 @@ import type { ParkResource } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import { expectAccessible, expectShell } from './expectations';
 import { sheet } from './park-sheet';
-import { addPark } from './seed';
+import { addPark, setReviewFixture } from './seed';
 
 async function signInContributor(page: Page) {
     const username = `Profile-${crypto.randomUUID().slice(0, 8)}`;
@@ -18,7 +18,7 @@ async function signInContributor(page: Page) {
         {
             email,
             username,
-            password_hash: '$2b$12$abcdefghijklmnopqrstuuHckPXH/4xKEGzqViUZGE/fbtrl3x2pG',
+            password_hash: '$2y$12$abcdefghijklmnopqrstuuHckPXH/4xKEGzqViUZGE/fbtrl3x2pG',
         },
     );
     await page.goto('/sign-in');
@@ -27,6 +27,7 @@ async function signInContributor(page: Page) {
     await signIn.getByLabel('Password', { exact: true }).fill(password);
     await signIn.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL('/');
+    setReviewFixture(username, 'contributor', true);
     return { username, email };
 }
 
@@ -144,6 +145,7 @@ test('authors in a Park’s history link to their profiles', async ({ page }) =>
             encoding: 'utf8',
             env: {
                 ...process.env,
+                APP_ENV: 'testing',
                 DATABASE_URL: process.env.LARAVEL_DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`,
             },
             input: JSON.stringify({
@@ -160,6 +162,14 @@ test('authors in a Park’s history link to their profiles', async ({ page }) =>
     await revisions(page).getByRole('link', { name: 'system' }).click();
     await expect(page).toHaveURL('/contributors/system');
     await expect(sheet(page).getByRole('heading', { level: 1, name: 'system' })).toBeVisible();
+});
+
+test('Your Revisions links to your own profile', async ({ page }) => {
+    const { username } = await signInContributor(page);
+    await page.goto('/settings');
+    await sheet(page).getByRole('link', { name: 'your profile' }).click();
+    await expect(page).toHaveURL(`/contributors/${username}`);
+    await expect(sheet(page).getByRole('heading', { level: 1, name: username })).toBeVisible();
 });
 
 test('the account menu links to your own profile and passes axe', async ({ page }) => {

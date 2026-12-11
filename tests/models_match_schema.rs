@@ -63,7 +63,17 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<Area>(&["id"]).await?);
     problems.extend(check::<ParkStatusHistory>(&["id"]).await?);
     problems.extend(check::<ParkNameHistory>(&["id"]).await?);
-    problems.extend(check::<Revision>(&["id", "created_at"]).await?);
+    problems.extend(
+        check::<Revision>(&[
+            "id",
+            "created_at",
+            "state",
+            "superseded_fields",
+            "kept_fields",
+            "rejected_with_record",
+        ])
+        .await?,
+    );
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
     Ok(())
 }

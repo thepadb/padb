@@ -20,6 +20,13 @@ export const RecordType = {
   Park: 'park',
 } as const satisfies Record<string, RecordType>
 
+export type ReviewTab = 'pending' | 'recent' | 'rejected'
+export const ReviewTab = {
+  Pending: 'pending',
+  Recent: 'recent',
+  Rejected: 'rejected',
+} as const satisfies Record<string, ReviewTab>
+
 export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
 export const Role = {
   Contributor: 'contributor',

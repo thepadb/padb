@@ -73,14 +73,15 @@ async function onboard(page: Page, old = false) {
     const name = username();
     const email = `${name.toLowerCase()}@example.test`;
     runSql(
-        `INSERT INTO users (public_id, name, email, email_verified_at, username, password, terms_version, terms_accepted_at, created_at, updated_at)
-         VALUES (:'public_id', '', :'email', now(), :'username', :'password_hash', :'terms_version', now(), now(), now());`,
+        `INSERT INTO users (public_id, name, email, email_verified_at, username, password, terms_version, terms_accepted_at,
+                            review_passed_at, created_at, updated_at)
+         VALUES (:'public_id', '', :'email', now(), :'username', :'password_hash', :'terms_version', now(), now(), now(), now());`,
         {
             public_id: crypto.randomUUID(),
             email,
             username: name,
             // bcrypt hash of password.
-            password_hash: '$2b$12$abcdefghijklmnopqrstuuHckPXH/4xKEGzqViUZGE/fbtrl3x2pG',
+            password_hash: '$2y$12$abcdefghijklmnopqrstuuHckPXH/4xKEGzqViUZGE/fbtrl3x2pG',
             terms_version: old ? '2000-01-01' : '2026-12-01',
         },
     );

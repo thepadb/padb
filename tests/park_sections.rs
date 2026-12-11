@@ -15,6 +15,7 @@ async fn contributor() -> laravel::Result<User> {
         email_verified_at: laravel::now(),
         password: Password::from("a long test password"),
         terms_accepted_at: laravel::now(),
+        review_passed_at: laravel::now(),
         terms_version: "2026-12-01",
     })
     .await

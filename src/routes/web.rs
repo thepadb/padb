@@ -4,7 +4,7 @@ use laravel::time::ToSpan;
 
 use crate::http::handlers::{
     accounts, api::health, contributors, dev_components, home, not_found, onboarding, parks,
-    passkeys, settings,
+    passkeys, review, settings,
 };
 use crate::models::User;
 
@@ -53,6 +53,11 @@ pub fn routes(route: &mut Router, development: bool) {
     route.get("/welcome", onboarding::welcome_page);
     route.post("/welcome", onboarding::onboard);
     route.get("/settings", settings::show);
+    route.get("/review", review::show);
+    route.post("/revisions/{revision}/accept", review::accept);
+    route.post("/revisions/{revision}/reject", review::reject);
+    route.post("/revisions/{revision}/withdraw", review::withdraw);
+    route.post("/review/{revision}/withdraw", review::withdraw_from_review);
     route.post("/settings/username", settings::rename);
     route.post("/settings/password", settings::change_password);
     route.post(
