@@ -20,6 +20,7 @@ use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_parks, list_revisions,
     park_removed_at,
 };
+use crate::models::moderation::BANNED;
 use crate::models::{
     AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkSave, ParkSaveResult,
     ParkSections, ParkStatus, PartialDate, StatusHistoryEntry, User,
@@ -562,6 +563,7 @@ fn saved(result: ParkSaveResult) -> laravel::Result<Option<Park>> {
         ParkSaveResult::TermsOutdated => {
             invalid!(terms_outdated => "Accept the current contributor terms before saving.", save => "Accept the current contributor terms before saving.")
         }
+        ParkSaveResult::Banned => invalid!(save => BANNED),
         ParkSaveResult::Refused => {
             invalid!(save => "Accept the current contributor terms before saving.")
         }

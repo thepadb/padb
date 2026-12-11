@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use super::accounts::{ReturnPath, safe_path, sign_in_page};
 use crate::models::User;
+use crate::models::moderation::BANNED;
 
 pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
 
@@ -112,9 +113,13 @@ pub async fn accept_terms(
     if form.terms_version.as_deref() != Some(CURRENT_TERMS_VERSION) {
         invalid!(terms_version => "These terms have changed. Reload the page to read the current ones.");
     }
+    if user.banned_at.is_some() {
+        invalid!(terms_version => BANNED);
+    }
     let outstanding = User::query()
         .filter(User::id.eq(user.id))
         .filter(User::email.is_not_null())
+        .filter(User::banned_at.is_null())
         .filter(User::terms_accepted_at.is_not_null())
         .filter(User::terms_version.ne(CURRENT_TERMS_VERSION));
     update!(outstanding {

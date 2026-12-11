@@ -42,6 +42,7 @@ export type ContributorProfile = {
 export type ContributorShowProps = {
   contributor: ContributorProfile
   revisions: RevisionPage
+  moderation: ModerationResource | null
 }
 
 export type ForgotPasswordProps = {
@@ -49,6 +50,18 @@ export type ForgotPasswordProps = {
 }
 
 export type HomeProps = Record<string, unknown>
+
+/** What only a Moderator or Admin sees of an account on its profile, and what they may do to it. See ADR 0013 */
+export type ModerationResource = {
+  banned_at: string | null
+  banned_by: string | null
+  can_ban: boolean
+  role_changed_at: string | null
+  role_changed_by: string | null
+  can_change_role: boolean
+  in_review: boolean
+  can_change_standing: boolean
+}
 
 /** One entry in a Park's Name History. See ADR 0018. */
 export type NameHistoryEntryResource = {
@@ -151,6 +164,8 @@ export type ReviewItem = {
   can_accept: boolean
   can_reject: boolean
   can_withdraw: boolean
+  can_promote: boolean
+  can_demote: boolean
 }
 
 export type ReviewProps = {
