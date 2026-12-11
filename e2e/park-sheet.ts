@@ -2,7 +2,7 @@
 import type { ParkResource as Park } from '@/generated/types';
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test as base } from '@playwright/test';
-import { register } from './account';
+import { register, verifyEmail } from './account';
 import { parkParam } from '@/lib/park';
 
 export const sheet = (page: Page) => page.getByRole('main');
@@ -18,7 +18,7 @@ export const test = base.extend<object, { contributor: Awaited<ReturnType<Browse
             const page = await context.newPage();
             const username = `Editor-${crypto.randomUUID().slice(0, 8)}`;
             try {
-                await page.goto(await register(page, `${username}@example.test`));
+                await verifyEmail(page, await register(page, `${username}@example.test`));
                 await page.getByLabel('Username').fill(username);
                 await page.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
                 await page.getByRole('button', { name: 'Finish onboarding' }).click();
