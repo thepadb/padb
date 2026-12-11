@@ -24,9 +24,17 @@ One [Laravel Rust](https://laravel.com/rust/docs) app serves the website, the pu
 
 ## Editing Parks
 
-Onboarded Contributors can create Parks from **New Park**. On the Park sheet they can edit the Name, Country, Status, Areas, Name History and Status History. For historical dates, the picker saves just the year, month or day known. These saves take effect immediately and show up in the sheet's Revisions section and at `GET /api/v1/parks/{park}/revisions`. If someone else saves first, reload the Park before trying again.
+Onboarded Contributors can create Parks from **New Park**. On the Park sheet they can edit the Name, Country, Status, Areas, Name History and Status History. For historical dates, the picker saves just the year, month or day known. Saves from Contributors in Review stay Pending and do not change public data. Other saves take effect immediately and show up in the sheet's Revisions section and at `GET /api/v1/parks/{park}/revisions`. If someone else saves first, reload the Park before trying again.
 
 For imports, pipe JSON into `cargo run -- create-park` (one object or an array, each with `country` and `name_history`, and optionally `status_history` and `areas`) or `cargo run -- update-park <id>` (only the fields to replace). Histories are saved in the order sent. When sending Areas, include the ID of each existing Area to keep; entries without IDs are added and existing Areas left out are removed. These commands save as the system Contributor and write the same Revisions as page saves. A batch is decoded before it writes anything; if an individual save is then refused, earlier successful saves stand.
+
+## Review
+
+**Your Revisions** in Settings lists your saves and their states, newest first. You can filter by state or by Park, and Withdraw a Pending Revision there. Trusted Contributors and above can open **Review** to see Pending, Recent and Rejected Revisions. Moderators and Admins can Accept another Contributor's Pending Revision. The review sheet compares the saved, proposed and current values; Acceptance skips fields changed since the proposed save. Accepting a creation makes the Park public.
+
+Trusted Contributors and above can Reject a Revision and give a reason the author can see. Rejecting an Accepted edit restores the fields that have not changed since; rejecting an Accepted creation is limited to Moderators and Admins. That removes the Park and Rejects its Pending Revisions. A Removed Park's page explains its removal, and the public API returns `410 Gone`.
+
+Admins can erase a Park's Revision payloads from the app container with `padb delete-park <id> --as <username> [--reason <reason>]`. The Park remains Removed, and the Rejected tab shows its creation as Deleted, with the reason but without the erased changes.
 
 ## Contributor profiles
 
