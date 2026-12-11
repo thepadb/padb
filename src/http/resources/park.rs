@@ -80,8 +80,19 @@ pub async fn find_park(id: Uuid) -> laravel::Result<Option<ParkResource>> {
     let Some(park) = Park::query().filter(Park::id.eq(id)).first().await? else {
         return Ok(None);
     };
-    let mut resources = load_park_resources(vec![park]).await?;
-    Ok(resources.pop())
+    load_current_park_resource(park).await
+}
+
+pub async fn load_current_park_resource(park: Park) -> laravel::Result<Option<ParkResource>> {
+    let id = park.id;
+    let resource = load_park_resources(vec![park])
+        .await?
+        .pop()
+        .expect("one Park");
+    if resource.name_history.is_empty() && !Park::query().filter(Park::id.eq(id)).exists().await? {
+        return Ok(None);
+    }
+    Ok(Some(resource))
 }
 
 /// Lists one cursor-paged slice of Parks, oldest first, optionally filtered by Country.

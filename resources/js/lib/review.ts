@@ -1,0 +1,112 @@
+import type { NameHistoryEntryResource, ParkResource, StatusHistoryEntryResource } from '@/generated/types';
+import { countryName } from './country';
+import { partialDateName } from './partial-date';
+import { statusName } from './status';
+
+type Change<T> = { from: T | null; to: T | null };
+type History<T> = {
+    added?: Array<T & { position: number }>;
+    removed?: Array<T & { position: number }>;
+    changed?: Array<{ position: number; from: T; to: T }>;
+};
+type ParkChanges = {
+    name?: Change<string>;
+    country?: Change<string>;
+    name_history?: History<NameHistoryEntryResource>;
+    status_history?: History<StatusHistoryEntryResource>;
+    areas?: {
+        added?: Array<{ id: string; name: string }>;
+        removed?: Array<{ id: string; name: string }>;
+        changed?: Array<{ id: string; name: Change<string> }>;
+    };
+};
+
+export const reviewFieldNames: Record<string, string> = {
+    name: 'Name',
+    country: 'Country',
+    name_history: 'Name History',
+    status_history: 'Status History',
+    areas: 'Areas',
+};
+
+type Row = { key: string; label?: string; before: string | null; proposed: string | null };
+type Field = { key: keyof ParkChanges; rows: Array<Row>; current: string | null };
+
+function historyRows<T>(history: History<T>, format: (entry: T) => string): Array<Row> {
+    return [
+        ...(history.removed ?? []).map(entry => ({
+            key: `removed-${entry.position}`,
+            label: `Removed entry ${entry.position + 1}`,
+            before: format(entry),
+            proposed: null,
+        })),
+        ...(history.changed ?? []).map(entry => ({
+            key: `changed-${entry.position}`,
+            label: `Changed entry ${entry.position + 1}`,
+            before: format(entry.from),
+            proposed: format(entry.to),
+        })),
+        ...(history.added ?? []).map(entry => ({
+            key: `added-${entry.position}`,
+            label: `Added entry ${entry.position + 1}`,
+            before: null,
+            proposed: format(entry),
+        })),
+    ];
+}
+
+function nameEntry({ name, first_used }: NameHistoryEntryResource): string {
+    return first_used ? `${name}, first used ${partialDateName(first_used)}` : name;
+}
+
+function statusEntry({ status, began }: StatusHistoryEntryResource): string {
+    return `${statusName(status)}, ${began ? partialDateName(began) : 'date unknown'}`;
+}
+
+export function reviewFields(payload: unknown, park: ParkResource | null): Array<Field> {
+    const changes = payload as ParkChanges;
+    const fields: Array<Field> = [];
+    const country = (code: string | null) => (code ? countryName(code) : null);
+    if (changes.name)
+        fields.push({
+            key: 'name',
+            rows: [{ key: 'name', before: changes.name.from, proposed: changes.name.to }],
+            current: park?.name ?? null,
+        });
+    if (changes.country)
+        fields.push({
+            key: 'country',
+            rows: [{ key: 'country', before: country(changes.country.from), proposed: country(changes.country.to) }],
+            current: country(park?.country ?? null),
+        });
+    if (changes.status_history)
+        fields.push({
+            key: 'status_history',
+            rows: historyRows(changes.status_history, statusEntry),
+            current: park?.status_history.map(statusEntry).join('; ') ?? null,
+        });
+    if (changes.name_history)
+        fields.push({
+            key: 'name_history',
+            rows: historyRows(changes.name_history, nameEntry),
+            current: park?.name_history.map(nameEntry).join('; ') ?? null,
+        });
+    if (changes.areas) {
+        const { added = [], removed = [], changed = [] } = changes.areas;
+        fields.push({
+            key: 'areas',
+            rows: [
+                ...removed.map(area => ({ key: area.id, label: 'Removed', before: area.name, proposed: null })),
+                ...changed.map(area => ({
+                    key: area.id,
+                    label: 'Changed',
+                    before: area.name.from,
+                    proposed: area.name.to,
+                })),
+                ...added.map(area => ({ key: area.id, label: 'Added', before: null, proposed: area.name })),
+            ],
+            current: park?.areas.map(area => area.name).join('; ') ?? null,
+        });
+    }
+    return fields;
+}

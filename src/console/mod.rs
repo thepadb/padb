@@ -11,7 +11,7 @@ pub fn run(app: Application) -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().collect();
     if let Some(error) = unknown_command(&app, arguments) {
         eprintln!(
-            "{error}\nPark commands:\n  create-park < parks.json\n  update-park <id> < update.json"
+            "{error}\nPark commands:\n  create-park < parks.json\n  update-park <id> < update.json\n  delete-park <id> --as <username> [--reason <reason>]"
         );
         return ExitCode::from(2);
     }

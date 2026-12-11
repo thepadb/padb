@@ -12,6 +12,7 @@ async fn contributor(username: &str, role: Role) -> laravel::Result<User> {
         username: username,
         role: role,
         terms_accepted_at: laravel::now(),
+        review_passed_at: laravel::now(),
         terms_version: "2026-12-01",
         joined_at: "2026-12-03T10:15:00Z"
             .parse::<laravel::time::Timestamp>()

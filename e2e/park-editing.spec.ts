@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { register, verifiedPassword, verifyEmail } from './account';
 import { expectAccessible } from './expectations';
-import { addPark } from './seed';
+import { addPark, setReviewFixture } from './seed';
 
 async function onboard(page: Page) {
     const username = `Editor-${crypto.randomUUID().slice(0, 8)}`;
@@ -11,6 +11,7 @@ async function onboard(page: Page) {
     await page.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
     await page.getByRole('button', { name: 'Finish onboarding' }).click();
     await expect(newParkLink(page)).toBeVisible();
+    setReviewFixture(username, 'contributor', true);
     return { username, email };
 }
 

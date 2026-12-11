@@ -4,6 +4,7 @@ use laravel::hash::Password;
 use laravel::inertia::Page;
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::url;
 use laravel::validation::invalid;
 use laravel_passkey::PasskeyAuthenticatable;
@@ -12,6 +13,7 @@ use serde::Serialize;
 
 use super::accounts::sign_in_page;
 use super::onboarding::{CURRENT_TERMS_VERSION, username_problem};
+use crate::http::resources::{DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions};
 use crate::models::User;
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
@@ -19,6 +21,18 @@ use crate::models::User;
 pub struct SettingsProps {
     username: Option<String>,
     passkeys: Vec<PasskeyView>,
+    revisions: RevisionPage,
+    creation_pending: bool,
+    revision_record: Option<String>,
+    revision_state: Option<String>,
+}
+
+#[laravel::query]
+pub struct SettingsQuery {
+    pub after: Option<String>,
+    pub created: Option<String>,
+    pub record_id: Option<String>,
+    pub state: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -118,7 +132,10 @@ pub(super) fn signed_in_recently(signed_in_at: Option<i64>, now: i64) -> bool {
     signed_in_at.is_some_and(|signed_in_at| (0..86_400).contains(&now.saturating_sub(signed_in_at)))
 }
 
-pub async fn show(auth: Auth<User>) -> laravel::Result<Response> {
+pub async fn show(
+    auth: Auth<User>,
+    Query(query): Query<SettingsQuery>,
+) -> laravel::Result<Response> {
     let Some(user) = auth.user().await? else {
         return Ok(
             Redirect::to(url::route(sign_in_page, [("redirect", "/settings")])?).into_response(),
@@ -134,9 +151,48 @@ pub async fn show(auth: Auth<User>) -> laravel::Result<Response> {
             created_at: passkey.created_at.map(|date| date.to_string()),
         })
         .collect();
+    let record = query
+        .record_id
+        .as_deref()
+        .map(Uuid::parse_str)
+        .transpose()
+        .map_err(|_| laravel::abort(400))?;
+    let state = query.state.filter(|state| !state.is_empty());
+    laravel::abort_unless(
+        state
+            .as_deref()
+            .is_none_or(|state| matches!(state, "pending" | "accepted" | "rejected")),
+        400,
+    )?;
+    let revisions = if user.is_contributor() {
+        list_revisions(
+            RevisionScope::Mine {
+                user: user.id,
+                record,
+                state: state.clone(),
+            },
+            query
+                .after
+                .as_deref()
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| laravel::abort(400))?,
+            DEFAULT_LIMIT,
+        )
+        .await?
+    } else {
+        RevisionPage {
+            revisions: Vec::new(),
+            next: None,
+        }
+    };
     let page: Page = typegen::render(SettingsProps {
         username: user.username,
         passkeys,
+        revisions,
+        creation_pending: query.created.as_deref() == Some("pending"),
+        revision_record: record.map(|record| record.to_string()),
+        revision_state: state,
     });
     Ok(page.into_response())
 }

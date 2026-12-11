@@ -1,6 +1,7 @@
 //! Web page handlers for Parks list and single Park pages. See ADR 0025, ADR 0026.
 
 use laravel::auth::Auth;
+use laravel::db;
 use laravel::head::{self, Head};
 use laravel::inertia::Page;
 use laravel::prelude::*;
@@ -14,9 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::http::handlers::not_found;
+use crate::http::resources::park::load_current_park_resource;
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_parks, list_revisions,
-    load_park_resources,
+    park_removed_at,
 };
 use crate::models::{
     AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkSave, ParkSaveResult,
@@ -50,11 +52,20 @@ pub struct ParkShowProps {
     pub park: ParkResource,
     pub version: String,
     pub revisions: RevisionPage,
+    pub pending_revisions: i64,
 }
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
 #[page("Parks/New")]
 pub struct ParkNewProps {}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Parks/Removed")]
+pub struct ParkRemovedProps {
+    pub id: String,
+    pub removed_at: String,
+    pub revisions: RevisionPage,
+}
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -142,24 +153,49 @@ pub async fn index(Query(query): Query<ParksIndexQuery>) -> laravel::Result<Page
     }))
 }
 
-pub async fn show(Params(path): Params<ParkSlugPath>) -> laravel::Result<Page> {
+pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> laravel::Result<Page> {
     let Some(id) = parse_park_id(&path.park) else {
         return Ok(not_found::show().await);
     };
-    let Some(record) = Park::find(id).await? else {
+    let current = if let Some(record) = Park::find(id).await? {
+        let version = record.version.to_string();
+        load_current_park_resource(record)
+            .await?
+            .map(|park| (park, version))
+    } else {
+        None
+    };
+    let Some((park, version)) = current else {
+        if let Some(removed_at) = park_removed_at(id).await? {
+            head::merge(Head::new().title("Park removed"));
+            return Ok(typegen::render(ParkRemovedProps {
+                id: id.to_string(),
+                removed_at,
+                revisions: list_revisions(RevisionScope::Park(id), None, DEFAULT_LIMIT).await?,
+            })
+            .with_status(410));
+        }
         return Ok(not_found::show().await);
     };
-    let version = record.version.to_string();
-    let park = load_park_resources(vec![record])
-        .await?
-        .pop()
-        .expect("one Park");
     let revisions = list_revisions(RevisionScope::Park(id), None, DEFAULT_LIMIT).await?;
+    let pending_revisions = if let Some(user) = auth.user().await? {
+        let author = user.id;
+        db::query!(
+            "SELECT count(*) FROM revisions WHERE record_type = 'park' AND record_id = {id}
+                    AND contributor_id = {author} AND state = 'pending'"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or_default()
+    } else {
+        0
+    };
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
         park,
         version,
         revisions,
+        pending_revisions,
     }))
 }
 
@@ -255,7 +291,9 @@ pub async fn store(
                 .transpose()?,
         }),
     };
-    let park = saved(Park::save_revision(None, user.id, edit).await?)?;
+    let Some(park) = saved(Park::save_revision(None, user.id, edit).await?)? else {
+        return Ok(Redirect::to("/settings?created=pending#your-revisions"));
+    };
     let slug = park
         .name
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -512,9 +550,10 @@ async fn edit_park(
     Ok(Redirect::to(format!("/parks/{path}")))
 }
 
-fn saved(result: ParkSaveResult) -> laravel::Result<Park> {
+fn saved(result: ParkSaveResult) -> laravel::Result<Option<Park>> {
     match result {
-        ParkSaveResult::Saved(park) => Ok(park),
+        ParkSaveResult::Saved(park) => Ok(Some(park)),
+        ParkSaveResult::Pending => Ok(None),
         ParkSaveResult::NotFound => Err(laravel::abort(404)),
         ParkSaveResult::Stale => {
             invalid!(save => "This Park changed while you were editing. Reload the page and try again.")

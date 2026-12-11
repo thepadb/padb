@@ -13,6 +13,7 @@ async fn contributor() -> laravel::Result<User> {
         username: "Editor",
         email_verified_at: laravel::now(),
         terms_accepted_at: laravel::now(),
+        review_passed_at: laravel::now(),
         terms_version: "2026-12-01",
     })
     .await

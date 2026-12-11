@@ -4,6 +4,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test as base } from '@playwright/test';
 import { register, verifyEmail } from './account';
 import { parkParam } from '@/lib/park';
+import { setReviewFixture } from './seed';
 
 export const sheet = (page: Page) => page.getByRole('main');
 export const heading = (page: Page) => sheet(page).getByRole('heading', { level: 1 });
@@ -25,6 +26,7 @@ export const test = base.extend<object, { contributor: Awaited<ReturnType<Browse
                 await expect(
                     page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'New Park' }),
                 ).toBeVisible();
+                setReviewFixture(username, 'contributor', true);
                 await use(await context.storageState());
             } finally {
                 await context.close();

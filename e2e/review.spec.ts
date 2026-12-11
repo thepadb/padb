@@ -1,0 +1,243 @@
+import { expect, type Page, test } from '@playwright/test';
+import { verifiedPassword } from './account';
+import { expectAccessible } from './expectations';
+import { sheet } from './park-sheet';
+import { addPark, deletePark, fixtureSql, setReviewFixture } from './seed';
+
+async function onboard(
+    page: Page,
+    role: 'contributor' | 'trusted_contributor' | 'moderator' | 'admin' = 'contributor',
+) {
+    const username = `Review-${crypto.randomUUID().slice(0, 8)}`;
+    const email = `${username.toLowerCase()}@example.test`;
+    fixtureSql(
+        `INSERT INTO users (public_id, name, email, email_verified_at, password, created_at, updated_at)
+         VALUES (uuidv7(), '', :'email', now(), :'password_hash', now(), now());`,
+        {
+            email,
+            password_hash: '$2b$12$abcdefghijklmnopqrstuuHckPXH/4xKEGzqViUZGE/fbtrl3x2pG',
+        },
+    );
+    await page.goto('/sign-in?redirect=%2Fwelcome');
+    const signIn = sheet(page).getByRole('form', { name: 'Sign in' });
+    await signIn.getByLabel('Email address').fill(email);
+    await signIn.getByLabel('Password', { exact: true }).fill(verifiedPassword);
+    await signIn.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByLabel('Username').fill(username);
+    await page.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
+    await page.getByRole('button', { name: 'Finish onboarding' }).click();
+    await expect(page).toHaveURL('/');
+    if (role !== 'contributor') setReviewFixture(username, role, true);
+    return { username };
+}
+
+async function editCountry(page: Page, name: string) {
+    await sheet(page).getByRole('button', { name: 'Edit country' }).click();
+    const form = sheet(page).getByRole('form', { name: 'Change the country' });
+    await form.getByRole('combobox', { name: 'New country' }).fill(name);
+    await page.getByRole('option', { name, exact: true }).click();
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form).toBeHidden();
+}
+
+async function submitReview(page: Page, revision: string, action: 'accept' | 'reject') {
+    const token = (await page.context().cookies()).find(cookie => cookie.name === 'XSRF-TOKEN');
+    if (!token) throw new Error('Missing CSRF cookie');
+    return page.request.post(`/revisions/${revision}/${action}`, {
+        headers: { 'X-XSRF-TOKEN': decodeURIComponent(token.value) },
+        form: {},
+        maxRedirects: 0,
+    });
+}
+
+function revisionFor(record: string, username: string) {
+    return fixtureSql(
+        `SELECT r.id FROM revisions r JOIN users u ON u.id = r.contributor_id
+         WHERE r.record_id = :'record' AND u.username = :'username' ORDER BY r.id DESC LIMIT 1;`,
+        { record, username },
+    );
+}
+
+test('concurrent decisions apply or revert a Revision only once', async ({ page, browser, baseURL }) => {
+    const guest = await browser.newPage({ baseURL });
+    const { username } = await onboard(guest);
+    const park = await addPark({ name: 'Concurrent Review Park', country: 'GB' });
+    await guest.goto(`/parks/${park.id}`);
+    await editCountry(guest, 'France');
+    const revision = revisionFor(park.id, username);
+    await onboard(page, 'moderator');
+
+    const statuses = async (actions: ['accept' | 'reject', 'accept' | 'reject']) =>
+        Promise.all(actions.map(async action => (await submitReview(page, revision, action)).status()));
+    expect((await statuses(['accept', 'accept'])).sort()).toEqual([302, 409]);
+    expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'FR' });
+    expect((await statuses(['reject', 'reject'])).sort()).toEqual([302, 409]);
+    expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'GB' });
+
+    await guest.reload();
+    await editCountry(guest, 'Ireland');
+    const competing = revisionFor(park.id, username);
+    const [accepted, rejected] = await Promise.all([
+        submitReview(page, competing, 'accept'),
+        submitReview(page, competing, 'reject'),
+    ]);
+    expect([302, 409]).toContain(accepted.status());
+    expect(rejected.status()).toBe(302);
+    expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'GB' });
+    await guest.goto('/settings?state=rejected#your-revisions');
+    await expect(sheet(guest).getByRole('list', { name: 'Your Revisions' }).getByRole('listitem')).toHaveCount(2);
+    await guest.close();
+});
+
+test('an Admin Delete appears in Rejected without the erased payload', async ({ page }) => {
+    const { username } = await onboard(page, 'admin');
+    const name = `Erased Park Name ${username}`;
+    await page.goto('/parks/new');
+    const form = sheet(page).getByRole('form', { name: 'New Park' });
+    await form.getByLabel('Name').fill(name);
+    await form.getByRole('combobox', { name: 'Country' }).fill('France');
+    await page.getByRole('option', { name: 'France', exact: true }).click();
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(page).toHaveURL(/\/parks\/[\da-f-]+-erased-park-name-review-[\da-f]+$/);
+    const park = fixtureSql("SELECT id FROM parks WHERE name = :'name';", { name });
+    deletePark(park, username, 'Copyright');
+    await page.goto('/review?tab=rejected');
+    const card = sheet(page)
+        .getByRole('listitem', { name: 'Deleted Park', exact: true })
+        .filter({ has: page.getByRole('link', { name: username, exact: true }) })
+        .filter({ hasText: 'Copyright' });
+    await expect(card).toContainText('Reason: Copyright');
+    await expect(card).not.toContainText(name);
+    await expect(card.getByRole('region')).toHaveCount(0);
+    await expect(card.getByRole('button')).toHaveCount(0);
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(colorScheme, () => {
+        test.use({ colorScheme });
+        test('a new Contributor sees Pending saves and can withdraw them', async ({ page }) => {
+            const park = await addPark({ name: 'Park awaiting review', country: 'GB' });
+            const { username } = await onboard(page);
+            await expect(
+                page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Review' }),
+            ).toHaveCount(0);
+            await page.goto(`/parks/${park.id}`);
+            await editCountry(page, 'Ireland');
+            await expect(sheet(page).getByRole('status').filter({ hasText: 'Your edit to this Park' })).toBeVisible();
+            await expect(sheet(page).getByRole('definition')).toHaveText('United Kingdom');
+            await editCountry(page, 'France');
+            await expect(sheet(page).getByRole('status').filter({ hasText: 'Your 2 edits' })).toBeVisible();
+            await expectAccessible(page);
+            await page.goto('/settings');
+            const revisions = sheet(page).getByRole('list', { name: 'Your Revisions' });
+            await expect(revisions.getByRole('listitem')).toHaveCount(2);
+            if (colorScheme === 'light') {
+                await revisions
+                    .getByRole('link', { name: `Revisions for ${park.name}` })
+                    .first()
+                    .click();
+                await expect(page).toHaveURL(/#your-revisions$/);
+            }
+            await expectAccessible(page);
+            await page.setViewportSize({ width: 320, height: 800 });
+            const stateFilter = sheet(page).getByRole('combobox', { name: 'State' });
+            expect((await stateFilter.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+            if (colorScheme === 'light') {
+                fixtureSql("UPDATE users SET terms_version = '2000-01-01' WHERE username = :'username';", {
+                    username,
+                });
+            }
+            await revisions.getByRole('button', { name: 'Withdraw' }).first().click();
+            if (colorScheme === 'light') {
+                const terms = page.getByRole('dialog', { name: 'The contributor terms have changed' });
+                await expect(terms).toBeVisible();
+                await terms.getByRole('button', { name: 'Accept and continue' }).click();
+                await expect(terms).toBeHidden();
+            }
+            await expect(revisions.getByRole('listitem').first()).toContainText('Withdrawn.');
+            await expect(revisions.getByRole('listitem').first()).toContainText(/Rejected/i);
+            await expect(revisions.getByRole('listitem').last()).toContainText('Pending');
+        });
+    });
+}
+
+test('a Moderator compares and accepts a Pending creation, then removes it from Recent', async ({
+    page,
+    browser,
+    baseURL,
+}) => {
+    const guest = await browser.newPage({ baseURL });
+    const author = await onboard(guest);
+    const name = `Reviewed Park ${crypto.randomUUID().slice(0, 8)}`;
+    await guest.goto('/parks/new');
+    const form = sheet(guest).getByRole('form', { name: 'New Park' });
+    await form.getByLabel('Name').fill(name);
+    await form.getByRole('combobox', { name: 'Country' }).fill('France');
+    await guest.getByRole('option', { name: 'France', exact: true }).click();
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(guest).toHaveURL('/settings?created=pending#your-revisions');
+    await expect(
+        sheet(guest).getByRole('status').filter({ hasText: 'Your new Park is awaiting review.' }),
+    ).toBeVisible();
+
+    await onboard(page, 'moderator');
+    await page.goto('/');
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Review' }).click();
+    const card = sheet(page).getByRole('listitem', { name, exact: true });
+    await expect(card.getByRole('link', { name: author.username })).toBeVisible();
+    await expect(card.getByRole('region', { name: 'Country' })).toHaveText(/BeforeNoneProposedFranceCurrentNone/);
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await card.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(card).toHaveCount(0);
+    await sheet(page).getByRole('tab', { name: 'Recent' }).click();
+    const park = card.getByRole('link', { name });
+    await expect(park).toBeVisible();
+    const slug = await park.getAttribute('href');
+    expect(slug).toBeTruthy();
+    await expectAccessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await card.getByRole('button', { name: 'Reject' }).click();
+    await card.getByRole('textbox', { name: 'Reason' }).fill('Duplicate');
+    await card.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+    await expect(card).toHaveCount(0);
+    await sheet(page).getByRole('tab', { name: 'Rejected' }).click();
+    await expect(card).toContainText('Reason: Duplicate');
+    await expect(card.getByRole('button')).toHaveCount(0);
+    await expectAccessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.goto(slug ?? '/');
+    await expect(sheet(page).getByRole('heading', { name: 'Park removed' })).toBeVisible();
+    await guest.reload();
+    await expect(sheet(guest).getByRole('list', { name: 'Your Revisions' })).toContainText('Duplicate');
+    await guest.close();
+});
+
+test('a Trusted Contributor can Reject, but not Accept, a Pending save', async ({ page, browser, baseURL }) => {
+    const guest = await browser.newPage({ baseURL });
+    await onboard(guest);
+    const park = await addPark({ name: 'Unchanged Park', country: 'GB' });
+    await guest.goto(`/parks/${park.id}`);
+    await editCountry(guest, 'France');
+    const { username } = await onboard(page, 'trusted_contributor');
+    await page.goto('/review');
+    const card = sheet(page).getByRole('listitem', { name: park.name, exact: true });
+    await expect(card.getByRole('button', { name: 'Accept' })).toHaveCount(0);
+    await card.getByRole('button', { name: 'Reject' }).click();
+    await card.getByRole('textbox', { name: 'Reason' }).fill('Wrong country');
+    fixtureSql("UPDATE users SET terms_version = '2000-01-01' WHERE username = :'username';", { username });
+    await card.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+    const terms = page.getByRole('dialog', { name: 'The contributor terms have changed' });
+    await expect(terms).toBeVisible();
+    const retried = page.waitForResponse(
+        response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/reject'),
+    );
+    await terms.getByRole('button', { name: 'Accept and continue' }).click();
+    expect((await retried).status()).toBe(302);
+    await expect(terms).toBeHidden();
+    await expect(card).toHaveCount(0);
+    await guest.goto('/settings');
+    await expect(sheet(guest).getByRole('list', { name: 'Your Revisions' })).toContainText('Wrong country');
+    await guest.close();
+});

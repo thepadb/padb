@@ -91,6 +91,7 @@ async function onboard(page: Page, old = false) {
     await page.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
     await page.getByRole('button', { name: 'Finish onboarding' }).click();
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'New Park' })).toBeVisible();
+    runSql("UPDATE users SET review_passed_at = now() WHERE username = :'username';", { username: name });
     if (old) putOnOldTerms(name);
     return name;
 }
