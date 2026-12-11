@@ -23,7 +23,21 @@ pub struct Revision {
     pub changes: Json<ParkChanges>,
     pub schema_version: i32,
     pub created_at: Timestamp,
-    pub accepted_at: Timestamp,
+    pub accepted_at: Option<Timestamp>,
+    pub accepted_by: Option<i64>,
+    pub rejected_at: Option<Timestamp>,
+    pub rejected_by: Option<i64>,
+    pub rejected_reason: Option<String>,
+    pub erased_at: Option<Timestamp>,
+    pub erased_by: Option<i64>,
+    #[default]
+    pub superseded_fields: Json<Vec<String>>,
+    #[default]
+    pub kept_fields: Json<Vec<String>>,
+    #[default]
+    pub rejected_with_record: bool,
+    #[default]
+    pub state: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
