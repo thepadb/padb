@@ -6,6 +6,19 @@
 import { buildUrl, type RouteDefinition, type RouteOptions, type RouteParameter } from '../runtime'
 
 /**
+ * `POST /verify-email/{token}`
+ * @see app::http::handlers::accounts::activate_email
+ */
+export const activate_email = Object.assign(
+  (args: { token: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: activate_email.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/verify-email/{token}' } as const,
+    url: (args: { token: RouteParameter }, options?: RouteOptions): string => buildUrl(activate_email.definition, args, options),
+    post: (args: { token: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: activate_email.url(args, options), method: 'post' }),
+  },
+)
+
+/**
  * `GET|HEAD /check-your-email`
  * @see app::http::handlers::accounts::check_your_email
  */

@@ -118,8 +118,40 @@ async fn verification_is_required_and_the_email_link_signs_in(app: Application) 
         .lines()
         .find(|line| line.starts_with("http"))
         .expect("a verification URL");
-    let verified = app.get(link).await;
-    verified.assert_redirect_to("/");
+    app.get(link)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Accounts/ChoosePassword");
+    app.post(link)
+        .json(serde_json::json!({ "password": password }))
+        .await
+        .assert_unprocessable();
+    app.post("/sign-in")
+        .json(serde_json::json!({ "email": email, "password": password, "redirect": "/parks?country=GB" }))
+        .await
+        .assert_unprocessable();
+    let sent = mail.sent::<Message>();
+    let resend = link_in_email(sent.last().unwrap().text().unwrap());
+    let verified = app
+        .post(resend)
+        .form([("password", "the email owner's password")])
+        .await;
+    verified.assert_redirect_to("/parks?country=GB");
+    app.post("/sign-in")
+        .json(serde_json::json!({ "email": email, "password": password }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.email.0", "The email or password is wrong.");
+    app.post("/sign-in")
+        .form([("email", email), ("password", "the email owner's password")])
+        .await
+        .assert_redirect_to("/");
+    app.get(link).await.assert_forbidden();
+    app.post(resend)
+        .form([("password", "another long password")])
+        .await
+        .assert_forbidden();
     app.post("/sign-out")
         .with_cookies_from(&verified)
         .await
@@ -135,7 +167,8 @@ async fn a_magic_link_returns_to_the_requested_page_and_works_once(app: Applicat
         .await
         .assert_redirect_to("/check-your-email");
     let verification = mail.sent::<Message>();
-    app.get(link_in_email(verification[0].text().unwrap()))
+    app.post(link_in_email(verification[0].text().unwrap()))
+        .form([("password", "the verified password")])
         .await
         .assert_redirect_to("/");
 
@@ -170,7 +203,8 @@ async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Applicatio
         .await
         .assert_redirect();
     let messages = mail.sent::<Message>();
-    app.get(link_in_email(messages[0].text().unwrap()))
+    app.post(link_in_email(messages[0].text().unwrap()))
+        .form([("password", "the verified password")])
         .await
         .assert_redirect();
     app.post("/sign-up")
@@ -178,7 +212,8 @@ async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Applicatio
         .await
         .assert_redirect();
     let messages = mail.sent::<Message>();
-    app.get(link_in_email(messages[1].text().unwrap()))
+    app.post(link_in_email(messages[1].text().unwrap()))
+        .form([("password", "the verified password")])
         .await
         .assert_redirect();
 
@@ -297,7 +332,10 @@ async fn onboarding_refuses_taken_names_ignoring_case(app: Application) -> larav
         .await
         .assert_redirect();
     let messages = mail.sent::<Message>();
-    let signed_in = app.get(link_in_email(messages[0].text().unwrap())).await;
+    let signed_in = app
+        .post(link_in_email(messages[0].text().unwrap()))
+        .form([("password", "the verified password")])
+        .await;
     for username in ["Reader", "reader"] {
         app.post("/welcome")
             .json(
@@ -325,7 +363,10 @@ async fn onboarding_returns_to_the_page_and_cannot_be_repeated(app: Application)
         .await
         .assert_redirect();
     let messages = mail.sent::<Message>();
-    let signed_in = app.get(link_in_email(messages[0].text().unwrap())).await;
+    let signed_in = app
+        .post(link_in_email(messages[0].text().unwrap()))
+        .form([("password", "the verified password")])
+        .await;
     let gate = app
         .get("/parks?country=GB")
         .with_cookies_from(&signed_in)
@@ -430,7 +471,8 @@ async fn password_reset_replaces_the_password_and_uses_up_the_link(app: Applicat
         .await
         .assert_redirect_to("/check-your-email");
     let messages = mail.sent::<Message>();
-    app.get(link_in_email(messages[0].text().unwrap()))
+    app.post(link_in_email(messages[0].text().unwrap()))
+        .form([("password", "the verified password")])
         .await
         .assert_redirect();
     app.post("/forgot-password")
@@ -464,7 +506,7 @@ async fn password_reset_replaces_the_password_and_uses_up_the_link(app: Applicat
         .await
         .assert_redirect_to("/forgot-password?expired=true");
     app.post("/sign-in")
-        .json(serde_json::json!({ "email": email, "password": "the old password" }))
+        .json(serde_json::json!({ "email": email, "password": "the verified password" }))
         .await
         .assert_unprocessable();
     app.post("/sign-in")

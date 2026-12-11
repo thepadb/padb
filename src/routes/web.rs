@@ -28,6 +28,9 @@ pub fn routes(route: &mut Router, development: bool) {
     route
         .get("/verify-email/{token}", accounts::verify_email)
         .middleware(ValidateSignature);
+    route
+        .post("/verify-email/{token}", accounts::activate_email)
+        .middleware(ValidateSignature);
     route.get("/health", || async { health::show().await });
     // See ADR 0025.
     route.get("/docs/api", laravel_openapi::docs_ui);

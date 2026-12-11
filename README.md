@@ -51,7 +51,7 @@ Copy `.env.example` and generate the app key only on first setup. Keep the key p
 
 Keep both database URLs in `.env`: the app uses `DATABASE_URL`, while the public API uses the separate `DB_READ_ONLY_URL`. If you change the Postgres port, set `DB_PORT` and update both URLs.
 
-Sign-ups are closed by default. Set `SIGNUPS_OPEN=true` in a development environment to try account creation and email verification. The app sends verification, sign-in and password reset links through the SMTP mailer without a queue worker; open Mailpit to receive them locally. For a real SMTP server, set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION` (`tls` or `starttls`) and, when required, `MAIL_USERNAME` and `MAIL_PASSWORD`.
+Sign-ups are closed by default. Set `SIGNUPS_OPEN=true` in a development environment to try account creation and email verification. The verification link asks the email owner to choose a new password before activating the account and signing in. The app sends verification, sign-in and password reset links through the SMTP mailer without a queue worker; open Mailpit to receive them locally. For a real SMTP server, set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION` (`tls` or `starttls`) and, when required, `MAIL_USERNAME` and `MAIL_PASSWORD`.
 
 ```sh
 just laravel-lint   # Rust and frontend checks, including generated TypeScript

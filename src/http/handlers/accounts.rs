@@ -1,12 +1,12 @@
 use laravel::auth::{Auth, Passwords};
-use laravel::hash::Password;
+use laravel::hash::{self, Password};
 use laravel::inertia::{Inertia, Page};
 use laravel::mail::{self, Message};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
-use laravel::{cache, str, url};
+use laravel::{cache, db, str, url};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -58,6 +58,13 @@ pub struct ForgotPasswordProps {
 pub struct ResetPasswordProps {
     pub email: String,
     pub token: String,
+}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/ChoosePassword")]
+pub struct ChoosePasswordProps {
+    action: String,
+    email: String,
 }
 
 #[laravel::query]
@@ -125,10 +132,19 @@ pub struct ResetPassword {
     password: Password,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct ChoosePassword {
+    #[validate(required, password)]
+    password: Password,
+}
+
 #[derive(Serialize, Deserialize)]
 struct Verification {
     user_id: i64,
     email: String,
+    #[serde(default)]
+    redirect: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -151,7 +167,7 @@ pub async fn sign_up(request: Request) -> laravel::Result<Redirect> {
         password: &form.password,
     })
     .await?;
-    send_verification(&user).await?;
+    send_verification(&user, "/").await?;
     Ok(Redirect::to("/check-your-email"))
 }
 
@@ -313,13 +329,23 @@ pub async fn sign_in(auth: Auth<User>, form: ValidRequest<Login>) -> laravel::Re
     let key = format!("sign-in:{}|{}", form.email, form.request().ip());
     let limit = Limit::per_minute(5);
     rate_limit::check(&key, limit).await??;
-    let Some(user) = auth.validate(&form.email, &form.password).await? else {
+    let user = db::transaction(async |_| {
+        // The guard may rehash the password. Do not let it overwrite a concurrent activation.
+        User::query()
+            .filter(User::email.eq(&form.email))
+            .lock_for_update()
+            .first()
+            .await?;
+        auth.validate(&form.email, &form.password).await
+    })
+    .await?;
+    let Some(user) = user else {
         rate_limit::hit(&key, limit).await?;
         invalid!(email => "The email or password is wrong.");
     };
     if user.email_verified_at.is_none() {
         rate_limit::hit(&key, limit).await?;
-        send_verification(&user).await?;
+        send_verification(&user, safe_path(form.redirect.as_deref())).await?;
         invalid!(email => "Verify your email address before signing in.");
     }
     rate_limit::clear(&key).await?;
@@ -328,26 +354,68 @@ pub async fn sign_in(auth: Auth<User>, form: ValidRequest<Login>) -> laravel::Re
 }
 
 pub async fn verify_email(
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Page> {
+    let (verification, _) = pending_verification(&link_key("verify-email", &token)).await?;
+    Ok(typegen::render(ChoosePasswordProps {
+        action: link_action(&request),
+        email: verification.email,
+    }))
+}
+
+pub async fn activate_email(
     auth: Auth<User>,
     Params(token): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
     let key = link_key("verify-email", &token);
-    let Some(verification) = take_link::<Verification>(&key).await? else {
-        return Err(laravel::abort(403));
-    };
+    let form: ChoosePassword = request.validate().await?;
+    let (user, redirect) = cache::lock(&format!("consume:{key}"), 30.seconds())?
+        .get(async || {
+            db::transaction(async |_| {
+                let (verification, user) = pending_verification(&key).await?;
+                if let Some(hash) = &user.password
+                    && hash::check(&form.password, hash).await
+                {
+                    invalid!(password => "Choose a different password from the one previously set.");
+                }
+                let query = User::query()
+                    .filter(User::id.eq(verification.user_id))
+                    .filter(User::email.eq(&verification.email))
+                    .filter(User::email_verified_at.is_null());
+                let verified = update!(query {
+                    password: &form.password,
+                    email_verified_at: laravel::now(),
+                })
+                .await?;
+                laravel::abort_unless(verified == 1, 403)?;
+                cache::forget(&key).await?;
+                Ok((User::find(user.id).await?.or_abort(403)?, verification.redirect))
+            })
+            .await
+        })
+        .await?
+        .or_abort(403)?;
+    finish_sign_in(&auth, &user, &request).await?;
+    Ok(Redirect::to(safe_path(Some(&redirect))))
+}
+
+async fn pending_verification(key: &str) -> laravel::Result<(Verification, User)> {
+    let verification = cache::get::<Verification>(key).await?.or_abort(403)?;
     let query = User::query()
         .filter(User::id.eq(verification.user_id))
-        .filter(User::email.eq(verification.email))
+        .filter(User::email.eq(&verification.email))
         .filter(User::email_verified_at.is_null());
-    let verified = update!(query {
-        email_verified_at: laravel::now()
-    })
-    .await?;
-    laravel::abort_unless(verified == 1, 403)?;
-    let user = User::find(verification.user_id).await?.or_abort(403)?;
-    finish_sign_in(&auth, &user, &request).await?;
-    Ok(Redirect::to("/"))
+    let user = query.first().await?.or_abort(403)?;
+    Ok((verification, user))
+}
+
+fn link_action(request: &Request) -> String {
+    request.uri().path_and_query().map_or_else(
+        || request.path().to_owned(),
+        |path| path.as_str().to_owned(),
+    )
 }
 
 pub async fn sign_out(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
@@ -356,7 +424,7 @@ pub async fn sign_out(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Red
     Ok(Redirect::to("/"))
 }
 
-async fn send_verification(user: &User) -> laravel::Result<()> {
+async fn send_verification(user: &User, redirect: &str) -> laravel::Result<()> {
     let Some(email) = &user.email else {
         return Ok(());
     };
@@ -371,13 +439,14 @@ async fn send_verification(user: &User) -> laravel::Result<()> {
             Verification {
                 user_id: user.id,
                 email: email.clone(),
+                redirect: redirect.to_owned(),
             },
             lifetime,
         )
         .await?;
         mail::to(email)
             .send(Message::new().subject("Verify your email for PADB").text(format!(
-                "Open this link to verify your email address and sign in to PADB:\n\n{link}\n\nIf you didn't sign up, ignore this email."
+                "Open this link to choose your password, verify your email address and sign in to PADB:\n\n{link}\n\nIf you didn't sign up, ignore this email."
             )))
             .await?;
     }

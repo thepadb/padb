@@ -651,7 +651,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/e2e/accounts.spec.ts`
 
-* [x] signing up sends a verification email, whose link signs you in (HTTP test and Mailpit browser flow.)
+* [x] signing up sends a verification email (HTTP test and Mailpit browser flow.) Unlike Better Auth, the link asks the email owner to choose a new password before verifying and signing in; the sign-up password is refused afterwards.
 * [x] you can't sign in until you've verified your email (HTTP test.)
 * [x] your first sign-in leads to the welcome page, where choosing a username finishes onboarding (HTTP Onboarding flow.)
 * [x] until you onboard, every page leads to the welcome page, which returns you there (HTTP Onboarding flow.)

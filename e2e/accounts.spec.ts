@@ -4,6 +4,7 @@ import { expectAccessible } from './expectations';
 
 const mailpit = `http://127.0.0.1:${process.env.MAILPIT_PORT ?? '8025'}`;
 const password = 'a long test password';
+const verifiedPassword = 'a different test password';
 
 async function emailLink(request: APIRequestContext, email: string, subject: string) {
     let link: string | undefined;
@@ -33,10 +34,17 @@ async function register(page: Page, email: string) {
     return emailLink(page.request, email, 'Verify your email for PADB');
 }
 
+async function verifyEmail(page: Page, link: string) {
+    await page.goto(link);
+    await expect(page.getByRole('heading', { name: 'Choose your password' })).toBeVisible();
+    await page.getByLabel('New password').fill(verifiedPassword);
+    await page.getByRole('button', { name: 'Verify email and sign in' }).click();
+}
+
 test('verification signs in, and Onboarding returns to the page and updates the account menu', async ({ page }) => {
     const email = `${'reader'.repeat(10)}@${randomUUID()}.example`;
     const link = await register(page, email);
-    await page.goto(link);
+    await verifyEmail(page, link);
     await expect(page.getByRole('heading', { name: 'Welcome to PADB' })).toBeVisible();
     const account = page.getByRole('button', { name: `Signed in as ${email}` });
     await account.click();
@@ -68,7 +76,7 @@ test('verification signs in, and Onboarding returns to the page and updates the 
 
     await page.goto('/sign-in');
     await page.getByLabel('Email address').fill(email);
-    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByLabel('Password', { exact: true }).fill(verifiedPassword);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL('/');
     await expect(account).toBeVisible();
@@ -99,7 +107,7 @@ test('sign-up errors are associated with both fields', async ({ page }) => {
 test('the password reset page passes axe and a used link offers a replacement', async ({ page }) => {
     const email = `reset-${randomUUID()}@example.test`;
     const verification = await register(page, email);
-    await page.goto(verification);
+    await verifyEmail(page, verification);
     await page.getByRole('button', { name: `Signed in as ${email}` }).click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page).toHaveURL('/');

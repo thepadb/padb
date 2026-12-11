@@ -13,6 +13,11 @@ export type AreaResource = {
 
 export type CheckYourEmailProps = Record<string, unknown>
 
+export type ChoosePasswordProps = {
+  action: string
+  email: string
+}
+
 export type ComponentsProps = Record<string, unknown>
 
 export type ForgotPasswordProps = {
