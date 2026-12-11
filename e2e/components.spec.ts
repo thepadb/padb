@@ -21,6 +21,9 @@ test('sits inside the shell and shows each component', async ({ page }) => {
     await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText([
         'Button',
         'Terms dialog',
+        'Ban',
+        'Role',
+        'Review standing',
         'Avatar and Dropdown Menu',
         'Preview Card',
         'Tabs',
@@ -31,6 +34,91 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Checkbox',
     ]);
     await expectShell(page);
+});
+
+const example = (page: Page, title: string) =>
+    sheet(page).locator('section', { has: page.getByRole('heading', { level: 2, name: title, exact: true }) });
+
+test('Ban asks first in an alert dialog, then shows the ban and Unban', async ({ page }) => {
+    await goHydrated(page);
+    const ban = example(page, 'Ban').getByRole('button', { name: 'Ban sample_vandal', exact: true });
+    await ban.click();
+    const dialog = page.getByRole('alertdialog', { name: 'Ban sample_vandal?' });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(ban).toBeFocused();
+    await ban.click();
+    await dialog.getByRole('button', { name: 'Ban', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(example(page, 'Ban').getByRole('status')).toHaveText(
+        'sample_vandal is banned. Their next save will be refused.',
+    );
+    await expect(example(page, 'Ban')).toContainText('Banned on 3 December 2026 by system.');
+    await example(page, 'Ban').getByRole('button', { name: 'Unban sample_vandal' }).click();
+    await expect(example(page, 'Ban')).toContainText('Not banned.');
+    await expect(ban).toBeVisible();
+});
+
+test('Role raises at once, but asks first in an alert dialog before lowering, focus back on the select', async ({
+    page,
+}) => {
+    await goHydrated(page);
+    const role = example(page, 'Role');
+    const select = role.getByRole('combobox', { name: 'Role' });
+    await expect(select).toHaveText('Moderator');
+    await select.click();
+    await page.getByRole('option', { name: 'Admin' }).click();
+    await expect(role.getByRole('status')).toHaveText(
+        'sample_editor is now an Admin. It takes effect from their next request.',
+    );
+    await expect(select).toHaveText('Admin');
+    await expect(role).toContainText('Role changed on 3 December 2026 by system.');
+
+    await select.click();
+    await page.getByRole('option', { name: 'Trusted Contributor' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Make sample_editor a Trusted Contributor?' });
+    await expect(dialog).toContainText(
+        'They can no longer change roles, Accept Revisions, Remove or Merge records, or ban accounts, from their next request.',
+    );
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(select).toBeFocused();
+    await expect(select).toHaveText('Admin');
+
+    await select.click();
+    await page.getByRole('option', { name: 'Trusted Contributor' }).click();
+    await dialog.getByRole('button', { name: 'Lower role' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(select).toBeFocused();
+    await expect(select).toHaveText('Trusted Contributor');
+    await expect(role.getByRole('status')).toHaveText(
+        'sample_editor is now a Trusted Contributor. It takes effect from their next request.',
+    );
+});
+
+test('Promote changes the standing at once, but Demote asks first in an alert dialog', async ({ page }) => {
+    await goHydrated(page);
+    const standing = example(page, 'Review standing');
+    await expect(standing).toContainText('In review. Their saves are Pending until they pass.');
+    await standing.getByRole('button', { name: 'Promote sample_newcomer' }).click();
+    await expect(standing.getByRole('status')).toHaveText(
+        'sample_newcomer has passed review. Their next save goes live; any Pending Revisions stay Pending.',
+    );
+    await expect(standing).toContainText('Passed review. Their saves go live.');
+
+    const demote = standing.getByRole('button', { name: 'Demote sample_newcomer' });
+    await demote.click();
+    const dialog = page.getByRole('alertdialog', { name: 'Demote sample_newcomer?' });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(demote).toBeFocused();
+    await demote.click();
+    await dialog.getByRole('button', { name: 'Demote', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(standing.getByRole('status')).toHaveText(
+        'sample_newcomer is Demoted. Their next save will be Pending.',
+    );
+    await expect(standing.getByRole('button', { name: 'Promote sample_newcomer' })).toBeVisible();
 });
 
 test('the terms dialog opens and returns focus after accepting or cancelling', async ({ page }) => {

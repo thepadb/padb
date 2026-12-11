@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { AccountAlert } from '@/components/account-form';
 import { ContributorLink } from '@/components/contributor-link';
+import { ReviewStandingAction } from '@/components/review-standing-controls';
 import { RevisionActionForm } from '@/components/revision-action-form';
 import { pageHeading, quietNote, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
@@ -59,6 +60,8 @@ function ReviewCard({ revision, tab }: { revision: ReviewProps['revisions'][numb
     const reasonInput = useRef<HTMLTextAreaElement>(null);
     const reasonId = `reason-${revision.id}`;
     const hydrated = useHydrated();
+    // Kept once offered, so what Promote or Demote did stays said once the card no longer offers either
+    const [standingOffered] = useState(revision.can_promote || revision.can_demote);
     const title = revision.record_name ?? (revision.erased ? 'Deleted Park' : 'Removed Park');
     const skipped = [...new Set([...revision.superseded_fields, ...revision.kept_fields, ...revision.skipped_now])];
     return (
@@ -161,6 +164,13 @@ function ReviewCard({ revision, tab }: { revision: ReviewProps['revisions'][numb
                         </RevisionActionForm>
                     )}
                 </div>
+            )}
+            {standingOffered && (
+                <ReviewStandingAction
+                    username={revision.author}
+                    inReview={revision.can_promote}
+                    changes={revision.can_promote || revision.can_demote}
+                />
             )}
             {rejecting && (
                 <RevisionActionForm

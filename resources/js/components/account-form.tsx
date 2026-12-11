@@ -48,3 +48,11 @@ export function NewAccountPassword({ error }: { error?: string }) {
         </label>
     );
 }
+
+export function AccountStatus({ children }: { children: ReactNode }) {
+    return (
+        <p role="status" className="text-sm">
+            {children}
+        </p>
+    );
+}
