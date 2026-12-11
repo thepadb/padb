@@ -117,7 +117,11 @@ pub async fn moderate(
             .lock_for_update()
             .get()
             .await?;
-        let Some(mut target) = users.iter().find(|user| user.id == found.id).cloned() else {
+        let Some(mut target) = users
+            .iter()
+            .find(|user| user.id == found.id && user.email.is_some() && user.is_contributor())
+            .cloned()
+        else {
             return Ok(Moderated::NotFound);
         };
         if let Moderator::Contributor(_) = moderator {
