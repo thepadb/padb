@@ -16,6 +16,7 @@ pub fn routes(route: &mut Router, development: bool) {
     route.get("/sign-in-link", accounts::sign_in_link_page);
     route.post("/sign-in-link", accounts::request_sign_in_link);
     route.get("/sign-in-link/{token}", accounts::consume_sign_in_link);
+    route.post("/sign-in-link/{token}", accounts::confirm_sign_in_link);
     route.post("/sign-out", accounts::sign_out);
     route.get("/forgot-password", accounts::forgot_password_page);
     route.post("/forgot-password", accounts::request_password_reset);

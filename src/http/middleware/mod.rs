@@ -20,7 +20,9 @@ pub async fn require_onboarding(
     if !matches!(
         request.path(),
         "/welcome" | "/terms" | "/sign-out" | "/health"
-    ) && let Some(user) = auth.user().await?
+    ) && !request.resembles("/verify-email/*")
+        && !request.resembles("/sign-in-link/*")
+        && let Some(user) = auth.user().await?
         && user.terms_accepted_at.is_none()
     {
         let path = request

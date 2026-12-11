@@ -30,3 +30,21 @@ export function AccountAlert({ children, ...props }: ComponentProps<'p'>) {
         </p>
     );
 }
+
+export function NewAccountPassword({ error }: { error?: string }) {
+    return (
+        <label htmlFor="new-account-password" className="grid gap-1">
+            New password
+            <Input
+                id="new-account-password"
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                required
+                aria-invalid={!!error}
+                aria-describedby={error ? 'new-account-password-error' : undefined}
+            />
+            {error && <AccountAlert id="new-account-password-error">{error}</AccountAlert>}
+        </label>
+    );
+}

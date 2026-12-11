@@ -32,6 +32,19 @@ export const check_your_email = Object.assign(
 )
 
 /**
+ * `POST /sign-in-link/{token}`
+ * @see app::http::handlers::accounts::confirm_sign_in_link
+ */
+export const confirm_sign_in_link = Object.assign(
+  (args: { token: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: confirm_sign_in_link.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/sign-in-link/{token}' } as const,
+    url: (args: { token: RouteParameter }, options?: RouteOptions): string => buildUrl(confirm_sign_in_link.definition, args, options),
+    post: (args: { token: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: confirm_sign_in_link.url(args, options), method: 'post' }),
+  },
+)
+
+/**
  * `GET|HEAD /sign-in-link/{token}`
  * @see app::http::handlers::accounts::consume_sign_in_link
  */

@@ -67,6 +67,17 @@ pub struct ChoosePasswordProps {
     email: String,
 }
 
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Accounts/ConfirmAccountSwitch")]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmAccountSwitchProps {
+    action: String,
+    current_email: String,
+    target_email: String,
+    confirmed_account: String,
+    choose_password: bool,
+}
+
 #[laravel::query]
 pub struct ReturnPath {
     pub(super) redirect: Option<String>,
@@ -137,6 +148,14 @@ pub struct ResetPassword {
 pub struct ChoosePassword {
     #[validate(required, password)]
     password: Password,
+    confirmed_account: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ConfirmAccountSwitch {
+    #[validate(required)]
+    confirmed_account: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -226,18 +245,64 @@ pub async fn consume_sign_in_link(
     auth: Auth<User>,
     Params(token): Params<String>,
     request: Request,
-) -> laravel::Result<Redirect> {
-    let expired = || Redirect::to("/sign-in-link?expired=true");
-    if !request.has_valid_signature() {
-        return Ok(expired());
+) -> laravel::Result<Response> {
+    let key = link_key("magic-token", &token);
+    let Some(user) = magic_link_user(&key, &request).await? else {
+        return Ok(expired_sign_in_link().into_response());
+    };
+    if let Some(current) = other_account(&auth, &user).await? {
+        return Ok(confirm_account_switch(&request, &current, &user, false)?.into_response());
     }
-    let Some(link) = take_link::<SignInLink>(&link_key("magic-token", &token)).await? else {
-        return Ok(expired());
+    Ok(finish_magic_link(&key, &auth, &user, &request)
+        .await?
+        .into_response())
+}
+
+pub async fn confirm_sign_in_link(
+    auth: Auth<User>,
+    inertia: Inertia,
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let key = link_key("magic-token", &token);
+    let Some(user) = magic_link_user(&key, &request).await? else {
+        return Ok(expired_sign_in_link());
+    };
+    let form: ConfirmAccountSwitch = request.validate().await?;
+    let current = other_account(&auth, &user).await?.or_abort(403)?;
+    laravel::abort_unless(current.public_id.to_string() == form.confirmed_account, 403)?;
+    let redirect = finish_magic_link(&key, &auth, &user, &request).await?;
+    inertia.clear_history();
+    Ok(redirect)
+}
+
+async fn magic_link_user(key: &str, request: &Request) -> laravel::Result<Option<User>> {
+    if !request.has_valid_signature() {
+        return Ok(None);
+    }
+    let Some(link) = cache::get::<SignInLink>(key).await? else {
+        return Ok(None);
     };
     let user = User::find(link.user_id).await?.or_abort(403)?;
     laravel::abort_unless(user.email_verified_at.is_some(), 403)?;
-    finish_sign_in(&auth, &user, &request).await?;
+    Ok(Some(user))
+}
+
+async fn finish_magic_link(
+    key: &str,
+    auth: &Auth<User>,
+    user: &User,
+    request: &Request,
+) -> laravel::Result<Redirect> {
+    let Some(link) = take_link::<SignInLink>(key).await? else {
+        return Ok(expired_sign_in_link());
+    };
+    finish_sign_in(auth, user, request).await?;
     Ok(Redirect::to(safe_path(Some(&link.redirect))))
+}
+
+fn expired_sign_in_link() -> Redirect {
+    Redirect::to("/sign-in-link?expired=true")
 }
 
 pub async fn forgot_password_page(Query(query): Query<ForgotPasswordQuery>) -> Page {
@@ -354,10 +419,14 @@ pub async fn sign_in(auth: Auth<User>, form: ValidRequest<Login>) -> laravel::Re
 }
 
 pub async fn verify_email(
+    auth: Auth<User>,
     Params(token): Params<String>,
     request: Request,
 ) -> laravel::Result<Page> {
-    let (verification, _) = pending_verification(&link_key("verify-email", &token)).await?;
+    let (verification, user) = pending_verification(&link_key("verify-email", &token)).await?;
+    if let Some(current) = other_account(&auth, &user).await? {
+        return confirm_account_switch(&request, &current, &user, true);
+    }
     Ok(typegen::render(ChoosePasswordProps {
         action: link_action(&request),
         email: verification.email,
@@ -366,15 +435,20 @@ pub async fn verify_email(
 
 pub async fn activate_email(
     auth: Auth<User>,
+    inertia: Inertia,
     Params(token): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
     let key = link_key("verify-email", &token);
     let form: ChoosePassword = request.validate().await?;
-    let (user, redirect) = cache::lock(&format!("consume:{key}"), 30.seconds())?
+    let current = auth.user().await?;
+    let (user, redirect, switching) = cache::lock(&format!("consume:{key}"), 30.seconds())?
         .get(async || {
             db::transaction(async |_| {
                 let (verification, user) = pending_verification(&key).await?;
+                let switching = current.as_ref().filter(|current| current.id != user.id);
+                let expected_account = switching.map(|current| current.public_id.to_string());
+                laravel::abort_unless(form.confirmed_account == expected_account, 403)?;
                 if let Some(hash) = &user.password
                     && hash::check(&form.password, hash).await
                 {
@@ -391,14 +465,36 @@ pub async fn activate_email(
                 .await?;
                 laravel::abort_unless(verified == 1, 403)?;
                 cache::forget(&key).await?;
-                Ok((User::find(user.id).await?.or_abort(403)?, verification.redirect))
+                Ok((User::find(user.id).await?.or_abort(403)?, verification.redirect, switching.is_some()))
             })
             .await
         })
         .await?
         .or_abort(403)?;
     finish_sign_in(&auth, &user, &request).await?;
+    if switching {
+        inertia.clear_history();
+    }
     Ok(Redirect::to(safe_path(Some(&redirect))))
+}
+
+async fn other_account(auth: &Auth<User>, user: &User) -> laravel::Result<Option<User>> {
+    Ok(auth.user().await?.filter(|current| current.id != user.id))
+}
+
+fn confirm_account_switch(
+    request: &Request,
+    current: &User,
+    target: &User,
+    choose_password: bool,
+) -> laravel::Result<Page> {
+    Ok(typegen::render(ConfirmAccountSwitchProps {
+        action: link_action(request),
+        current_email: current.email.clone().or_abort(403)?,
+        target_email: target.email.clone().or_abort(403)?,
+        confirmed_account: current.public_id.to_string(),
+        choose_password,
+    }))
 }
 
 async fn pending_verification(key: &str) -> laravel::Result<(Verification, User)> {

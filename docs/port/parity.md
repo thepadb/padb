@@ -654,12 +654,12 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [x] signing up sends a verification email (HTTP test and Mailpit browser flow.) Unlike Better Auth, the link asks the email owner to choose a new password before verifying and signing in; the sign-up password is refused afterwards.
 * [x] you can't sign in until you've verified your email (HTTP test.)
 * [x] your first sign-in leads to the welcome page, where choosing a username finishes onboarding (HTTP Onboarding flow.)
-* [x] until you onboard, every page leads to the welcome page, which returns you there (HTTP Onboarding flow.)
+* [x] until you onboard, pages lead to the welcome page, which returns you there (HTTP Onboarding flow.) Emailed links can show the account switch confirmation before Onboarding.
 * [x] the welcome page says what is wrong beside each field (Playwright.)
 * [x] once onboarded, you can sign out and sign in again with your password, skipping the welcome page (Playwright.)
 * [x] a wrong password is refused without saying which part was wrong (Rust HTTP test exercises the generic credential failure.)
 * [x] repeated failed sign-ins are rate limited (Rust HTTP test.)
-* [x] the link signs you in, returning you where you started (HTTP test.)
+* [x] the link signs you in, returning you where you started (HTTP test.) Unlike Better Auth, sign-in and verification links require confirmation before replacing another account's session.
 * [x] a link works once (HTTP test.)
 * [x] an address with no account gets no email, and no account is made (Rust HTTP test checks the generic response and no extra email.)
 * [x] asking for links is rate limited (Rust HTTP test.)

@@ -41,6 +41,25 @@ async function verifyEmail(page: Page, link: string) {
     await page.getByRole('button', { name: 'Verify email and sign in' }).click();
 }
 
+test('a verification link asks before replacing another account session', async ({ page }) => {
+    const target = `switch-to-${randomUUID()}@example.test`;
+    const current = `current-${randomUUID()}@example.test`;
+    const targetLink = await register(page, target);
+    await verifyEmail(page, await register(page, current));
+    await expect(page.getByRole('button', { name: `Signed in as ${current}` })).toBeVisible();
+    await page.goto(targetLink);
+    await expect(page.getByRole('heading', { name: 'Switch accounts?' })).toBeVisible();
+    await expect(page.getByText(`You are signed in as ${current}. This link is for ${target}.`)).toBeVisible();
+    await expectAccessible(page);
+    await page.getByRole('link', { name: 'Cancel' }).click();
+    await expect(page.getByRole('heading', { name: 'Welcome to PADB' })).toBeVisible();
+    await expect(page.getByRole('button', { name: `Signed in as ${current}` })).toBeVisible();
+    await page.goto(targetLink);
+    await page.getByLabel('New password').fill(verifiedPassword);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('button', { name: `Signed in as ${target}` })).toBeVisible();
+});
+
 test('verification signs in, and Onboarding returns to the page and updates the account menu', async ({ page }) => {
     const email = `${'reader'.repeat(10)}@${randomUUID()}.example`;
     const link = await register(page, email);
@@ -152,7 +171,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('the welcome page fits a 320px screen', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     const email = `${'reader'.repeat(10)}@${randomUUID()}.example`;
-    await page.goto(await register(page, email));
+    await verifyEmail(page, await register(page, email));
     await expect(page.getByRole('heading', { name: 'Welcome to PADB' })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.getByRole('button', { name: `Signed in as ${email}` }).click();

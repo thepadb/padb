@@ -194,6 +194,127 @@ fn link_in_email(text: &str) -> &str {
 }
 
 #[laravel::test(app = open_sign_ups)]
+async fn emailed_links_require_consent_before_switching_accounts(
+    app: Application,
+) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let current_email = "current@example.com";
+    let target_email = "target@example.com";
+    let password = laravel::hash::Password::from("current account password");
+    let current = create!(User {
+        public_id: str::uuid7(),
+        name: "",
+        email: current_email,
+        email_verified_at: laravel::now(),
+        password: &password,
+    })
+    .await?;
+    let signed_in = app
+        .post("/sign-in")
+        .form([
+            ("email", current_email),
+            ("password", "current account password"),
+        ])
+        .await;
+    signed_in.assert_redirect_to("/");
+
+    app.post("/sign-up")
+        .form([
+            ("email", target_email),
+            ("password", "signup account password"),
+        ])
+        .await
+        .assert_redirect_to("/check-your-email");
+    let verification = mail.sent::<Message>();
+    let verify = link_in_email(verification[0].text().unwrap());
+    app.get(verify)
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Accounts/ConfirmAccountSwitch")
+        .equals("currentEmail", current_email)
+        .equals("targetEmail", target_email);
+    app.post(verify)
+        .with_cookies_from(&signed_in)
+        .form([("password", "verified account password")])
+        .await
+        .assert_forbidden();
+    app.get("/welcome")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("viewer.email", current_email);
+    let confirmed = current.public_id.to_string();
+    let verified = app
+        .post(verify)
+        .with_cookies_from(&signed_in)
+        .form([
+            ("password", "verified account password"),
+            ("confirmed_account", confirmed.as_str()),
+        ])
+        .await;
+    verified.assert_redirect_to("/");
+    app.get("/welcome")
+        .with_cookies_from(&verified)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("viewer.email", target_email);
+    app.get(verify).await.assert_forbidden();
+
+    let current_session = app
+        .post("/sign-in")
+        .form([
+            ("email", current_email),
+            ("password", "current account password"),
+        ])
+        .await;
+    app.post("/sign-in-link")
+        .form([("email", target_email), ("redirect", "/parks?country=GB")])
+        .await
+        .assert_redirect_to("/check-your-email");
+    let messages = mail.sent::<Message>();
+    let magic = link_in_email(messages[1].text().unwrap());
+    app.get(magic)
+        .with_cookies_from(&current_session)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Accounts/ConfirmAccountSwitch")
+        .equals("currentEmail", current_email)
+        .equals("targetEmail", target_email);
+    app.post(magic)
+        .with_cookies_from(&current_session)
+        .form([("confirmed_account", "another account")])
+        .await
+        .assert_forbidden();
+    app.get("/welcome")
+        .with_cookies_from(&current_session)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("viewer.email", current_email);
+    let switched = app
+        .post(magic)
+        .with_cookies_from(&current_session)
+        .form([("confirmed_account", confirmed.as_str())])
+        .await;
+    switched.assert_redirect_to("/parks?country=GB");
+    app.get("/welcome")
+        .with_cookies_from(&switched)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("viewer.email", target_email);
+    app.get(magic)
+        .await
+        .assert_redirect_to("/sign-in-link?expired=true");
+    Ok(())
+}
+
+#[laravel::test(app = open_sign_ups)]
 async fn link_requests_are_generic_and_limited_by_ip_and_address(app: Application) {
     let mail = mail::fake();
     let email = "quotas@example.com";

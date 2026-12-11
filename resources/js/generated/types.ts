@@ -20,6 +20,14 @@ export type ChoosePasswordProps = {
 
 export type ComponentsProps = Record<string, unknown>
 
+export type ConfirmAccountSwitchProps = {
+  action: string
+  currentEmail: string
+  targetEmail: string
+  confirmedAccount: string
+  choosePassword: boolean
+}
+
 export type ForgotPasswordProps = {
   expired: boolean
 }
