@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import type { ParkResource } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
-import { password } from './account';
+import { verifiedPassword } from './account';
 import { expectAccessible, expectShell } from './expectations';
 import { sheet } from './park-sheet';
 import { addPark } from './seed';
@@ -16,13 +16,13 @@ async function onboard(page: Page) {
          VALUES (uuidv7(), '', :'email', now(), :'password_hash', now(), now());`,
         {
             email,
-            password_hash: '$2b$12$abcdefghijklmnopqrstuupuJHWj7I/KOKfIPXBw1eb35oC5YK2cS',
+            password_hash: '$2b$12$abcdefghijklmnopqrstuuHckPXH/4xKEGzqViUZGE/fbtrl3x2pG',
         },
     );
     await page.goto('/sign-in?redirect=%2Fwelcome');
     const signIn = sheet(page).getByRole('form', { name: 'Sign in' });
     await signIn.getByLabel('Email address').fill(email);
-    await signIn.getByLabel('Password', { exact: true }).fill(password);
+    await signIn.getByLabel('Password', { exact: true }).fill(verifiedPassword);
     await signIn.getByRole('button', { name: 'Sign in' }).click();
     await page.getByLabel('Username').fill(username);
     await page.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
