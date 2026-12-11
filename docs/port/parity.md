@@ -871,7 +871,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] a Moderator Rejecting an Accepted creation removes the Park, whose page says so (Playwright `e2e/review.spec.ts`.)
 * ~~removing a Park Rejects its Pending Revisions with it, leaving none to review~~ (Moved to Rust HTTP Removal test; the Playwright flow checks the Removed Park page.)
 * ~~Rejecting an Accepted edit leaves a field changed since~~ (Moved to the Rust HTTP kept-fields case.)
-* [x] a Moderator Rejects then Demotes a Contributor from Recent, so their next save is Pending (Playwright `e2e/moderation.spec.ts`.)
+* ~~a Moderator Rejects then Demotes a Contributor from Recent, so their next save is Pending~~ (Review drops a Rejected card from Recent (#172), taking Demote with it; Demote is on the card before Rejecting and on the profile after. Asked on #184 whether to keep the card.)
 * [x] a Moderator isn’t offered Demote on their own Revision (Playwright `e2e/moderation.spec.ts`.)
 * [x] a Revision Accepted from Pending shows on Recent, ready to Reject (Playwright `e2e/review.spec.ts`.)
 * [x] a Moderator promotes a Contributor, whose Pending Revisions stay Pending while their next save goes live (Playwright `e2e/moderation.spec.ts`.)
