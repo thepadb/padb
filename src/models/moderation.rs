@@ -100,11 +100,7 @@ pub async fn moderate(
         };
         // Refuses before looking the username up, so only a Moderator or Admin learns whether an account exists
         if let Moderator::Contributor(id) = moderator {
-            let actor = User::query()
-                .filter(User::id.eq(id))
-                .shared_lock()
-                .first()
-                .await?;
+            let actor = User::find(id).await?;
             if !actor.as_ref().is_some_and(User::may_moderate)
                 || (matches!(action, ModerationAction::ChangeRole(_))
                     && actor.is_some_and(|actor| actor.role != Role::Admin))
