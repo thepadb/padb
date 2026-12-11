@@ -160,7 +160,7 @@ The form components live in `resources/js/components/ui`, added with the shadcn 
 
 ## Editing in place
 
-The New Park form asks for Name and Country. All successful saves are live, and the Revisions section shows the author, date and state. A stale save shows a refusal above Save and asks the Contributor to reload. Review and the first Status on New Park describe later slices.
+The New Park form asks for Name and Country. A save is live once its Contributor has passed review, and Pending until then; the Revisions section shows the author, date and state. A stale save shows a refusal above Save and asks the Contributor to reload. The first Status on New Park is not built yet.
 
 A record's facts are edited on its sheet, never on a separate edit page, from the form components above. Only onboarded Contributors see a pencil or "New Park"; signed out, the sheet is read-only. A Park's Name, Status and Country use `resources/js/components/park-editors.tsx`, and its Areas, Status History and Name History use `resources/js/components/park-list-editors.tsx`. Each save is one Revision.
 
