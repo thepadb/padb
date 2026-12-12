@@ -6,19 +6,19 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/admin.rs`
 
-* ~~setting_a_role_changes_a_contributors_role~~ (Role changes belong to Moderation, #173.)
-* ~~setting_a_role_records_the_system_contributor_and_when~~ (Role audit belongs to Moderation, #173.)
-* ~~setting_the_role_they_have_changes_nothing~~ (Role changes belong to Moderation, #173.)
-* ~~setting_an_unknown_role_changes_nothing~~ (Role changes belong to Moderation, #173.)
-* ~~a_ban_refuses_the_next_write_until_unbanned~~ (Ban enforcement belongs to Moderation, #173.)
-* ~~promoting_makes_the_next_save_go_live~~ (Manual Promote belongs to Moderation, #173.)
-* ~~banning_twice_keeps_the_first_ban~~ (Ban enforcement belongs to Moderation, #173.)
-* ~~a_ban_from_the_command_line_is_by_the_system_contributor~~ (Ban audit belongs to Moderation, #173.)
-* ~~banning_again_keeps_who_first_banned_them~~ (Ban audit belongs to Moderation, #173.)
-* ~~an_unknown_username_is_a_clear_error~~ (Legacy role and ban commands belong to Moderation, #173; Park Delete failures are tracked under delete.rs.)
+* [x] setting_a_role_changes_a_contributors_role (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] setting_a_role_records_the_system_contributor_and_when (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] setting_the_role_they_have_changes_nothing (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] setting_an_unknown_role_changes_nothing (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] a_ban_refuses_the_next_write_until_unbanned (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] promoting_makes_the_next_save_go_live (Rust `tests/moderation.rs`: `promote` passes them; the HTTP Promote test checks the next save goes live.)
+* [x] banning_twice_keeps_the_first_ban (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] a_ban_from_the_command_line_is_by_the_system_contributor (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] banning_again_keeps_who_first_banned_them (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] an_unknown_username_is_a_clear_error (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
 * ~~an_unknown_command_lists_the_commands~~ (Laravel registers command help; the `tests/park_saves.rs` binary test checks `delete-park` is listed.)
-* ~~set_role_offers_every_role~~ (Role command help belongs to Moderation, #173.)
-* ~~the_binary_runs_each_command~~ (CLI fixture for legacy moderation commands belongs to Moderation, #173; real binary Delete is covered in the Review Playwright spec.)
+* [x] set_role_offers_every_role (Rust `tests/moderation.rs` runs the moderation commands as the system Contributor.)
+* [x] the_binary_runs_each_command (Playwright `e2e/moderation.spec.ts` runs the real binary for `set-role`, `ban` and `unban`; Rust `tests/moderation.rs` runs every moderation command.)
 
 ### `apps/api/tests/auth_schema_access.rs`
 
@@ -26,23 +26,23 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/banned_by_migration.rs`
 
-* [ ] bans_made_before_it_are_by_the_system_contributor
-* [ ] a_ban_always_says_who_made_it
+* ~~bans_made_before_it_are_by_the_system_contributor~~ (Legacy data migration only; the new schema starts with no bans, and the `users_ban` constraint needs who made each.)
+* [x] a_ban_always_says_who_made_it (Rust `tests/moderation.rs` checks the `users_ban` constraint.)
 
 ### `apps/api/tests/bans.rs`
 
-* [ ] a_moderators_ban_refuses_the_next_save_until_unbanned
-* [ ] a_moderator_bans_only_contributors_and_trusted_contributors
-* [ ] an_admin_bans_anyone_but_themselves
-* [ ] nobody_bans_or_unbans_themselves
-* [ ] only_moderators_and_admins_ban_or_unban
-* [ ] a_banned_moderator_or_admin_bans_no_one
-* [ ] banning_again_or_unbanning_the_unbanned_changes_nothing
-* [ ] banning_no_one_is_not_found
-* [ ] moderators_and_admins_read_who_banned_an_account_and_when
-* [ ] moderation_says_whether_you_may_ban_them
-* [ ] only_moderators_and_admins_read_moderation
-* [ ] the_public_router_neither_bans_nor_says_who_is_banned
+* [x] a_moderators_ban_refuses_the_next_save_until_unbanned (Rust `tests/moderation.rs`.)
+* [x] a_moderator_bans_only_contributors_and_trusted_contributors (Rust `tests/moderation.rs`.)
+* [x] an_admin_bans_anyone_but_themselves (Rust `tests/moderation.rs`.)
+* [x] nobody_bans_or_unbans_themselves (Rust `tests/moderation.rs`.)
+* [x] only_moderators_and_admins_ban_or_unban (Rust `tests/moderation.rs`.)
+* [x] a_banned_moderator_or_admin_bans_no_one (Rust `tests/moderation.rs`.)
+* [x] banning_again_or_unbanning_the_unbanned_changes_nothing (Rust `tests/moderation.rs`.)
+* [x] banning_no_one_is_not_found (Rust `tests/moderation.rs`.)
+* [x] moderators_and_admins_read_who_banned_an_account_and_when (Rust `tests/moderation.rs`.)
+* [x] moderation_says_whether_you_may_ban_them (Rust `tests/moderation.rs`.)
+* [x] only_moderators_and_admins_read_moderation (Rust `tests/moderation.rs`.)
+* [x] the_public_router_neither_bans_nor_says_who_is_banned (Rust `tests/moderation.rs`.)
 
 ### `apps/api/tests/contributor_constraints.rs`
 
@@ -82,7 +82,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [x] a_rename_refuses_a_username_taken_in_any_case (Rust Settings HTTP test.)
 * [x] a_rename_needs_an_onboarded_contributor (Rust Settings HTTP test.)
 * [x] a_contributor_on_old_terms_cannot_rename (Rust Settings HTTP test.)
-* [ ] a_banned_contributor_cannot_rename (Moderation, #173: adds bans.)
+* [x] a_banned_contributor_cannot_rename (Rust `tests/moderation.rs`.)
 * [x] a_rename_without_a_token_is_refused (Rust Settings HTTP test rejects a missing Laravel session.)
 * [x] a_rename_shows_on_old_revisions_and_writes_none (Contributor profiles HTTP test.)
 * ~~requests_without_a_token_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
@@ -93,7 +93,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [x] accepting_terms_that_are_not_current_is_refused (HTTP test.)
 * [x] accepting_terms_needs_an_onboarded_contributor (HTTP test.)
 * [x] accepting_terms_without_a_token_is_refused (HTTP test, without a Laravel session.)
-* ~~a_banned_contributor_cannot_accept_terms~~ (Bans are not in the schema yet; enforce and test with Moderation, #173.)
+* [x] a_banned_contributor_cannot_accept_terms (Rust `tests/moderation.rs`.)
 * [x] deleting_your_account_anonymises_your_contributor (Rust Settings HTTP test.)
 * [x] a_deleted_contributors_revisions_stay_under_the_deleted_username (Contributor profiles HTTP test.)
 * [x] a_deleted_contributors_old_token_cannot_write (Rust Settings HTTP test rejects an invalidated Laravel session.)
@@ -114,7 +114,7 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 * [x] only_admins_delete (Laravel Rust coverage in `tests/review.rs`.)
 * [x] a_reason_is_kept_on_the_creation (Laravel Rust coverage in `tests/review.rs`.)
 * [x] a_reason_too_long_or_misplaced_is_refused (Rust CLI rejects a reason longer than 500 characters; Laravel parses the reason flag.)
-* ~~a_banned_admin_is_refused~~ (Moderation, #173, introduces ban enforcement, including at Admin boundaries.)
+* [x] a_banned_admin_is_refused (Rust `tests/moderation.rs` runs `delete-park` as a banned Admin.)
 * [x] an_unknown_park_is_refused (Laravel Rust coverage in `tests/review.rs`.)
 * [x] there_is_no_http_route_for_delete (Rust HTTP checks the apparent deletion path returns 404.)
 * [x] the_binary_deletes (Playwright invokes the actual `delete-park` binary.)
@@ -141,14 +141,14 @@ Automatic passing and Review queue standing belong to #172. Manual Promote, Demo
 * [x] a_later_rejection_does_not_demote_a_contributor (Rust HTTP checks standing and a subsequent live save after Rejection.)
 * [x] changing_the_threshold_changes_no_one_s_standing (Rust HTTP checks a Contributor with existing Accepted work still saves as Pending at a lowered threshold until the next Acceptance.)
 * [x] the_threshold_defaults_to_ten (Rust HTTP checks the default threshold against net Accepted Revisions.)
-* [ ] a_moderator_or_admin_promotes_a_contributor_whose_pending_revisions_stay_pending
-* [ ] promoting_again_keeps_when_they_first_passed
-* [ ] a_moderator_or_admin_demotes_a_contributor
-* [ ] a_demoted_contributor_passes_again_on_reaching_the_threshold
-* [ ] only_moderators_and_admins_promote_or_demote
-* [ ] promoting_or_demoting_no_one_is_not_found
+* [x] a_moderator_or_admin_promotes_a_contributor_whose_pending_revisions_stay_pending (Rust `tests/moderation.rs`.)
+* [x] promoting_again_keeps_when_they_first_passed (Rust `tests/moderation.rs`.)
+* [x] a_moderator_or_admin_demotes_a_contributor (Rust `tests/moderation.rs`.)
+* [x] a_demoted_contributor_passes_again_on_reaching_the_threshold (Rust `tests/moderation.rs`.)
+* [x] only_moderators_and_admins_promote_or_demote (Rust `tests/moderation.rs`.)
+* [x] promoting_or_demoting_no_one_is_not_found (Rust `tests/moderation.rs`.)
 * [x] the_queue_says_whether_each_contributor_is_in_review (Rust HTTP checks standing before and after passing.)
-* [ ] moderation_says_whether_a_contributor_is_in_review
+* [x] moderation_says_whether_a_contributor_is_in_review (Rust `tests/moderation.rs`.)
 
 ### `apps/api/tests/my_revisions.rs`
 
@@ -238,7 +238,7 @@ Review (#172) adds state, Rejection, Removal and erasure to Park history.
 * [x] someone_with_no_contributor_is_forbidden (web route redirects to Welcome)
 * [x] a_contributor_who_never_accepted_terms_is_forbidden (web route redirects to Welcome)
 * [x] a_contributor_on_old_terms_is_forbidden (refusal tested; interactive acceptance is #170)
-* [ ] a_banned_contributor_is_forbidden (Moderation, #173)
+* [x] a_banned_contributor_is_forbidden (Rust `tests/moderation.rs`.)
 * ~~no_token_saves_as_the_system_contributor~~ (no bearer token or internal write API)
 * [x] saves_are_recorded_against_the_callers_contributor
 * ~~no_internal_route_accepts_a_request_without_a_token~~ (no internal router, ADR 0014)
@@ -346,7 +346,7 @@ Review (#172) adds state, Rejection, Removal and erasure to Park history.
 * [x] pages_newest_first (Rust Review tab HTTP test.)
 * [x] is_for_trusted_contributors_and_above (Rust Review tab HTTP test.)
 * [x] refuses_a_cursor_that_isnt_an_accepted_revision (Rust HTTP refuses a Pending Revision and an unknown ID as Recent cursors.)
-* ~~says_whose_contributor_has_no_account~~ (Used to decide whether Demote is available; that control belongs to Moderation, #173.)
+* [x] says_whose_contributor_has_no_account (Rust `tests/moderation.rs`: Review cards offer Promote and Demote only on an onboarded account, as `can_promote` and `can_demote`.)
 
 ### `apps/api/tests/reject.rs`
 
@@ -433,21 +433,21 @@ Review (#172) adds state, Rejection, Removal and erasure to Park history.
 
 ### `apps/api/tests/role_changed_migration.rs`
 
-* [ ] a_role_change_always_says_who_made_it
+* [x] a_role_change_always_says_who_made_it (Rust `tests/moderation.rs` checks the `users_role_change` constraint.)
 
 ### `apps/api/tests/roles.rs`
 
-* [ ] an_admin_changes_anyones_role_recording_who_and_when
-* [ ] only_an_admin_changes_roles
-* [ ] nobody_changes_their_own_role
-* [ ] a_banned_admin_changes_no_role
-* [ ] an_unknown_role_is_a_json_bad_request
-* [ ] an_unknown_username_is_not_found
-* [ ] setting_the_role_they_have_changes_nothing
-* [ ] a_new_role_takes_effect_on_the_next_request
-* [ ] moderation_says_who_last_changed_a_role_and_when
-* [ ] moderation_says_whether_you_may_change_their_role
-* [ ] the_public_router_changes_no_role
+* [x] an_admin_changes_anyones_role_recording_who_and_when (Rust `tests/moderation.rs`.)
+* [x] only_an_admin_changes_roles (Rust `tests/moderation.rs`.)
+* [x] nobody_changes_their_own_role (Rust `tests/moderation.rs`.)
+* [x] a_banned_admin_changes_no_role (Rust `tests/moderation.rs`.)
+* [x] an_unknown_role_is_a_json_bad_request (Rust `tests/moderation.rs`: a form post, so a plain 400 rather than JSON.)
+* [x] an_unknown_username_is_not_found (Rust `tests/moderation.rs`.)
+* [x] setting_the_role_they_have_changes_nothing (Rust `tests/moderation.rs`.)
+* [x] a_new_role_takes_effect_on_the_next_request (Rust `tests/moderation.rs`.)
+* [x] moderation_says_who_last_changed_a_role_and_when (Rust `tests/moderation.rs`.)
+* [x] moderation_says_whether_you_may_change_their_role (Rust `tests/moderation.rs`.)
+* [x] the_public_router_changes_no_role (Rust `tests/moderation.rs`.)
 
 ## API unit tests (Rust, in src) (11)
 
@@ -483,8 +483,8 @@ Review (#172) adds state, Rejection, Removal and erasure to Park history.
 
 * [x] names no role for a Contributor, as everyone is one (#171)
 * [x] says the day they joined, in UTC, so the server and the browser agree (#171)
-* [ ] says the day they were banned, in UTC, so the server and the browser agree (#173)
-* [ ] says the day their role was last changed, in UTC, so the server and the browser agree (#173)
+* [x] says the day they were banned, in UTC, so the server and the browser agree (Vitest `resources/js/lib/contributors.test.ts`.)
+* [x] says the day their role was last changed, in UTC, so the server and the browser agree (Vitest `resources/js/lib/contributors.test.ts`.)
 
 ### `apps/website/src/lib/country.test.ts`
 
@@ -689,12 +689,12 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/bans.spec.ts`
 
-* [ ] a Contributor banned while signed in is told so when they save, and saves again once unbanned
-* [ ] a Moderator bans from a profile, after confirming, refusing the next save, then unbans
-* [ ] a reader and a plain Contributor see no ban and no controls
-* [ ] a Moderator sees a Moderator’s or Admin’s ban but can’t change it, nor their own
-* [ ] an Admin bans a Moderator from their profile
-* [ ] a profile’s Moderation and its Ban dialog pass axe
+* [x] a Contributor banned while signed in is told so when they save, and saves again once unbanned (Playwright `e2e/moderation.spec.ts`.)
+* [x] a Moderator bans from a profile, after confirming, refusing the next save, then unbans (Playwright `e2e/moderation.spec.ts`.)
+* [x] a reader and a plain Contributor see no ban and no controls (Playwright `e2e/moderation.spec.ts`.)
+* [x] a Moderator sees a Moderator’s or Admin’s ban but can’t change it, nor their own (Playwright `e2e/moderation.spec.ts`.)
+* [x] an Admin bans a Moderator from their profile (Playwright `e2e/moderation.spec.ts`.)
+* [x] a profile’s Moderation and its Ban dialog pass axe (Playwright `e2e/moderation.spec.ts`.)
 
 ### `apps/website/e2e/browse-tree.spec.ts`
 
@@ -714,9 +714,9 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 ### `apps/website/e2e/components.spec.ts`
 
 * [x] the terms dialog opens from its button, and accepting or Cancel closes it, focus back on the button
-* [ ] Ban asks first in an alert dialog, then shows the ban and Unban
-* [ ] Role raises at once, but asks first in an alert dialog before lowering, focus back on the select
-* [ ] Promote changes the standing at once, but Demote asks first in an alert dialog
+* [x] Ban asks first in an alert dialog, then shows the ban and Unban (Playwright `e2e/components.spec.ts`.)
+* [x] Role raises at once, but asks first in an alert dialog before lowering, focus back on the select (Playwright `e2e/components.spec.ts`.)
+* [x] Promote changes the standing at once, but Demote asks first in an alert dialog (Playwright `e2e/components.spec.ts`.)
 * [x] sits inside the shell and shows each component (generic components)
 * [x] the dropdown menu opens by keyboard, moves with the arrows, and Escape gives focus back
 * [x] tabs move with the arrows, each showing its own panel
@@ -856,9 +856,9 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/review-standing.spec.ts`
 
-* ~~a Moderator promotes a Contributor from their profile, whose next save goes live, then Demotes them, whose next is Pending~~ (Manual standing changes belong to Moderation, #173.)
-* ~~an Admin sees Promote on a profile in review, but not on their own; a reader and a Contributor see neither~~ (Promote visibility belongs to Moderation, #173.)
-* ~~a profile’s Demote dialog passes axe~~ (Demote dialog belongs to Moderation, #173.)
+* [x] a Moderator promotes a Contributor from their profile, whose next save goes live, then Demotes them, whose next is Pending (Playwright `e2e/moderation.spec.ts`.)
+* [x] an Admin sees Promote on a profile in review, but not on their own; a reader and a Contributor see neither (Playwright `e2e/moderation.spec.ts`.)
+* [x] a profile’s Demote dialog passes axe (Playwright `e2e/moderation.spec.ts`.)
 
 ### `apps/website/e2e/review.spec.ts`
 
@@ -871,20 +871,20 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] a Moderator Rejecting an Accepted creation removes the Park, whose page says so (Playwright `e2e/review.spec.ts`.)
 * ~~removing a Park Rejects its Pending Revisions with it, leaving none to review~~ (Moved to Rust HTTP Removal test; the Playwright flow checks the Removed Park page.)
 * ~~Rejecting an Accepted edit leaves a field changed since~~ (Moved to the Rust HTTP kept-fields case.)
-* ~~a Moderator Rejects then Demotes a Contributor from Recent, so their next save is Pending~~ (Demote from Recent belongs to Moderation, #173; Rejection is covered separately.)
-* ~~a Moderator isn’t offered Demote on their own Revision~~ (Demote permissions belong to Moderation, #173.)
+* [x] a Moderator Rejects then Demotes a Contributor from Recent, so their next save is Pending (Playwright `e2e/moderation.spec.ts`.)
+* [x] a Moderator isn’t offered Demote on their own Revision (Playwright `e2e/moderation.spec.ts`.)
 * [x] a Revision Accepted from Pending shows on Recent, ready to Reject (Playwright `e2e/review.spec.ts`.)
-* ~~a Moderator promotes a Contributor, whose Pending Revisions stay Pending while their next save goes live~~ (Manual Promote belongs to Moderation, #173.)
-* ~~a Moderator isn’t offered Promote on their own Revision~~ (Promote permissions belong to Moderation, #173.)
+* [x] a Moderator promotes a Contributor, whose Pending Revisions stay Pending while their next save goes live (Playwright `e2e/moderation.spec.ts`.)
+* [x] a Moderator isn’t offered Promote on their own Revision (Playwright `e2e/moderation.spec.ts`.)
 * [x] the Rejected tab lists Rejections, by whom, when and why, offering nothing to do (Playwright checks the Rejected card and reason, with no action controls.)
 * [x] a Park Deleted by an Admin is on the Rejected tab as Deleted, with its reason and no changes (Playwright Admin Delete using the real CLI.)
 * [x] the Pending, Recent and Rejected tabs pass axe and never scroll sideways (Playwright checks all three tabs with axe and a 320px viewport.)
 
 ### `apps/website/e2e/roles.spec.ts`
 
-* [ ] an Admin makes a Contributor a Moderator, who moderates from their next request, then back again
-* [ ] a Moderator sees who changed a role but no role select, and an Admin none on their own profile
-* [ ] a profile’s role select and its lowering dialog pass axe
+* [x] an Admin makes a Contributor a Moderator, who moderates from their next request, then back again (Playwright `e2e/moderation.spec.ts`.)
+* [x] a Moderator sees who changed a role but no role select, and an Admin none on their own profile (Playwright `e2e/moderation.spec.ts`.)
+* [x] a profile’s role select and its lowering dialog pass axe (Playwright `e2e/moderation.spec.ts`.)
 
 ### `apps/website/e2e/settings.spec.ts`
 
