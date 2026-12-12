@@ -72,6 +72,8 @@ struct ReviewItem {
     can_accept: bool,
     can_reject: bool,
     can_withdraw: bool,
+    can_promote: bool,
+    can_demote: bool,
 }
 
 #[derive(db::FromRow)]
@@ -80,6 +82,7 @@ struct ReviewRow {
     erased: bool,
     author: String,
     author_in_review: bool,
+    author_has_account: bool,
     accepted: i64,
     rejected: i64,
     reason: Option<String>,
@@ -136,6 +139,7 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
     let mut rows: Vec<ReviewRow> = db::query!(
         "SELECT r.id, r.erased_at IS NOT NULL AS erased,
                 author.username AS author, author.review_passed_at IS NULL AS author_in_review,
+                author.email IS NOT NULL AND author.terms_accepted_at IS NOT NULL AS author_has_account,
                 rejector.username AS rejected_by,
                 CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (
                     SELECT creation.rejected_reason FROM revisions creation
@@ -191,6 +195,11 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
             || (tab == ReviewTab::Recent
                 && park.is_some()
                 && (!creation || viewer.role.can_accept()));
+        // See ADR 0013.
+        let moderates =
+            viewer.may_moderate() && revision.contributor_id != viewer.id && row.author_has_account;
+        let can_promote = moderates && pending && row.author_in_review;
+        let can_demote = moderates && tab == ReviewTab::Recent && !row.author_in_review;
         let skipped_now =
             if !erased && (pending || (tab == ReviewTab::Recent && !creation && park.is_some())) {
                 preview_skipped(&revision, park.clone()).await?
@@ -237,6 +246,8 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
             can_accept,
             can_reject,
             can_withdraw,
+            can_promote,
+            can_demote,
         });
     }
     head::merge(Head::new().title("Review"));

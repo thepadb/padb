@@ -201,7 +201,11 @@ test('a Moderator compares and accepts a Pending creation, then removes it from 
     await card.getByRole('button', { name: 'Reject' }).click();
     await card.getByRole('textbox', { name: 'Reason' }).fill('Duplicate');
     await card.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
-    await expect(card).toHaveCount(0);
+    // Kept on Recent, saying it's Rejected, until the tab changes
+    await expect(card.getByRole('status').filter({ hasText: 'Rejected.' })).toHaveText('Rejected. Reason: Duplicate');
+    await expect(card).toBeFocused();
+    await expect(card.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+    await expectAccessible(page);
     await sheet(page).getByRole('tab', { name: 'Rejected' }).click();
     await expect(card).toContainText('Reason: Duplicate');
     await expect(card.getByRole('button')).toHaveCount(0);

@@ -1,7 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useRef, useState } from 'react';
-import { AccountAlert } from '@/components/account-form';
+import { useEffect, useRef, useState } from 'react';
+import { AccountAlert, AccountStatus } from '@/components/account-form';
 import { ContributorLink } from '@/components/contributor-link';
+import { ReviewStandingAction } from '@/components/review-standing-controls';
 import { RevisionActionForm } from '@/components/revision-action-form';
 import { pageHeading, quietNote, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
@@ -9,14 +10,27 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import type { ReviewProps, ReviewTab } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
-import { reviewFieldNames, reviewFields } from '@/lib/review';
+import { reviewFieldNames, reviewFields, withRejected } from '@/lib/review';
 import { dayOf, savedOn } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 
 const tabs = { pending: 'Pending', recent: 'Recent', rejected: 'Rejected' } satisfies Record<ReviewTab, string>;
 const tabPath = (tab: ReviewTab) => (tab === 'pending' ? '/review' : `/review?tab=${tab}`);
 
+type Revision = ReviewProps['revisions'][number];
+
 export default function Review({ tab, revisions, next }: ReviewProps) {
+    // Rejected from Recent, kept until the tab changes so the card still offers Demote, as a bad edit is often why
+    const [rejected, setRejected] = useState<Array<{ revision: Revision; reason: string }>>([]);
+    // The card just Rejected, focused once it's back, as its Reject form has gone
+    const [focused, setFocused] = useState<string | null>(null);
+    const shown =
+        tab === 'recent'
+            ? withRejected(
+                  revisions,
+                  rejected.map(({ revision }) => revision),
+              )
+            : revisions;
     return (
         <>
             <Head title="Review" />
@@ -33,12 +47,23 @@ export default function Review({ tab, revisions, next }: ReviewProps) {
                     ))}
                 </TabsList>
                 <TabsContent value={tab}>
-                    {revisions.length === 0 ? (
+                    {shown.length === 0 ? (
                         <p className={quietNote}>No {tabs[tab].toLowerCase()} Revisions.</p>
                     ) : (
                         <ol aria-label={`${tabs[tab]} Revisions`} className="divide-y">
-                            {revisions.map(revision => (
-                                <ReviewCard key={revision.id} revision={revision} tab={tab} />
+                            {shown.map(revision => (
+                                <ReviewCard
+                                    key={revision.id}
+                                    revision={revision}
+                                    tab={tab}
+                                    rejectedReason={rejected.find(kept => kept.revision.id === revision.id)?.reason}
+                                    onRejected={reason => {
+                                        setRejected(kept => [...kept, { revision, reason }]);
+                                        setFocused(revision.id);
+                                    }}
+                                    focus={focused === revision.id}
+                                    onFocused={() => setFocused(null)}
+                                />
                             ))}
                         </ol>
                     )}
@@ -53,16 +78,42 @@ export default function Review({ tab, revisions, next }: ReviewProps) {
     );
 }
 
-function ReviewCard({ revision, tab }: { revision: ReviewProps['revisions'][number]; tab: ReviewTab }) {
+function ReviewCard({
+    revision,
+    tab,
+    rejectedReason,
+    onRejected,
+    focus,
+    onFocused,
+}: {
+    revision: Revision;
+    tab: ReviewTab;
+    /** Set once Rejected from Recent, where the card stays */
+    rejectedReason?: string;
+    onRejected: (reason: string) => void;
+    focus: boolean;
+    onFocused: () => void;
+}) {
     const [rejecting, setRejecting] = useState(false);
+    const item = useRef<HTMLLIElement>(null);
+    useEffect(() => {
+        if (!focus) return;
+        item.current?.focus();
+        onFocused();
+    }, [focus, onFocused]);
     const rejectButton = useRef<HTMLButtonElement>(null);
     const reasonInput = useRef<HTMLTextAreaElement>(null);
     const reasonId = `reason-${revision.id}`;
     const hydrated = useHydrated();
+    // Kept once offered, so what Promote or Demote did stays said once the card no longer offers either
+    const [standingOffered] = useState(revision.can_promote || revision.can_demote);
+    // Set once Promote or Demote is done, as a card kept once Rejected still has the flags it was loaded with
+    const [standingChanged, setStandingChanged] = useState(false);
     const title = revision.record_name ?? (revision.erased ? 'Deleted Park' : 'Removed Park');
     const skipped = [...new Set([...revision.superseded_fields, ...revision.kept_fields, ...revision.skipped_now])];
     return (
-        <li aria-label={title} className="grid gap-2 py-4">
+        // Focusable from script only, so focus has somewhere to go once Reject goes
+        <li ref={item} tabIndex={-1} aria-label={title} className="grid gap-2 py-4 outline-none">
             <h2 className="font-semibold break-words">
                 {revision.current ? (
                     <Link className={`${textLink} ${touchTarget}`} href={parkUrl(revision.current)}>
@@ -128,7 +179,12 @@ function ReviewCard({ revision, tab }: { revision: ReviewProps['revisions'][numb
                         </dl>
                     </section>
                 ))}
-            {hydrated && (
+            <AccountStatus>
+                {rejectedReason !== undefined && 'Rejected.'}
+                {/* In the status, so it's announced with it */}
+                {rejectedReason && <span className="block"> Reason: {rejectedReason}</span>}
+            </AccountStatus>
+            {hydrated && rejectedReason === undefined && (
                 <div className="flex flex-wrap gap-2">
                     {revision.can_accept && (
                         <RevisionActionForm action={`/revisions/${revision.id}/accept`}>
@@ -162,11 +218,25 @@ function ReviewCard({ revision, tab }: { revision: ReviewProps['revisions'][numb
                     )}
                 </div>
             )}
+            {standingOffered && (
+                <ReviewStandingAction
+                    username={revision.author}
+                    inReview={revision.can_promote}
+                    changes={!standingChanged && (revision.can_promote || revision.can_demote)}
+                    onChanged={() => setStandingChanged(true)}
+                />
+            )}
             {rejecting && (
                 <RevisionActionForm
                     label="Reject"
                     action={`/revisions/${revision.id}/reject`}
                     className="grid max-w-lg gap-2"
+                    preserveState={tab === 'recent'}
+                    onDone={data => {
+                        if (tab !== 'recent') return;
+                        setRejecting(false);
+                        onRejected(String(data.reason ?? '').trim());
+                    }}
                 >
                     {({ errors, processing }) => (
                         <>

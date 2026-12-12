@@ -3,9 +3,12 @@ import { Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
+import { BanControls } from '@/components/ban-controls';
 import { CountryCombobox } from '@/components/country-combobox';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { type Preview, PreviewLink } from '@/components/preview-card';
+import { ReviewStandingControls } from '@/components/review-standing-controls';
+import { RoleControls } from '@/components/role-controls';
 import { Facts } from '@/components/sheet';
 import { TermsDialog } from '@/components/terms-gate';
 import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
@@ -26,7 +29,8 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { index as parksIndex } from '@/generated/routes/parks';
-import type { ComponentsProps, SharedProps } from '@/generated/types';
+import type { ComponentsProps, ModerationResource, Role, SharedProps } from '@/generated/types';
+import type { ModerationSend } from '@/lib/moderation';
 import { statusLine } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -69,6 +73,15 @@ export default function ComponentsPage(_: ComponentsProps) {
                 </Example>
                 <Example title="Terms dialog">
                     <TermsDialogSample />
+                </Example>
+                <Example title="Ban">
+                    <BanSample />
+                </Example>
+                <Example title="Role">
+                    <RoleSample />
+                </Example>
+                <Example title="Review standing">
+                    <ReviewStandingSample />
                 </Example>
                 <Example title="Avatar and Dropdown Menu">
                     <div className="flex items-center gap-3">
@@ -130,6 +143,53 @@ function TermsDialogSample() {
             </TermsDialog>
         </>
     );
+}
+
+// Samples change only their own state; they must never send anything. See ADR 0013
+const sampleDay = '2026-12-03T10:15:00Z';
+const sampleModeration: ModerationResource = {
+    banned_at: null,
+    banned_by: null,
+    can_ban: true,
+    role_changed_at: null,
+    role_changed_by: null,
+    can_change_role: true,
+    in_review: true,
+    can_change_standing: true,
+};
+
+function BanSample() {
+    const [moderation, setModeration] = useState(sampleModeration);
+    const send: ModerationSend = async (_, action) => {
+        const banning = action === 'ban';
+        setModeration(current => ({
+            ...current,
+            banned_at: banning ? sampleDay : null,
+            banned_by: banning ? 'system' : null,
+        }));
+        return null;
+    };
+    return <BanControls username="sample_vandal" moderation={moderation} send={send} />;
+}
+
+function RoleSample() {
+    const [role, setRole] = useState<Role>('moderator');
+    const [moderation, setModeration] = useState(sampleModeration);
+    const send: ModerationSend = async (_, __, data) => {
+        setRole(data?.role as Role);
+        setModeration(current => ({ ...current, role_changed_at: sampleDay, role_changed_by: 'system' }));
+        return null;
+    };
+    return <RoleControls username="sample_editor" role={role} moderation={moderation} send={send} />;
+}
+
+function ReviewStandingSample() {
+    const [inReview, setInReview] = useState(true);
+    const send: ModerationSend = async (_, action) => {
+        setInReview(action === 'demote');
+        return null;
+    };
+    return <ReviewStandingControls username="sample_newcomer" inReview={inReview} changes send={send} />;
 }
 
 function Example({ title, children }: { title: string; children: React.ReactNode }) {

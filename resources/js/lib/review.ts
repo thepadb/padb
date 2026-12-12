@@ -110,3 +110,12 @@ export function reviewFields(payload: unknown, park: ParkResource | null): Array
     }
     return fields;
 }
+
+type Recent = { id: string; accepted_at: string | null };
+
+/** Recent Revisions with those Rejected from this page put back, most recently Accepted first, as the server orders them. */
+export function withRejected<T extends Recent>(revisions: Array<T>, rejected: Array<T>): Array<T> {
+    const shown = new Set(revisions.map(revision => revision.id));
+    const later = (a: T, b: T) => (b.accepted_at ?? '').localeCompare(a.accepted_at ?? '') || b.id.localeCompare(a.id);
+    return [...revisions, ...rejected.filter(revision => !shown.has(revision.id))].sort(later);
+}

@@ -7,7 +7,20 @@ use laravel::time::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    Enum,
+    JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     #[default]
@@ -30,6 +43,10 @@ pub struct User {
     pub role: Role,
     pub joined_at: Option<Timestamp>,
     pub review_passed_at: Option<Timestamp>,
+    pub banned_at: Option<Timestamp>,
+    pub banned_by: Option<i64>,
+    pub role_changed_at: Option<Timestamp>,
+    pub role_changed_by: Option<i64>,
     pub terms_accepted_at: Option<Timestamp>,
     pub terms_version: Option<String>,
     #[serde(skip)]

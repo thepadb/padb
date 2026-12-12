@@ -135,6 +135,7 @@ pub enum ParkSaveResult {
     Stale,
     Unchanged,
     Refused,
+    Banned,
     TermsOutdated,
     Invalid(InvalidParkSave),
 }
@@ -177,6 +178,10 @@ impl Park {
                 let Some(author) = author else {
                     return Ok(ParkSaveResult::Refused);
                 };
+                // See ADR 0013.
+                if author.banned_at.is_some() {
+                    return Ok(ParkSaveResult::Banned);
+                }
                 if crate::http::handlers::onboarding::needs_terms(&author) {
                     return Ok(ParkSaveResult::TermsOutdated);
                 }

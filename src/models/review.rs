@@ -50,7 +50,7 @@ pub async fn review_revision(
             .select()
             .await?;
         let actor = User::find(actor_id).await?
-            .filter(User::is_contributor)
+            .filter(|user| user.is_contributor() && user.banned_at.is_none())
             .ok_or_else(|| laravel::abort(403))?;
         let park = lock_record(first.record_id).await?;
         let revision = Revision::find(id).await?.ok_or_else(|| laravel::abort(404))?;
@@ -175,6 +175,9 @@ pub async fn delete_park(id: Uuid, username: &str, reason: Option<String>) -> la
         let actor = User::query().filter(User::id.eq(actor_id)).lock_for_update().first().await?
             .filter(|user| user.is_contributor() && user.role == Role::Admin)
             .ok_or_else(|| laravel::Error::msg("Only an Admin can Delete a Park"))?;
+        if actor.banned_at.is_some() {
+            return Err(laravel::Error::msg(format!("{username} is banned")));
+        }
         let park = lock_record(id).await?;
         let creation = Revision::query()
             .filter(Revision::record_id.eq(id)).order_by(Revision::id).first().await?
