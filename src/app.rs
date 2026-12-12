@@ -1,14 +1,16 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, OgType};
+use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
 use crate::http::handlers::{accounts::AccountsConfig, api};
 use crate::http::middleware::{
-    HandleInertiaRequests, check_session_version, read_only_database, require_onboarding,
+    HandleInertiaRequests, TrimRequestStrings, check_session_version, read_only_database,
+    require_onboarding,
 };
-use crate::http::resources::{ErrorBody, ParkPageResource, ParkResource};
+use crate::http::resources::{ErrorBody, ParkPageResource, ParkResource, RevisionPage};
 use crate::mail::{SmtpConfig, SmtpTransport};
 use crate::models::User;
 use crate::routes;
@@ -63,6 +65,18 @@ pub fn configure() -> ApplicationBuilder {
                             .path::<api::parks::ParkPath>()
                             .response_with::<ParkResource>(200, "The requested Park")
                             .response_with::<ErrorBody>(404, "No Park with that ID")
+                    })
+                    .operation(api::parks::revisions, |operation| {
+                        operation
+                            .summary("List a Park's Revisions")
+                            .description("Returns public Revision metadata, newest first, paged by UUIDv7 cursor.")
+                            .tag("Parks")
+                            .unauthenticated()
+                            .path::<api::parks::ParkPath>()
+                            .query::<api::parks::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Park with that ID")
                     }),
             );
         })
@@ -112,6 +126,11 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes);
         })
         .with_middleware(|middleware, _| {
+            middleware
+                .remove::<TrimStrings>()
+                .remove::<ConvertEmptyStringsToNull>()
+                .append(TrimRequestStrings::default())
+                .append(ConvertEmptyStringsToNull::default());
             middleware.web(|web| {
                 web.append(check_session_version);
                 web.append(inertia::middleware(HandleInertiaRequests));

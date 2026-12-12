@@ -14,3 +14,8 @@ export const ParkStatus = {
   Demolished: 'demolished',
   Relocated: 'relocated',
 } as const satisfies Record<string, ParkStatus>
+
+export type RecordType = 'park'
+export const RecordType = {
+  Park: 'park',
+} as const satisfies Record<string, RecordType>
