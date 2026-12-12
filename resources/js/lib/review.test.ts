@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ParkResource } from '@/generated/types';
-import { reviewFieldNames, reviewFields } from './review';
+import { reviewFieldNames, reviewFields, withRejected } from './review';
 
 const park: ParkResource = {
     id: 'park',
@@ -74,5 +74,28 @@ describe('reviewFields', () => {
         });
         expect(fields[3].rows[0]).toMatchObject({ before: 'Old Park', proposed: null });
         expect(fields[4].rows[0]).toMatchObject({ before: null, proposed: 'Pier' });
+    });
+});
+
+describe('withRejected', () => {
+    const revision = (id: string, accepted_at: string) => ({ id, accepted_at });
+
+    it('puts a Rejected Revision back where it was, most recently Accepted first', () => {
+        const rejected = revision('b', '2026-12-10 10:00:00.0 +00:00:00');
+        const shown = [
+            revision('a', '2026-12-10 11:00:00.0 +00:00:00'),
+            revision('c', '2026-12-10 09:00:00.0 +00:00:00'),
+        ];
+        expect(withRejected(shown, [rejected]).map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('orders Revisions Accepted at the same moment by id, newest first, and never shows one twice', () => {
+        const at = '2026-12-10 10:00:00.0 +00:00:00';
+        const shown = [revision('c', at), revision('a', at)];
+        expect(withRejected(shown, [revision('b', at), revision('c', at)]).map(({ id }) => id)).toEqual([
+            'c',
+            'b',
+            'a',
+        ]);
     });
 });
