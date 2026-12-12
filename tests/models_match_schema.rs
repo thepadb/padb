@@ -1,4 +1,4 @@
-use app::models::User;
+use app::models::{Area, Park, ParkNameHistory, ParkStatusHistory, User};
 use laravel::db;
 use laravel::model::Model;
 use laravel::testing::prelude::*;
@@ -55,7 +55,12 @@ async fn check<M: Model>(generated_non_nullable: &[&str]) -> laravel::Result<Vec
 #[laravel::test]
 async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     // The framework excludes generated keys and timestamps from required create inputs.
-    let problems = check::<User>(&["id", "created_at", "updated_at"]).await?;
+    let mut problems = Vec::new();
+    problems.extend(check::<User>(&["id", "created_at", "updated_at"]).await?);
+    problems.extend(check::<Park>(&["id", "created_at", "updated_at"]).await?);
+    problems.extend(check::<Area>(&["id"]).await?);
+    problems.extend(check::<ParkStatusHistory>(&["id"]).await?);
+    problems.extend(check::<ParkNameHistory>(&["id"]).await?);
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
     Ok(())
 }
