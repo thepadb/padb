@@ -17,6 +17,11 @@ export function deletePark(record: string, username: string, reason: string) {
     });
 }
 
+/** Runs a moderation command (`set-role`, `promote`, `demote`, `ban`, `unban`), as the system Contributor. */
+export function moderate(args: Array<string>) {
+    execFileSync(appBinary, args, { env: { ...process.env, APP_ENV: 'testing', DATABASE_URL: databaseUrl } });
+}
+
 export function setReviewFixture(
     username: string,
     role: 'contributor' | 'trusted_contributor' | 'moderator' | 'admin',
