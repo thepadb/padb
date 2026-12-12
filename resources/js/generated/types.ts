@@ -88,9 +88,20 @@ export type ParksIndexProps = {
 /** A Partial Date at year, month or day precision (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), never padded. */
 export type PartialDate = string
 
+export type PasskeyView = {
+  id: string
+  name: string
+  createdAt: string | null
+}
+
 export type ResetPasswordProps = {
   email: string
   token: string
+}
+
+export type SettingsProps = {
+  username: string | null
+  passkeys: PasskeyView[]
 }
 
 export type SharedProps = {

@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { AccountForm, AccountSubmit } from '@/components/account-form';
+import { DeleteAccount } from '@/components/delete-account';
 import { pageHeading, textLink } from '@/components/text';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -65,6 +66,9 @@ export default function Welcome({ redirect, termsVersion }: WelcomeProps) {
                     </>
                 )}
             </AccountForm>
+            <div className="mt-10">
+                <DeleteAccount returnTo="/welcome" />
+            </div>
         </>
     );
 }

@@ -27,7 +27,9 @@ In Compose, SSR shares the app's network namespace to use Laravel Rust's default
 
 ## Community packages
 
-`laravel-passkey` (`rivervo/laravel-passkey`) works for the port with its own settings: raise `passkeys.throttle` in the app's config, and use an `i64` user key (ADR 0021). The spike also found that its sign-in redirect (`PasskeysConfig.redirect`) is `/` by default, so set it to send people back where they started, and that adding a passkey needs a recent password confirmation by default, which `management_middleware(..)` replaces with the app's own recent sign-in check, since passwordless people have no password to confirm. It was vetted before choosing it (`docs/research/laravel-passkey-review.md`, `docs/research/laravel-passkey-postgres.md`) as "use with caveats"; before shipping, read its `src/` (challenge storage, the user handle, unwraps), run its tests against Postgres, and try autofill. Known lower-risk issues the maintainer may raise: the user-handle secret falls back to `APP_KEY` then an empty string, there is no server-side challenge expiry, sign-in and confirmation share a challenge key, and deleting a passkey is unthrottled.
+PADB uses published `laravel-passkey` 0.2.0 with its `i64` user key and package migration (ADR 0021). The app mounts the package handlers so it can store the validated intended path before issuing options, stamp the session after passkey sign-in, and check for a recent sign-in instead of a password confirmation when adding a passkey. The login and registration routes allow 60 requests per minute so the sign-in page can request autofill options on load. Removing a passkey uses the package's ownership check and does not require a recent sign-in.
+
+The package was vetted before choosing it (`docs/research/laravel-passkey-review.md`, `docs/research/laravel-passkey-postgres.md`) as "use with caveats". Known limitations: the user-handle secret falls back to `APP_KEY` then an empty string, there is no server-side challenge expiry, sign-in and confirmation share a challenge key, and deleting a passkey is unthrottled.
 
 ## The Laravel way first
 
