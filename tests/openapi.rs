@@ -39,7 +39,12 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     operations.sort();
     assert_eq!(
         operations,
-        vec!["GET /health", "GET /parks", "GET /parks/{park}",]
+        vec![
+            "GET /health",
+            "GET /parks",
+            "GET /parks/{park}",
+            "GET /parks/{park}/revisions"
+        ]
     );
 
     // Check `limit` parameter constraints on GET /parks
@@ -61,6 +66,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     for expected in [
         "ParkResource",
         "ParkPageResource",
+        "RevisionPage",
         "AreaResource",
         "StatusHistoryEntryResource",
         "NameHistoryEntryResource",

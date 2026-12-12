@@ -9,9 +9,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::accounts::{ReturnPath, safe_path};
-use crate::models::User;
-
-pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
+use crate::models::{CURRENT_TERMS_VERSION, User};
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
 #[page("Accounts/Welcome")]
