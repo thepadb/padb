@@ -19,12 +19,14 @@ export function ReviewStandingAction({
     inReview,
     changes = true,
     send = postModeration,
+    onChanged,
     className,
 }: {
     username: string;
     inReview: boolean;
     changes?: boolean;
     send?: ModerationSend;
+    onChanged?: () => void;
     className?: string;
 }) {
     const hydrated = useHydrated();
@@ -44,6 +46,7 @@ export function ReviewStandingAction({
         if (failed) return setFailure(failed);
         demoteDone.current = demoting;
         setOpen(false);
+        onChanged?.();
         setDone(
             demoting
                 ? `${username} is Demoted. Their next save will be Pending.`

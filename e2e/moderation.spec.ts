@@ -14,12 +14,16 @@ type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin';
 const today = () =>
     new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+/** Who this worker's current test onboarded */
+const onboarded: Array<string> = [];
+
 /** Signs `page` in as a new onboarded Contributor, past review unless `inReview`, with `role` if given. */
 async function onboard(
     page: Page,
     { role = 'contributor', inReview = false }: { role?: Role; inReview?: boolean } = {},
 ) {
     const username = `Mod-${crypto.randomUUID().slice(0, 8)}`;
+    onboarded.push(username);
     const email = `${username.toLowerCase()}@example.test`;
     fixtureSql(
         `INSERT INTO users (public_id, name, email, email_verified_at, password, created_at, updated_at)
@@ -53,12 +57,14 @@ async function someone(browser: Browser, options?: { role?: Role; inReview?: boo
     return username;
 }
 
-// Withdraws what each test left Pending, so Review's first page stays free for the other specs
+// Withdraws what each test's own Contributors left Pending, so Review's first page stays free for the other specs,
+// leaving alone those of tests still running in other workers
 test.afterEach(() => {
     fixtureSql(
         `UPDATE revisions SET rejected_by = contributor_id, rejected_at = clock_timestamp(), kept_fields = '[]'::jsonb
-         WHERE state = 'pending' AND contributor_id IN (SELECT id FROM users WHERE username LIKE 'Mod-%');`,
-        {},
+         WHERE state = 'pending'
+           AND contributor_id IN (SELECT id FROM users WHERE username = ANY (string_to_array(:'usernames', ',')));`,
+        { usernames: onboarded.splice(0).join(',') },
     );
 });
 
@@ -404,6 +410,53 @@ test('a Moderator promotes from Pending and Demotes from Recent, but never on th
     await expect(next).toBeHidden();
     expect(await countryOf(page, theirs.id)).toBe('FR');
     await author.page.context().close();
+});
+
+test('a Moderator Rejects then Demotes a Contributor from Recent, so their next save is Pending', async ({
+    page,
+    browser,
+}) => {
+    const park = await addPark({ name: 'Demoted Park', country: 'GB' });
+    const author = await signedIn(browser);
+    await author.page.goto(`/parks/${parkParam(park)}`);
+    const form = await startChangingCountry(author.page, 'irel');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form).toBeHidden();
+    expect(await countryOf(page, park.id)).toBe('IE');
+
+    await onboard(page, { role: 'moderator' });
+    await page.goto('/review?tab=recent');
+    const revision = sheet(page).getByRole('listitem', { name: park.name, exact: true });
+    const demote = revision.getByRole('button', { name: `Demote ${author.username}` });
+    // Beside Reject, and still there once it's Rejected, as a bad edit is often why
+    await revision.getByRole('button', { name: 'Reject' }).click();
+    await revision.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+    await expect(revision.getByRole('status').filter({ hasText: 'Rejected.' })).toBeVisible();
+    await expect(revision).toBeFocused();
+    expect(await countryOf(page, park.id)).toBe('GB');
+    await demote.click();
+    const dialog = page.getByRole('alertdialog', { name: `Demote ${author.username}?` });
+    await dialog.getByRole('button', { name: 'Demote', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(revision.getByRole('status').filter({ hasText: 'Demoted' })).toHaveText(
+        `${author.username} is Demoted. Their next save will be Pending.`,
+    );
+    await expect(demote).toHaveCount(0);
+    await expectAccessible(page);
+
+    // Their next save is Pending, and Pending offers Promote for them again
+    await author.page.reload();
+    const next = await startChangingCountry(author.page, 'fran');
+    await next.getByRole('button', { name: 'Save' }).click();
+    await expect(next).toBeHidden();
+    expect(await countryOf(page, park.id)).toBe('GB');
+    await author.page.context().close();
+    await page.goto('/review');
+    await expect(
+        sheet(page)
+            .getByRole('listitem', { name: park.name, exact: true })
+            .getByRole('button', { name: `Promote ${author.username}` }),
+    ).toBeVisible();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

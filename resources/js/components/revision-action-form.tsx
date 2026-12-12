@@ -5,11 +5,15 @@ export function RevisionActionForm({
     action,
     label,
     className,
+    preserveState,
+    onDone,
     children,
 }: {
     action: string;
     label?: string;
     className?: string;
+    preserveState?: boolean;
+    onDone?: (data: Record<string, FormDataEntryValue>) => void;
     children: (state: { errors: Record<string, string>; processing: boolean }) => ReactNode;
 }) {
     const { whenAccepted } = useTermsGate();
@@ -26,10 +30,15 @@ export function RevisionActionForm({
                 const data = Object.fromEntries(new FormData(event.currentTarget));
                 whenAccepted(() =>
                     post(action, data, {
+                        preserveScroll: preserveState,
+                        preserveState,
                         onStart: () => setProcessing(true),
                         onFinish: () => setProcessing(false),
                         onError: setErrors,
-                        onSuccess: () => setErrors({}),
+                        onSuccess: () => {
+                            setErrors({});
+                            onDone?.(data);
+                        },
                     }),
                 );
             }}
