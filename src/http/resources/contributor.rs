@@ -3,7 +3,8 @@ use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::models::Role;
+use crate::models::moderation::find_account;
+use crate::models::{Role, User};
 
 #[derive(Serialize, JsonSchema)]
 pub struct ContributorProfile {
@@ -42,5 +43,63 @@ pub async fn find_contributor(
                 role: row.role,
             },
         )
+    }))
+}
+
+/// What only a Moderator or Admin sees of an account on its profile, and what they may do to it. See ADR 0013
+#[derive(Serialize, JsonSchema)]
+pub struct ModerationResource {
+    pub banned_at: Option<String>,
+    pub banned_by: Option<String>,
+    pub can_ban: bool,
+    pub role_changed_at: Option<String>,
+    pub role_changed_by: Option<String>,
+    pub can_change_role: bool,
+    pub in_review: bool,
+    pub can_change_standing: bool,
+}
+
+#[derive(db::FromRow)]
+struct ModerationRow {
+    banned_at: Option<String>,
+    banned_by: Option<String>,
+    role_changed_at: Option<String>,
+    role_changed_by: Option<String>,
+}
+
+/// `username`'s moderation as `viewer` sees it, or None unless they may moderate and the account is onboarded.
+pub async fn load_moderation(
+    viewer: &User,
+    username: &str,
+) -> laravel::Result<Option<ModerationResource>> {
+    if !viewer.may_moderate() {
+        return Ok(None);
+    }
+    let Some(target) = find_account(username).await? else {
+        return Ok(None);
+    };
+    let id = target.id;
+    let row: ModerationRow = db::query!(
+        "SELECT to_char(u.banned_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS banned_at,
+                banner.username AS banned_by,
+                to_char(u.role_changed_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS role_changed_at,
+                changer.username AS role_changed_by
+         FROM users u
+         LEFT JOIN users banner ON banner.id = u.banned_by
+         LEFT JOIN users changer ON changer.id = u.role_changed_by
+         WHERE u.id = {id}"
+    )
+    .select_one_as()
+    .await?
+    .ok_or_else(|| laravel::Error::msg("The account went missing"))?;
+    Ok(Some(ModerationResource {
+        banned_at: row.banned_at,
+        banned_by: row.banned_by,
+        can_ban: viewer.may_ban(&target),
+        role_changed_at: row.role_changed_at,
+        role_changed_by: row.role_changed_by,
+        can_change_role: viewer.may_change_role(&target),
+        in_review: target.review_passed_at.is_none(),
+        can_change_standing: viewer.may_change_standing(&target),
     }))
 }

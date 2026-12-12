@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, contributors, dev_components, home, not_found, onboarding, parks,
-    passkeys, review, settings,
+    accounts, api::health, contributors, dev_components, home, moderation, not_found, onboarding,
+    parks, passkeys, review, settings,
 };
 use crate::models::User;
 
@@ -37,6 +37,11 @@ pub fn routes(route: &mut Router, development: bool) {
         .middleware(parks::require_park_contributor);
     route.get("/parks/{park}", parks::show);
     route.get("/contributors/{username}", contributors::show);
+    route.post("/contributors/{username}/ban", moderation::ban);
+    route.post("/contributors/{username}/unban", moderation::unban);
+    route.post("/contributors/{username}/role", moderation::change_role);
+    route.post("/contributors/{username}/promote", moderation::promote);
+    route.post("/contributors/{username}/demote", moderation::demote);
     route.get("/sign-up", accounts::sign_up_page);
     route.post("/sign-up", accounts::sign_up);
     route.get("/sign-in", accounts::sign_in_page);
