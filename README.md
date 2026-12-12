@@ -22,6 +22,12 @@ One [Laravel Rust](https://laravel.com/rust/docs) app serves the website, the pu
 | API      | Read-only, at `/api/v1`, with OpenAPI docs at `/docs/api`                            |
 | Database | PostgreSQL, on the PostGIS image                                                     |
 
+## Editing Parks
+
+Onboarded Contributors can create Parks from **New Park** and rename them, correct their current name, or change their Country on the Park sheet. These saves take effect immediately and show up in the sheet's Revisions section and at `GET /api/v1/parks/{park}/revisions`. If someone else saves first, reload the Park before trying again.
+
+For imports, pipe JSON into `cargo run -- create-park` (one object or an array, each with `country` and `name_history`) or `cargo run -- update-park <id>` (either or both fields). These commands save as the system Contributor and write the same Revisions as page saves. A batch is decoded before it writes anything; if an individual save is then refused, earlier successful saves stand.
+
 ## Repository layout
 
 ```
