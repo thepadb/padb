@@ -212,21 +212,21 @@ Review state, rejection, removal and erasure cases remain with Review (#172), wh
 
 ### `apps/api/tests/parks_areas.rs`
 
-* [ ] created_areas_get_uuidv7_ids_and_are_readable
+* [x] created_areas_get_uuidv7_ids_and_are_readable
 * [x] a_park_saved_without_areas_has_none
 * [x] areas_are_listed_by_name
-* [ ] an_area_keeps_its_id_when_renamed
-* [ ] areas_can_be_added_and_removed_in_one_save
-* [ ] sending_no_areas_removes_them_all
-* [ ] leaving_out_areas_keeps_them
-* [ ] blank_area_names_are_refused
-* [ ] an_area_id_belonging_to_another_park_is_refused
-* [ ] an_unknown_area_id_is_refused
-* [ ] an_area_sent_twice_is_refused
-* [ ] the_creation_revision_lists_added_areas_by_id
-* [ ] the_revision_lists_added_removed_and_changed_areas_by_id
-* [ ] saving_the_same_areas_changes_nothing
-* [ ] a_failed_area_save_writes_nothing
+* [x] an_area_keeps_its_id_when_renamed
+* [x] areas_can_be_added_and_removed_in_one_save
+* [x] sending_no_areas_removes_them_all
+* [x] leaving_out_areas_keeps_them
+* [x] blank_area_names_are_refused
+* [x] an_area_id_belonging_to_another_park_is_refused
+* [x] an_unknown_area_id_is_refused
+* [x] an_area_sent_twice_is_refused
+* [x] the_creation_revision_lists_added_areas_by_id
+* [x] the_revision_lists_added_removed_and_changed_areas_by_id
+* [x] saving_the_same_areas_changes_nothing
+* [x] a_failed_area_save_writes_nothing
 * [x] parks_are_listed_with_their_areas
 
 ### `apps/api/tests/parks_authors.rs`
@@ -266,24 +266,24 @@ Review state, rejection, removal and erasure cases remain with Review (#172), wh
 
 * [x] name_history_is_returned_in_the_saved_order_even_when_dates_are_not
 * [x] partial_dates_are_returned_unpadded_or_null_when_unknown
-* [ ] a_left_out_date_is_unknown
-* [ ] the_name_is_the_last_entry_of_the_name_history
-* [ ] a_rename_adds_an_entry_and_changes_the_name
-* [ ] correcting_the_last_entry_corrects_the_name
-* [ ] an_empty_or_missing_name_history_is_refused_on_create
-* [ ] a_name_sent_on_its_own_is_refused
-* [ ] creating_returns_the_name_history_as_read
-* [ ] name_history_and_status_history_are_saved_together
-* [ ] inserting_an_entry_in_the_middle_renumbers_it
-* [ ] name_history_cannot_be_emptied
-* [ ] leaving_name_history_out_of_an_update_keeps_it
+* [x] a_left_out_date_is_unknown
+* [x] the_name_is_the_last_entry_of_the_name_history
+* [x] a_rename_adds_an_entry_and_changes_the_name
+* [x] correcting_the_last_entry_corrects_the_name
+* [x] an_empty_or_missing_name_history_is_refused_on_create
+* [x] a_name_sent_on_its_own_is_refused
+* [x] creating_returns_the_name_history_as_read (redirected Park page matches the public read)
+* [x] name_history_and_status_history_are_saved_together
+* [x] inserting_an_entry_in_the_middle_renumbers_it
+* [x] name_history_cannot_be_emptied
+* [x] leaving_name_history_out_of_an_update_keeps_it
 * [x] parks_are_listed_with_their_name_history
-* [ ] creating_records_every_entry_as_added
-* [ ] the_revision_lists_added_removed_and_changed_entries
-* [ ] sending_the_same_name_history_changes_nothing
-* [ ] blank_names_are_refused
-* [ ] unreadable_name_history_is_refused
-* [ ] nothing_is_written_when_the_name_history_fails
+* [x] creating_records_every_entry_as_added
+* [x] the_revision_lists_added_removed_and_changed_entries
+* [x] sending_the_same_name_history_changes_nothing
+* [x] blank_names_are_refused
+* [x] unreadable_name_history_is_refused
+* [x] nothing_is_written_when_the_name_history_fails
 
 ### `apps/api/tests/parks_pending.rs`
 
@@ -298,22 +298,22 @@ Review state, rejection, removal and erasure cases remain with Review (#172), wh
 
 * [x] status_history_is_returned_in_the_saved_order_even_when_dates_are_not
 * [x] partial_dates_are_returned_unpadded_or_null_when_unknown
-* [ ] a_left_out_date_is_unknown
+* [x] a_left_out_date_is_unknown
 * [x] a_park_created_without_status_history_has_none
-* [ ] creating_returns_the_status_history_as_read
-* [ ] inserting_an_entry_in_the_middle_renumbers_it
-* [ ] removing_an_entry_from_the_middle_records_only_that_entry
-* [ ] status_history_can_be_emptied
-* [ ] leaving_status_history_out_of_an_update_keeps_it
+* [x] creating_returns_the_status_history_as_read (redirected Park page matches the public read)
+* [x] inserting_an_entry_in_the_middle_renumbers_it
+* [x] removing_an_entry_from_the_middle_records_only_that_entry
+* [x] status_history_can_be_emptied
+* [x] leaving_status_history_out_of_an_update_keeps_it
 * [x] parks_are_listed_with_their_status_history
-* [ ] creating_records_every_entry_as_added
-* [ ] creating_without_status_history_records_none
-* [ ] the_revision_lists_added_removed_and_changed_entries
-* [ ] sending_the_same_status_history_changes_nothing
-* [ ] unreadable_status_history_is_refused
-* [ ] malformed_partial_dates_are_refused
+* [x] creating_records_every_entry_as_added
+* [x] creating_without_status_history_records_none
+* [x] the_revision_lists_added_removed_and_changed_entries
+* [x] sending_the_same_status_history_changes_nothing
+* [x] unreadable_status_history_is_refused
+* [x] malformed_partial_dates_are_refused
 * [x] leap_days_are_partial_dates
-* [ ] nothing_is_written_when_the_status_history_fails
+* [x] nothing_is_written_when_the_status_history_fails
 
 ### `apps/api/tests/parks_update.rs`
 
@@ -510,14 +510,14 @@ Review state, rejection, removal and erasure cases remain with Review (#172), wh
 
 ### `apps/website/src/lib/park-save.test.ts`
 
-Status, Areas and whole-history editing cases remain with Park sections (#169).
+Status, Areas and whole-history editing cases are covered by the Park sections HTTP and browser tests (#169).
 
 * ~~puts a blank name beside the name, saying how to fix it~~ (moved to HTTP and browser tests)
 * ~~puts a missing or unknown country beside the Country~~ (moved to HTTP and browser tests)
-* [ ] puts a Status History error beside the Status or its date
-* [ ] puts a blank Area name beside that Area, and the Areas
-* [ ] puts a blank name in the Name History beside its entry
-* [ ] gives other refusals of the whole Name History to the name
+* [x] puts a Status History error beside the Status or its date (Rust HTTP)
+* [x] puts a blank Area name beside that Area, and the Areas (Rust HTTP)
+* [x] puts a blank name in the Name History beside its entry (Rust HTTP)
+* [x] gives other refusals of the whole Name History to the name (Rust HTTP)
 * ~~gives anything not about one fact as a failure~~ (Inertia renders the server's form-level `save` error; stale and unchanged saves covered in HTTP tests)
 * ~~passes on why a Contributor may not save~~ (Inertia form errors; terms refusal covered in HTTP tests, bans are #173)
 * [ ] marks a refusal for old contributor terms, so the terms can be asked for (Terms, #170)
@@ -526,24 +526,24 @@ Status, Areas and whole-history editing cases remain with Park sections (#169).
 * ~~adds a new entry after the others~~ (moved to HTTP and browser tests)
 * ~~corrects the last entry when fixing a mistake~~ (moved to HTTP and browser tests)
 * ~~leaves the history it was given alone~~ (draft history is no longer changed by the client)
-* [ ] gives the history to save when every entry has a Status
-* [ ] asks for a Status beside each entry without one, and beside the Status
+* [x] gives the history to save when every entry has a Status (Rust HTTP)
+* [x] asks for a Status beside each entry without one, and beside the Status (Rust HTTP)
 
 ### `apps/website/src/lib/partial-date-draft.test.ts`
 
-* [ ] starts from a Partial Date at its own precision
-* [ ] starts empty from anything that is not a Partial Date
-* [ ] never pads a year to a full date, and keeps four digits
-* [ ] asks for the next part down until a day is chosen
-* [ ] choosing another day replaces the day
-* [ ] choosing the chosen day again removes it
-* [ ] clears to no date
-* [ ] undoes each change in turn, back to where it started
-* [ ] undoes a removal
-* [ ] has nothing to undo until something changes
-* [ ] is the year picked
-* [ ] is the year before it was removed or cleared
-* [ ] is undefined if no year was ever picked
+* [x] starts from a Partial Date at its own precision
+* [x] starts empty from anything that is not a Partial Date
+* [x] never pads a year to a full date, and keeps four digits
+* [x] asks for the next part down until a day is chosen
+* [x] choosing another day replaces the day
+* [x] choosing the chosen day again removes it
+* [x] clears to no date
+* [x] undoes each change in turn, back to where it started
+* [x] undoes a removal
+* [x] has nothing to undo until something changes
+* [x] is the year picked
+* [x] is the year before it was removed or cleared
+* [x] is undefined if no year was ever picked
 
 ### `apps/website/src/lib/partial-date.test.ts`
 
@@ -724,18 +724,18 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] the country combobox works with only a keyboard
 * [x] the select chooses a Status by keyboard
 * [x] errors show on their fields, linked for assistive technology
-* [ ] is labelled and described by its field
-* [ ] saves a year
-* [ ] saves a month
-* [ ] saves a day, which the form submits
-* [ ] opens on the saved date, and keeps it when closed without saving
-* [ ] clicking a trail part removes it and anything finer
-* [ ] Clear empties it, and saving that leaves no date
-* [ ] Undo steps back through every change, a Clear included
-* [ ] the year grid zooms out to decades and back
-* [ ] reaches back to year 1 and no further
-* [ ] stays the same size at every level
-* [ ] works with only a keyboard
+* [x] is labelled and described by its field
+* [x] saves a year
+* [x] saves a month
+* [x] saves a day, which the form submits
+* [x] opens on the saved date, and keeps it when closed without saving
+* [x] clicking a trail part removes it and anything finer
+* [x] Clear empties it, and saving that leaves no date
+* [x] Undo steps back through every change, a Clear included
+* [x] the year grid zooms out to decades and back
+* [x] reaches back to year 1 and no further
+* [x] stays the same size at every level
+* [x] works with only a keyboard
 * [x] opens on hover with the placeholder, name, status line, 3 children and how many more
 * [x] lists every child with none more when there are 3 or fewer
 * [x] hides the child list when there are no children
@@ -744,7 +744,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] opens when the link is focused by keyboard, and Escape closes it
 * [x] tapping opens no card
 * [x] tapping follows the link
-* [ ] passes axe with the Partial Date picker open in ${colorScheme}
+* [x] passes axe with the Partial Date picker open in ${colorScheme}
 * [x] passes axe with a Preview Card open in ${colorScheme}
 * [x] passes axe in ${colorScheme} (generic components)
 * [x] passes axe with errors shown in ${colorScheme}
@@ -802,16 +802,16 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/park-sections-editing.spec.ts`
 
-* [ ] "The Status changed" adds a Status History entry and updates the status line
-* [ ] "Fix the current one" replaces the last Status History entry
-* [ ] Areas can be added, renamed and removed, and keep their IDs across saves
-* [ ] Status History entries can be added, reordered, changed and removed
-* [ ] Name History entries can be added, reordered, changed and removed, and the name follows the last
-* [ ] a Partial Date picked as a year, a month or a day shows at that precision after saving
-* [ ] the last name in the Name History can’t be removed
-* [ ] blank Area and Name History names show errors beside them
-* [ ] reordering works with only a keyboard
-* [ ] passes axe with each section being edited
+* [x] "The Status changed" adds a Status History entry and updates the status line
+* [x] "Fix the current one" replaces the last Status History entry
+* [x] Areas can be added, renamed and removed, and keep their IDs across saves
+* [x] Status History entries can be added, reordered, changed and removed
+* [x] Name History entries can be added, reordered, changed and removed, and the name follows the last
+* [x] a Partial Date picked as a year, a month or a day shows at that precision after saving
+* [x] the last name in the Name History can’t be removed
+* [x] blank Area and Name History names show errors beside them
+* [x] reordering works with only a keyboard
+* [x] passes axe with each section being edited
 
 ### `apps/website/e2e/parks-list.spec.ts`
 

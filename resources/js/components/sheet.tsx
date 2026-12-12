@@ -49,12 +49,16 @@ export function RecordName({
     line,
     className,
     action,
+    statusAction,
+    statusEditor,
     children,
 }: {
     name: string;
     line: string | null;
     className?: string;
     action?: React.ReactNode;
+    statusAction?: React.ReactNode;
+    statusEditor?: React.ReactNode;
     children?: React.ReactNode;
 }) {
     return (
@@ -63,12 +67,14 @@ export function RecordName({
                 <h1 className={cn(pageHeading, 'min-w-0 text-balance break-words')}>{name}</h1>
                 {action}
             </div>
-            {line && (
+            {(line || statusAction) && (
                 <div className="mt-1.5 flex items-center gap-2">
-                    <p className="text-muted-foreground">{line}</p>
+                    {line && <p className="text-muted-foreground">{line}</p>}
+                    {statusAction}
                 </div>
             )}
             {children}
+            {statusEditor}
         </div>
     );
 }
@@ -79,12 +85,14 @@ export function Section({
     count,
     id,
     className,
+    action,
     children,
 }: {
     title: string;
     count?: number;
     id?: string;
     className?: string;
+    action?: React.ReactNode;
     children: React.ReactNode;
 }) {
     return (
@@ -94,6 +102,7 @@ export function Section({
                     {title}
                     {count ? <span className="ml-1.5 font-normal text-muted-foreground">{count}</span> : null}
                 </h2>
+                {action}
             </div>
             {children}
         </section>

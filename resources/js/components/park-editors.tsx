@@ -2,10 +2,15 @@ import { Form as BaseForm } from '@base-ui/react/form';
 import { router } from '@inertiajs/react';
 import { PencilIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { cn } from 'cn';
 import { CountryCombobox } from '@/components/country-combobox';
+import { PartialDatePicker } from '@/components/partial-date-picker';
+import { SaveButtons } from '@/components/save-buttons';
+import { StatusSelect } from '@/components/status-select';
 import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import type { StatusHistoryEntryResource } from '@/generated/types';
 import { countryName } from '@/lib/country';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -14,15 +19,16 @@ export function ParkForm({
     label,
     onSuccess,
     cancel,
+    optionalDate,
     children,
 }: {
     action: string;
     label: string;
     onSuccess?: () => void;
     cancel?: () => void;
+    optionalDate?: string;
     children: ReactNode;
 }) {
-    const hydrated = useHydrated();
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
     return (
@@ -35,6 +41,7 @@ export function ParkForm({
                 event.preventDefault();
                 if (processing) return;
                 const data = Object.fromEntries(new FormData(event.currentTarget));
+                if (optionalDate && data[optionalDate] === '') delete data[optionalDate];
                 router.post(action, data, {
                     preserveScroll: !!cancel,
                     onStart: () => setProcessing(true),
@@ -48,23 +55,7 @@ export function ParkForm({
             }}
         >
             {children}
-            {errors.save && (
-                <p role="alert" className="text-destructive">
-                    {errors.save}
-                </p>
-            )}
-            <div className="flex gap-2">
-                {hydrated && (
-                    <Button type="submit" disabled={processing}>
-                        Save
-                    </Button>
-                )}
-                {cancel && (
-                    <Button type="button" variant="outline" onClick={cancel}>
-                        Cancel
-                    </Button>
-                )}
-            </div>
+            <SaveButtons failure={errors.save} busy={processing} onCancel={cancel} />
         </BaseForm>
     );
 }
@@ -190,15 +181,145 @@ export function ParkNameEditor({
                 action={action}
                 onSuccess={close}
                 cancel={close}
+                optionalDate="first_used"
             >
                 <input type="hidden" name="operation" value={editing} />
                 <input type="hidden" name="version" value={version} />
                 <del className="text-muted-foreground">Currently {name}</del>
                 <ParkNameField label={editing === 'rename' ? 'New name' : 'Name'} initial={name} focus />
-                {editing === 'correct' && firstUsed && <input type="hidden" name="first_used" value={firstUsed} />}
+                <Field name="first_used">
+                    <FieldLabel>First used</FieldLabel>
+                    <PartialDatePicker name="first_used" defaultValue={editing === 'correct' ? firstUsed : null} />
+                    <FieldError />
+                </Field>
             </ParkForm>
         </div>
     );
+}
+
+export function Pencil({
+    label,
+    onClick,
+    ref,
+    className,
+    expanded,
+}: {
+    label: string;
+    onClick: () => void;
+    ref: React.Ref<HTMLButtonElement>;
+    className?: string;
+    expanded?: boolean;
+}) {
+    return (
+        <Button
+            ref={ref}
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={label}
+            aria-expanded={expanded}
+            onClick={onClick}
+            className={cn('size-11 shrink-0 lg:size-8', className)}
+        >
+            <PencilIcon aria-hidden="true" />
+        </Button>
+    );
+}
+
+export function useParkStatusEditor({
+    action,
+    current,
+    line,
+    version,
+    editable,
+}: {
+    action: string;
+    current?: StatusHistoryEntryResource;
+    line: string | null;
+    version: string;
+    editable: boolean;
+}) {
+    const hydrated = useHydrated();
+    const [editing, setEditing] = useState<'choose' | 'add' | 'fix' | null>(null);
+    const [baseVersion, setBaseVersion] = useState(version);
+    const [status, setStatus] = useState<StatusHistoryEntryResource['status'] | null>(null);
+    const pencil = useRef<HTMLButtonElement>(null);
+    const firstChoice = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (editing === 'choose') firstChoice.current?.focus();
+    }, [editing]);
+    const close = () => {
+        setEditing(null);
+        pencil.current?.focus();
+    };
+    const choose = (operation: 'add' | 'fix') => {
+        setStatus(operation === 'fix' ? (current?.status ?? null) : null);
+        setEditing(operation);
+    };
+    return {
+        action: editable && hydrated && (
+            <Pencil
+                ref={pencil}
+                label="Edit Status"
+                className="-my-2 lg:-my-1.5"
+                expanded={editing !== null}
+                onClick={() => {
+                    if (editing) close();
+                    else {
+                        setBaseVersion(version);
+                        setEditing('choose');
+                    }
+                }}
+            />
+        ),
+        editor:
+            editable && editing === 'choose' ? (
+                <fieldset className="mt-4 grid gap-3 rounded-md border p-4">
+                    <legend className="px-1 text-sm font-medium">How did the Status change?</legend>
+                    <div className="flex flex-wrap gap-2">
+                        <Button ref={firstChoice} variant="outline" onClick={() => choose('add')}>
+                            The Status changed
+                        </Button>
+                        <Button variant="outline" onClick={() => choose('fix')}>
+                            Fix the current one
+                        </Button>
+                        <Button variant="ghost" onClick={close}>
+                            Cancel
+                        </Button>
+                    </div>
+                </fieldset>
+            ) : editable && editing ? (
+                <div className="mt-3">
+                    <ParkForm
+                        key={editing}
+                        action={action}
+                        label={editing === 'add' ? 'Change the Status' : 'Fix the Status'}
+                        cancel={close}
+                        onSuccess={close}
+                        optionalDate="began"
+                    >
+                        <input type="hidden" name="operation" value={editing} />
+                        <input type="hidden" name="version" value={baseVersion} />
+                        {line && <del className="text-muted-foreground">Currently {line}</del>}
+                        <Field name="status">
+                            <FieldLabel>{editing === 'add' ? 'New Status' : 'Status'}</FieldLabel>
+                            <StatusSelect name="status" value={status} onValueChange={setStatus} autoFocus />
+                            {editing === 'add' && (
+                                <FieldDescription>
+                                    Adds it to the Status History, after the current one.
+                                </FieldDescription>
+                            )}
+                            <FieldError />
+                        </Field>
+                        <Field name="began">
+                            <FieldLabel>From</FieldLabel>
+                            <PartialDatePicker name="began" defaultValue={editing === 'fix' ? current?.began : null} />
+                            <FieldError />
+                        </Field>
+                    </ParkForm>
+                </div>
+            ) : null,
+    };
 }
 
 export function ParkCountryEditor({
