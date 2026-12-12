@@ -6,6 +6,32 @@
 import { buildUrl, type RouteDefinition, type RouteOptions, type RouteParameter } from '../runtime'
 
 /**
+ * `POST /parks/{park}/country`
+ * @see app::http::handlers::parks::change_country
+ */
+export const change_country = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_country.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/parks/{park}/country' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(change_country.definition, args, options),
+    post: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_country.url(args, options), method: 'post' }),
+  },
+)
+
+/**
+ * `POST /parks/{park}/name`
+ * @see app::http::handlers::parks::change_name
+ */
+export const change_name = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_name.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/parks/{park}/name' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(change_name.definition, args, options),
+    post: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_name.url(args, options), method: 'post' }),
+  },
+)
+
+/**
  * `GET|HEAD /parks`
  * @see app::http::handlers::parks::index
  */
@@ -19,6 +45,19 @@ export const index = Object.assign(
 )
 
 /**
+ * `GET|HEAD /parks/new`
+ * @see app::http::handlers::parks::new_park
+ */
+export const new_park = Object.assign(
+  (options?: RouteOptions): RouteDefinition<'get'> => ({ url: new_park.url(options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/parks/new' } as const,
+    url: (options?: RouteOptions): string => buildUrl(new_park.definition, {}, options),
+    get: (options?: RouteOptions): RouteDefinition<'get'> => ({ url: new_park.url(options), method: 'get' }),
+  },
+)
+
+/**
  * `GET|HEAD /parks/{park}`
  * @see app::http::handlers::parks::show
  */
@@ -28,5 +67,18 @@ export const show = Object.assign(
     definition: { methods: ['get', 'head'], url: '/parks/{park}' } as const,
     url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(show.definition, args, options),
     get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: show.url(args, options), method: 'get' }),
+  },
+)
+
+/**
+ * `POST /parks`
+ * @see app::http::handlers::parks::store
+ */
+export const store = Object.assign(
+  (options?: RouteOptions): RouteDefinition<'post'> => ({ url: store.url(options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/parks' } as const,
+    url: (options?: RouteOptions): string => buildUrl(store.definition, {}, options),
+    post: (options?: RouteOptions): RouteDefinition<'post'> => ({ url: store.url(options), method: 'post' }),
   },
 )
