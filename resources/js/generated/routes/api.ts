@@ -4,3 +4,4 @@
  */
 
 export * as health from './api/health'
+export * as parks from './api/parks'
