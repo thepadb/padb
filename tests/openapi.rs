@@ -1,0 +1,113 @@
+//! OpenAPI 3.1 document and public docs page checks. See ADR 0025.
+
+use laravel::testing::prelude::*;
+use serde_json::Value;
+
+#[laravel::test]
+async fn openapi_document_lists_every_public_v1_operation_and_schemas(
+    app: Application,
+) -> laravel::Result<()> {
+    laravel_openapi::remember_routes(&app);
+    let response = app.get("/docs/api.json").await;
+    response.assert_ok();
+    let doc: Value = serde_json::from_str(&response.text()).unwrap();
+
+    assert!(
+        doc["openapi"]
+            .as_str()
+            .is_some_and(|version| version.starts_with("3.1")),
+        "expected OpenAPI 3.1, got {}",
+        doc["openapi"]
+    );
+
+    let paths = doc["paths"].as_object().expect("paths object");
+    let mut operations: Vec<String> = paths
+        .iter()
+        .flat_map(|(path, item)| {
+            item.as_object()
+                .unwrap()
+                .keys()
+                .filter(|key| {
+                    matches!(
+                        key.as_str(),
+                        "get" | "post" | "put" | "patch" | "delete" | "head" | "options"
+                    )
+                })
+                .map(move |method| format!("{} {path}", method.to_uppercase()))
+        })
+        .collect();
+    operations.sort();
+    assert_eq!(
+        operations,
+        vec!["GET /health", "GET /parks", "GET /parks/{park}",]
+    );
+
+    // Check `limit` parameter constraints on GET /parks
+    let params = doc["paths"]["/parks"]["get"]["parameters"]
+        .as_array()
+        .expect("list parks parameters");
+    let limit = params
+        .iter()
+        .find(|param| param["name"] == "limit")
+        .expect("limit parameter");
+    assert_eq!(limit["schema"]["minimum"], 1);
+    assert_eq!(limit["schema"]["maximum"], 100);
+    assert_eq!(limit["schema"]["default"], 50);
+
+    // Check component schemas exist for every public response type
+    let schemas = doc["components"]["schemas"]
+        .as_object()
+        .expect("component schemas");
+    for expected in [
+        "ParkResource",
+        "ParkPageResource",
+        "AreaResource",
+        "StatusHistoryEntryResource",
+        "NameHistoryEntryResource",
+        "ParkStatus",
+        "PartialDate",
+        "ErrorBody",
+    ] {
+        assert!(
+            schemas.contains_key(expected),
+            "missing schema {expected} in {:?}",
+            schemas.keys().collect::<Vec<_>>()
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn docs_page_is_served(app: Application) -> laravel::Result<()> {
+    laravel_openapi::remember_routes(&app);
+    let response = app.get("/docs/api").await;
+    response.assert_ok();
+    let html = response.text();
+    assert!(
+        html.contains("<!doctype html>") && html.contains("<elements-api"),
+        "expected /docs/api HTML to render API docs page, got: {}",
+        &html[..html.len().min(300)]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn docs_page_is_served_in_production() -> laravel::Result<()> {
+    let app = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "production"),
+            ("APP_DEBUG", "false"),
+            (
+                "DB_READ_ONLY_URL",
+                &std::env::var("DB_READ_ONLY_URL").expect("DB_READ_ONLY_URL"),
+            ),
+        ])
+        .create();
+    laravel_openapi::remember_routes(&app);
+    let response = app.get("/docs/api").await;
+    response.assert_ok();
+    assert!(response.text().contains("<!doctype html>"));
+    Ok(())
+}

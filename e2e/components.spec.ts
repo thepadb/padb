@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { expectAccessible, expectShell } from './expectations';
 
@@ -21,12 +21,11 @@ test('sits inside the shell and shows each component', async ({ page }) => {
     await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText([
         'Button',
         'Avatar and Dropdown Menu',
-
+        'Preview Card',
         'Tabs',
         'Field and text input',
         'Select',
         'Country combobox',
-
         'Checkbox',
     ]);
     await expectShell(page);
@@ -160,4 +159,104 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(countryOptions(page).first()).toBeVisible();
         await expectAccessible(page, '[role="listbox"]');
     });
+
+    test(`passes axe with the Preview Card open in ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await goHydrated(page);
+        await sheet(page).getByRole('link', { name: 'Hollowmere Resort', exact: true }).hover();
+        await shown(page.getByRole('group', { name: 'Preview of Hollowmere Resort' }));
+        await expectAccessible(page);
+    });
 }
+
+async function shown(popup: Locator) {
+    await expect(popup).toBeVisible();
+    await popup.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+}
+
+test.describe('the Preview Card', () => {
+    const link = (page: Page, name: string) => sheet(page).getByRole('link', { name, exact: true });
+    const card = (page: Page, name: string) => page.getByRole('group', { name: `Preview of ${name}` });
+
+    test('opens on hover with the placeholder, name, status line, 3 children and how many more', async ({ page }) => {
+        await goHydrated(page);
+        await link(page, 'Hollowmere Resort').hover();
+        const resort = card(page, 'Hollowmere Resort');
+        await expect(resort).toBeVisible();
+        await expect(resort.getByText('HR', { exact: true })).toBeVisible();
+        await expect(resort.getByText('Hollowmere Resort', { exact: true })).toBeVisible();
+        await expect(resort.getByText('Operating since May 1987')).toBeVisible();
+        await expect(resort.getByRole('listitem')).toHaveText([
+            'Hollowmere Adventure Park',
+            'Hollowmere Water World',
+            'The Lakeside Hotel',
+            '+2 more',
+        ]);
+    });
+
+    test('lists every child with none more when there are 3 or fewer', async ({ page }) => {
+        await goHydrated(page);
+        await link(page, 'Hollowmere Adventure Park').hover();
+        const park = card(page, 'Hollowmere Adventure Park');
+        await expect(park.getByText('Reopened 27 March 2004, originally opened May 1987')).toBeVisible();
+        await expect(park.getByRole('listitem')).toHaveText(['The Lantern', 'Gullwing']);
+    });
+
+    test('hides the child list when there are no children', async ({ page }) => {
+        await goHydrated(page);
+        await link(page, 'Brackenfield Gardens').hover();
+        const empty = card(page, 'Brackenfield Gardens');
+        await expect(empty.getByText('Under construction since 2025')).toBeVisible();
+        await expect(empty.getByRole('list')).toHaveCount(0);
+    });
+
+    test("shows a Ride's facts in place of children", async ({ page }) => {
+        await goHydrated(page);
+        await link(page, 'The Lantern').hover();
+        const ride = card(page, 'The Lantern');
+        await expect(ride.getByText('Refurbishing since April 2025, opened 1994')).toBeVisible();
+        await expect(ride.getByRole('term')).toHaveText(['Park', 'Manufacturer', 'Category']);
+        await expect(ride.getByRole('definition')).toHaveText(['Hollowmere Adventure Park', 'Vekoma', 'Coaster']);
+    });
+
+    test('Escape closes it after hovering', async ({ page }) => {
+        await goHydrated(page);
+        await link(page, 'Hollowmere Resort').hover();
+        await expect(card(page, 'Hollowmere Resort')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(card(page, 'Hollowmere Resort')).toBeHidden();
+    });
+
+    test('opens when the link is focused by keyboard, and Escape closes it', async ({ page }) => {
+        await goHydrated(page);
+        await sheet(page).getByRole('button', { name: 'Open menu' }).focus();
+        await page.keyboard.press('Tab');
+        await expect(link(page, 'Hollowmere Resort')).toBeFocused();
+        await expect(card(page, 'Hollowmere Resort')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(card(page, 'Hollowmere Resort')).toBeHidden();
+        await expect(link(page, 'Hollowmere Resort')).toBeFocused();
+    });
+
+    test.describe('on touch', () => {
+        test.use({ hasTouch: true });
+
+        test('tapping opens no card', async ({ page }) => {
+            await goHydrated(page);
+            await page.evaluate(() =>
+                document.addEventListener('click', event => event.preventDefault(), { capture: true }),
+            );
+            await link(page, 'Hollowmere Resort').tap();
+            await page.waitForTimeout(1000);
+            await expect(card(page, 'Hollowmere Resort')).toHaveCount(0);
+            await expect(page).toHaveURL('/dev/components');
+        });
+
+        test('tapping follows the link', async ({ page }) => {
+            await goHydrated(page);
+            await link(page, 'Hollowmere Resort').tap();
+            await expect(page).toHaveURL('/parks');
+            await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Parks' })).toBeVisible();
+        });
+    });
+});
