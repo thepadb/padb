@@ -4,6 +4,9 @@ use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
+/// The contributor terms version a Contributor must have accepted to edit. See ADR 0013
+pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
+
 #[model]
 #[derive(Authenticatable)]
 pub struct User {
