@@ -5,12 +5,14 @@ use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
-use crate::http::handlers::{accounts::AccountsConfig, api};
+use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{
     HandleInertiaRequests, TrimRequestStrings, check_session_version, read_only_database,
     require_onboarding,
 };
-use crate::http::resources::{ErrorBody, ParkPageResource, ParkResource, RevisionPage};
+use crate::http::resources::{
+    ContributorProfile, ErrorBody, ParkPageResource, ParkResource, RevisionPage,
+};
 use crate::mail::{SmtpConfig, SmtpTransport};
 use crate::models::User;
 use crate::routes;
@@ -73,10 +75,32 @@ pub fn configure() -> ApplicationBuilder {
                             .tag("Parks")
                             .unauthenticated()
                             .path::<api::parks::ParkPath>()
-                            .query::<api::parks::RevisionQuery>()
+                            .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid cursor or limit")
                             .response_with::<ErrorBody>(404, "No Park with that ID")
+                    })
+                    .operation(api::contributors::show, |operation| {
+                        operation
+                            .summary("Get a Contributor's profile")
+                            .description("Returns the username as chosen, when the Contributor joined and their role.")
+                            .tag("Contributors")
+                            .unauthenticated()
+                            .path::<ContributorPath>()
+                            .response_with::<ContributorProfile>(200, "The requested Contributor")
+                            .response_with::<ErrorBody>(404, "No Contributor with that username")
+                    })
+                    .operation(api::contributors::revisions, |operation| {
+                        operation
+                            .summary("List a Contributor's Revisions")
+                            .description("Returns Revisions of public records, newest first, paged by UUIDv7 cursor.")
+                            .tag("Contributors")
+                            .unauthenticated()
+                            .path::<ContributorPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Contributor with that username")
                     }),
             );
         })

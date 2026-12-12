@@ -3,5 +3,6 @@
  * Do not edit manually.
  */
 
+export * as contributors from './api/contributors'
 export * as health from './api/health'
 export * as parks from './api/parks'

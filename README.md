@@ -28,6 +28,10 @@ Onboarded Contributors can create Parks from **New Park**. On the Park sheet the
 
 For imports, pipe JSON into `cargo run -- create-park` (one object or an array, each with `country` and `name_history`, and optionally `status_history` and `areas`) or `cargo run -- update-park <id>` (only the fields to replace). Histories are saved in the order sent. When sending Areas, include the ID of each existing Area to keep; entries without IDs are added and existing Areas left out are removed. These commands save as the system Contributor and write the same Revisions as page saves. A batch is decoded before it writes anything; if an individual save is then refused, earlier successful saves stand.
 
+## Contributor profiles
+
+Anyone can open a Contributor's profile from a Park's Revision history. The profile shows when they joined, their role if it is above Contributor, and their Revisions, newest first, with links to the Parks they saved. Signed-in Contributors can also open their own profile from **Your profile** in the account menu. The public API serves the same profile fields and paginated Revisions at `/api/v1/contributors/{username}` and `/api/v1/contributors/{username}/revisions`.
+
 ## Repository layout
 
 ```
