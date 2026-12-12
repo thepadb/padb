@@ -165,9 +165,9 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/api/tests/name_history_migration.rs`
 
-* [ ] appends_the_current_name_undated_where_it_is_missing
-* [ ] records_each_change_as_a_revision_and_a_change
-* [ ] running_it_again_changes_nothing
+* ~~appends_the_current_name_undated_where_it_is_missing~~ (data migration: fresh schema)
+* ~~records_each_change_as_a_revision_and_a_change~~ (data migration: fresh schema)
+* ~~running_it_again_changes_nothing~~ (data migration: fresh schema)
 
 ### `apps/api/tests/openapi.rs`
 
@@ -181,31 +181,33 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/api/tests/park_revisions.rs`
 
-* [ ] lists_a_parks_revisions_newest_first_pending_ones_too
-* [ ] pages_by_cursor_and_stays_the_same_while_revisions_land
+Review state, rejection, removal and erasure cases remain with Review (#172), which adds those states to Park saves.
+
+* [x] lists_a_parks_revisions_newest_first_pending_ones_too (Accepted saves in `tests/park_saves.rs`; Pending remains for #172)
+* [x] pages_by_cursor_and_stays_the_same_while_revisions_land
 * [ ] withdrawn_only_when_its_author_rejected_it_while_pending
 * [ ] not_withdrawn_when_rejected_with_its_record
 * [ ] shows_fields_superseded_on_accepting
 * [ ] a_removed_parks_history_still_answers
 * [ ] a_deleted_parks_history_shows_who_erased_it_and_nothing_erased
-* [ ] an_id_never_public_is_not_found
-* [ ] refuses_what_it_cannot_read_as_json
-* [ ] is_not_on_the_internal_router
+* [x] an_id_never_public_is_not_found (unknown IDs; Pending creation remains for #172)
+* [x] refuses_what_it_cannot_read_as_json
+* ~~is_not_on_the_internal_router~~ (no internal router, ADR 0014)
 
 ### `apps/api/tests/parks.rs`
 
 * [x] created_park_is_readable_with_no_resort
 * [x] unknown_park_is_not_found
 * [x] malformed_park_id_is_a_client_error
-* [ ] creating_a_park_writes_one_accepted_revision_by_the_caller_and_one_change
-* [ ] nothing_is_written_when_the_park_fails
-* [ ] nothing_is_written_when_the_revision_fails
-* [ ] nothing_is_written_when_the_change_fails
-* [ ] blank_names_are_refused
-* [ ] invalid_country_codes_are_refused
-* [ ] unknown_fields_are_refused
-* [ ] refusals_say_what_is_wrong_in_plain_words
-* [ ] names_are_saved_as_entered
+* [x] creating_a_park_writes_one_accepted_revision_by_the_caller_and_one_change
+* [x] nothing_is_written_when_the_park_fails
+* [x] nothing_is_written_when_the_revision_fails
+* [x] nothing_is_written_when_the_change_fails
+* [x] blank_names_are_refused
+* [x] invalid_country_codes_are_refused
+* [x] unknown_fields_are_refused
+* [x] refusals_say_what_is_wrong_in_plain_words (field-local errors in HTTP and browser tests)
+* [x] names_are_saved_as_entered (including surrounding whitespace in the system CLI test)
 * [x] write_routes_are_not_reachable_on_the_public_router (public `/api/v1` has only GET routes and uses the read-only role)
 
 ### `apps/api/tests/parks_areas.rs`
@@ -229,19 +231,19 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/api/tests/parks_authors.rs`
 
-* [ ] saves_without_a_token_are_unauthorised
-* [ ] saves_with_a_bad_token_are_unauthorised
-* [ ] someone_with_no_contributor_is_forbidden
-* [ ] a_contributor_who_never_accepted_terms_is_forbidden
-* [ ] a_contributor_on_old_terms_is_forbidden
-* [ ] a_banned_contributor_is_forbidden
-* [ ] no_token_saves_as_the_system_contributor
-* [ ] saves_are_recorded_against_the_callers_contributor
-* [ ] no_internal_route_accepts_a_request_without_a_token
-* [ ] the_system_contributor_saves_from_the_command_line
-* [ ] the_command_line_creates_many_parks_at_once
-* [ ] many_parks_are_saved_until_one_is_refused
-* [ ] the_command_line_explains_what_it_refuses
+* ~~saves_without_a_token_are_unauthorised~~ (no bearer token; web routes use Laravel Rust session auth)
+* ~~saves_with_a_bad_token_are_unauthorised~~ (no bearer token; web routes use Laravel Rust session auth)
+* [x] someone_with_no_contributor_is_forbidden (web route redirects to Welcome)
+* [x] a_contributor_who_never_accepted_terms_is_forbidden (web route redirects to Welcome)
+* [x] a_contributor_on_old_terms_is_forbidden (refusal tested; interactive acceptance is #170)
+* [ ] a_banned_contributor_is_forbidden (Moderation, #173)
+* ~~no_token_saves_as_the_system_contributor~~ (no bearer token or internal write API)
+* [x] saves_are_recorded_against_the_callers_contributor
+* ~~no_internal_route_accepts_a_request_without_a_token~~ (no internal router, ADR 0014)
+* [x] the_system_contributor_saves_from_the_command_line
+* [x] the_command_line_creates_many_parks_at_once
+* [x] many_parks_are_saved_until_one_is_refused
+* [x] the_command_line_explains_what_it_refuses (unknown commands list the Park commands inline)
 
 ### `apps/api/tests/parks_list.rs`
 
@@ -315,19 +317,19 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/api/tests/parks_update.rs`
 
-* [ ] updated_park_is_readable
-* [ ] updating_an_unknown_park_is_not_found
-* [ ] updating_writes_one_revision_of_only_the_changed_fields_and_one_change
-* [ ] revision_holds_every_changed_field
-* [ ] a_save_that_changes_nothing_is_refused
-* [ ] null_fields_are_refused
-* [ ] blank_names_are_refused
-* [ ] invalid_country_codes_are_refused
-* [ ] nothing_is_written_when_the_park_fails
-* [ ] nothing_is_written_when_the_revision_fails
-* [ ] nothing_is_written_when_the_change_fails
-* [ ] updates_are_not_reachable_on_the_public_router
-* [ ] unknown_fields_are_refused
+* [x] updated_park_is_readable
+* [x] updating_an_unknown_park_is_not_found
+* [x] updating_writes_one_revision_of_only_the_changed_fields_and_one_change
+* [x] revision_holds_every_changed_field
+* [x] a_save_that_changes_nothing_is_refused
+* [x] null_fields_are_refused (Name and Country update forms and combined CLI updates)
+* [x] blank_names_are_refused (Name update form)
+* [x] invalid_country_codes_are_refused (Country update form)
+* [x] nothing_is_written_when_the_park_fails
+* [x] nothing_is_written_when_the_revision_fails
+* [x] nothing_is_written_when_the_change_fails
+* [x] updates_are_not_reachable_on_the_public_router
+* [x] unknown_fields_are_refused (both update forms and combined CLI updates)
 
 ### `apps/api/tests/partial_date_constraints.rs`
 
@@ -467,11 +469,11 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/api/src/revision.rs`
 
-* [ ] history_changes_read_back_as_written
-* [ ] a_history_change_applied_to_its_from_gives_its_to
-* [ ] a_history_change_reverted_from_its_to_gives_its_from
-* [ ] a_history_change_does_not_revert_a_history_it_does_not_fit
-* [ ] a_history_change_does_not_apply_to_a_history_it_does_not_fit
+* [x] history_changes_read_back_as_written
+* [x] a_history_change_applied_to_its_from_gives_its_to
+* [x] a_history_change_reverted_from_its_to_gives_its_from
+* [x] a_history_change_does_not_revert_a_history_it_does_not_fit
+* [x] a_history_change_does_not_apply_to_a_history_it_does_not_fit
 
 ## Website units (Vitest) (123)
 
@@ -508,20 +510,22 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/website/src/lib/park-save.test.ts`
 
-* [ ] puts a blank name beside the name, saying how to fix it
-* [ ] puts a missing or unknown country beside the Country
+Status, Areas and whole-history editing cases remain with Park sections (#169).
+
+* ~~puts a blank name beside the name, saying how to fix it~~ (moved to HTTP and browser tests)
+* ~~puts a missing or unknown country beside the Country~~ (moved to HTTP and browser tests)
 * [ ] puts a Status History error beside the Status or its date
 * [ ] puts a blank Area name beside that Area, and the Areas
 * [ ] puts a blank name in the Name History beside its entry
 * [ ] gives other refusals of the whole Name History to the name
-* [ ] gives anything not about one fact as a failure
-* [ ] passes on why a Contributor may not save
-* [ ] marks a refusal for old contributor terms, so the terms can be asked for
-* [ ] asks to sign in again when the token is refused
-* [ ] never shows a server error’s text
-* [ ] adds a new entry after the others
-* [ ] corrects the last entry when fixing a mistake
-* [ ] leaves the history it was given alone
+* ~~gives anything not about one fact as a failure~~ (Inertia renders the server's form-level `save` error; stale and unchanged saves covered in HTTP tests)
+* ~~passes on why a Contributor may not save~~ (Inertia form errors; terms refusal covered in HTTP tests, bans are #173)
+* [ ] marks a refusal for old contributor terms, so the terms can be asked for (Terms, #170)
+* ~~asks to sign in again when the token is refused~~ (no bearer tokens; session redirects tested in Playwright)
+* ~~never shows a server error’s text~~ (server errors use the Laravel error response instead of client-side write-API mapping)
+* ~~adds a new entry after the others~~ (moved to HTTP and browser tests)
+* ~~corrects the last entry when fixing a mistake~~ (moved to HTTP and browser tests)
+* ~~leaves the history it was given alone~~ (draft history is no longer changed by the client)
 * [ ] gives the history to save when every entry has a Status
 * [ ] asks for a Status beside each entry without one, and beside the Status
 
@@ -590,6 +594,8 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/website/src/lib/revisions.test.ts`
 
+Pending, acceptance, superseded fields and rejection/removal/erasure messages remain with Review (#172); record labels used in profile history remain with Contributor profiles (#171).
+
 * [ ] names a Rejection by its own author "Withdrawn"
 * [ ] says nothing with nothing Pending
 * [ ] counts the changes awaiting review, so a second save changes what it says
@@ -599,9 +605,9 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 * [ ] says nothing when every field was set back
 * [ ] names the fields left as they are, as the sheet names them
 * [ ] says the day it was Accepted, in UTC
-* [ ] says the day it was saved, in UTC, so the server and the browser agree
+* [x] says the day it was saved, in UTC, so the server and the browser agree
 * [ ] says the day, in UTC, to follow who did something
-* [ ] names its record as it is now
+* [x] names its record as it is now (the Revision API supplies the current name; covered in `tests/park_saves.rs`)
 * [ ] says the record was removed when it has no name
 * [ ] says the record was deleted once its content is erased
 
@@ -641,7 +647,7 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 * ~~is undefined when the internal API can't say, so no page sends them to the welcome page for it~~ (Private API only; the viewer is loaded directly from the Laravel session.)
 * [ ] is true only for a Contributor who accepted another version than `current` (#170)
 * [ ] is false before onboarding, or when the internal API can't say, so no page asks for terms on that (#170)
-* [ ] lets only someone onboarded edit (#168)
+* [x] lets only someone onboarded edit (Park sheet controls and Welcome redirects in Playwright)
 * [ ] asks only an onboarded Contributor on old terms to accept the current ones (#170)
 * [x] is the username's first letter, capitalised (Vitest.)
 * [x] falls back to the email before onboarding, or when the API cannot say (Vitest for pre-Onboarding; no private API fallback remains.)
@@ -777,22 +783,22 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/website/e2e/park-editing.spec.ts`
 
-* [ ] a Contributor past review creates a Park and lands on its page
-* [ ] a blank name and a missing Country show errors beside them
-* [ ] "It was renamed" adds a Name History entry, prefilled with the current name
-* [ ] "Fix a mistake" corrects the last Name History entry
-* [ ] a blank name shows its error beside the name, and saves nothing
-* [ ] changing the country updates the sheet in place
-* [ ] signed-out visitors see no pencils or New Park, and /parks/new goes to sign-in and back
-* [ ] someone who has not onboarded is sent to the welcome page from /parks/new
-* [ ] passes axe with a fact being edited
-* [ ] passes axe fixing a mistake in the name
-* [ ] passes axe on /parks/new, with its errors showing
+* [x] a Contributor past review creates a Park and lands on its page (all saves are live until #172)
+* [x] a blank name and a missing Country show errors beside them
+* [x] "It was renamed" adds a Name History entry, prefilled with the current name
+* [x] "Fix a mistake" corrects the last Name History entry
+* [x] a blank name shows its error beside the name, and saves nothing
+* [x] changing the country updates the sheet in place
+* [x] signed-out visitors see no pencils or New Park, and /parks/new goes to sign-in and back
+* [x] someone who has not onboarded is sent to the welcome page from /parks/new
+* [x] passes axe with a fact being edited
+* [x] passes axe fixing a mistake in the name
+* [x] passes axe on /parks/new, with its errors showing
 
 ### `apps/website/e2e/park-history.spec.ts`
 
-* [ ] a Park’s sheet lists its Revisions, newest first, with who, when, state and any reason
-* [ ] the Revisions section passes axe
+* [x] a Park’s sheet lists its Revisions, newest first, with who, when, state and any reason (Accepted only; rejection reasons remain for #172)
+* [x] the Revisions section passes axe
 
 ### `apps/website/e2e/park-sections-editing.spec.ts`
 

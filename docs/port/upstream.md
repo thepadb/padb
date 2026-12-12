@@ -16,6 +16,7 @@ What to do when Laravel Rust, or a package built on it, lacks something the app 
 | --- | --- | --- | --- |
 | SMTP mail transport, implementing Laravel Rust's `Transport` trait, from `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_ENCRYPTION` (`none`, `starttls`, `tls`) | Laravel PHP's `smtp` mailer; upstream issue `laravel/rust-framework#500` | Mailpit and plain SMTP providers | `spike/src/mail/mod.rs` |
 | `migrate:isolated` console command | Laravel PHP's `migrate --isolated`; related: `laravel/rust-framework#464` | Migrating on start with several instances (ADR 0017) | `spike/src/console/migrate_isolated.rs` |
+| `with_truncated_database` | Laravel PHP's `DatabaseTruncation` | Park save tests that need committed transactions and independent connections | `src/testing.rs` |
 
 ## Release compatibility
 

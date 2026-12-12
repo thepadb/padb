@@ -5,7 +5,7 @@ PADB is being rebuilt as one Laravel Rust app that behaves exactly like the app 
 * [Running the old app](old-app.md): the freeze commit, to compare behaviour.
 * The old README, `git show a9e6cfc:README.md`: the reference for how the old app ran, its settings, accounts, roles and bans, and its staging and release steps.
 * [Working a slice](slices.md): the steps for every slice, from worktree to closed issue.
-* [Upstream forks](upstream.md): what to do when Laravel Rust lacks something.
+* [Upstream releases and app workarounds](upstream.md): what to do when Laravel Rust lacks something.
 * [Parity checklist](parity.md): every test at the freeze commit, ticked as slices port them.
 
 ## What the port is

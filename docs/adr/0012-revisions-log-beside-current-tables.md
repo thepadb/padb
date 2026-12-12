@@ -6,9 +6,13 @@ Each record type has ordinary tables holding only its current, accepted state (`
 
 ## Saving lists
 
+For an existing Park, its save function locks the Park row in the same transaction, checks the version submitted by the form, and refuses a stale version before writing a Revision. A successful save writes the Revision, updates the Park and increments its version before committing.
+
 Lists without their own IDs (Status History, Name History) are saved whole: the record's rows are deleted and the new list inserted, numbered by position, in one transaction. Areas have public IDs that Rides and consumers rely on, so they are updated by ID, with new ones inserted and removed ones deleted; an Area that still has Rides cannot be removed.
 
 ## Review states
+
+Before Review is available, all Park saves are accepted immediately and set `accepted_at`. The public Revisions resource lists their metadata, not their change payloads.
 
 State is derived from who accepted and rejected a Revision, never written: `revisions.state` is a generated column working it out, so every query reads it the same. CHECK constraints allow only these combinations:
 

@@ -7,8 +7,9 @@ Laravel Rust is young, and lacks some of what Laravel PHP has. When the app need
 * Each one is small, lives in one place, and carries a comment naming the upstream feature it stands in for (`// Stand-in for Laravel PHP's ... until Laravel Rust has it. See ADR 0022`).
 * When a release includes the feature, the app moves to it and deletes the stand-in.
 * Today: an SMTP mail transport, through Laravel Rust's `Transport` trait (Laravel Rust bundles only Resend, SES and log; upstream issue `laravel/rust-framework#500`), and a `migrate:isolated` console command (ADR 0017).
+* Tests that need committed transactions use PADB's own `with_truncated_database` helper in `src/testing.rs`, a stand-in for Laravel PHP's `DatabaseTruncation`. It truncates a dedicated disposable database without wrapping the test in a transaction. It does not require a framework fork or patch.
 
-**The app can't: change its approach.** Use published Laravel Rust releases rather than carrying a framework fork. If upstream declines a change, adapt the app or its deployment. SSR shares the app's network namespace (ADR 0026). API HTTP tests use the default test connection (ADR 0020), and tests that need committed transactions use a dedicated disposable database.
+**The app can't: change its approach.** Use published Laravel Rust releases rather than carrying a framework fork. If upstream declines a change, adapt the app or its deployment. SSR shares the app's network namespace (ADR 0026). API HTTP tests use the default test connection (ADR 0020).
 
 **Upstream PRs are optional and never block.** Where Laravel PHP has the feature, the maintainer may propose a fix or a stand-in upstream. Where Laravel PHP lacks it too, the app builds it the Laravel way, and the maintainer may later offer the working code upstream, or as a separate crate:
 
