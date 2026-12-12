@@ -135,6 +135,7 @@ pub enum ParkSaveResult {
     Stale,
     Unchanged,
     Refused,
+    Banned,
     TermsOutdated,
     Invalid(InvalidParkSave),
 }
@@ -179,6 +180,10 @@ impl Park {
                 };
                 if !author.has_completed_onboarding() {
                     return Ok(ParkSaveResult::Refused);
+                }
+                // See ADR 0013.
+                if author.banned_at.is_some() {
+                    return Ok(ParkSaveResult::Banned);
                 }
                 if author.needs_terms() {
                     return Ok(ParkSaveResult::TermsOutdated);
