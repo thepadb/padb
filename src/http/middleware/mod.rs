@@ -1,9 +1,38 @@
 mod handle_inertia_requests;
 
+use laravel::auth::Auth;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
+use laravel::url;
+
+use crate::http::handlers::onboarding::welcome_page;
+use crate::models::User;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
+
+// See ADR 0013.
+#[middleware]
+pub async fn require_onboarding(
+    auth: Auth<User>,
+    request: Request,
+    next: Next,
+) -> laravel::Result<Response> {
+    if !matches!(
+        request.path(),
+        "/welcome" | "/terms" | "/sign-out" | "/health"
+    ) && !request.resembles("/verify-email/*")
+        && !request.resembles("/sign-in-link/*")
+        && let Some(user) = auth.user().await?
+        && user.terms_accepted_at.is_none()
+    {
+        let path = request
+            .uri()
+            .path_and_query()
+            .map_or("/", |path| path.as_str());
+        return Ok(Redirect::to(url::route(welcome_page, [("redirect", path)])?).into_response());
+    }
+    Ok(next.run(request).await)
+}
 
 // See ADR 0020.
 #[middleware]

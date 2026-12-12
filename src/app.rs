@@ -1,10 +1,12 @@
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, OgType};
 use laravel::{Application, inertia, model};
 
-use crate::http::handlers::api;
-use crate::http::middleware::{HandleInertiaRequests, read_only_database};
+use crate::http::handlers::{accounts::AccountsConfig, api};
+use crate::http::middleware::{HandleInertiaRequests, read_only_database, require_onboarding};
 use crate::http::resources::{ErrorBody, ParkPageResource, ParkResource};
+use crate::mail::{SmtpConfig, SmtpTransport};
 use crate::models::User;
 use crate::routes;
 
@@ -55,10 +57,26 @@ pub fn configure() -> ApplicationBuilder {
                     }),
             );
         })
-        .with_config(|config, _| {
+        .with_config(|config, env| {
+            config.set(AccountsConfig {
+                signups_open: env.get::<String>("SIGNUPS_OPEN").as_deref() == Some("true"),
+            });
             config
                 .section_mut::<laravel_openapi::OpenApiConfig>()
                 .api_path = laravel_openapi::ApiPath::new("api/v1");
+            config.set(SmtpConfig {
+                host: env.get("MAIL_HOST").unwrap_or_else(|| "127.0.0.1".into()),
+                port: env.get("MAIL_PORT").unwrap_or(1025),
+                username: env.get("MAIL_USERNAME"),
+                password: env.get("MAIL_PASSWORD"),
+                encryption: env.get("MAIL_ENCRYPTION").unwrap_or_else(|| "none".into()),
+            });
+            config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
+        })
+        .with_services(|app| {
+            app.mail().extend("smtp", async |app, _| {
+                SmtpTransport::new(app.config().section::<SmtpConfig>())
+            });
         })
         // See ADR 0026.
         .with_head(|head, _| {
@@ -80,6 +98,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
+                web.append(require_onboarding);
             });
             middleware.api(|api| {
                 api.append(read_only_database);
