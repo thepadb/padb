@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Link, router, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
-import { LayoutGridIcon, ListTreeIcon, LogOutIcon, SettingsIcon, UserIcon, XIcon } from 'lucide-react';
+import { LayoutGridIcon, ListTreeIcon, LogOutIcon, PlusIcon, SettingsIcon, UserIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BrowseTree, BrowseTreePages } from '@/components/browse-tree';
 import { touchTarget } from '@/components/text';
@@ -16,11 +16,12 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { show as home } from '@/generated/routes/home';
-import { index as parksIndex } from '@/generated/routes/parks';
+import { index as parksIndex, new_park as newPark } from '@/generated/routes/parks';
 import type { SharedProps } from '@/generated/types';
 import { accountInitial } from '@/lib/account-initial';
 import { sourceCodeLink } from '@/lib/source-code';
 import { useHydrated } from '@/lib/use-hydrated';
+import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
 const sourceCode = sourceCodeLink(import.meta.env.VITE_COMMIT_SHA);
 const headerLink =
@@ -31,6 +32,8 @@ const bottomNavItem =
 export function Shell({ children }: { children: ReactNode }) {
     const page = usePage<SharedProps>();
     const parks = page.url.split('?')[0] === '/parks' ? 'page' : undefined;
+    const creating = page.url.split('?')[0] === '/parks/new' ? 'page' : undefined;
+    const canEdit = viewerCanEdit(page.props.viewer);
     return (
         <BrowseTreePages firstPage={page.props.tree}>
             <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
@@ -53,6 +56,11 @@ export function Shell({ children }: { children: ReactNode }) {
                                 <Link href={parksIndex.url()} className={headerLink} aria-current={parks}>
                                     Parks
                                 </Link>
+                                {canEdit && (
+                                    <Link href={newPark.url()} className={headerLink} aria-current={creating}>
+                                        New Park
+                                    </Link>
+                                )}
                             </nav>
                             <Account viewer={page.props.viewer} path={page.url} />
                         </div>
@@ -90,7 +98,7 @@ export function Shell({ children }: { children: ReactNode }) {
                         </a>
                     </div>
                 </footer>
-                <BottomNav parks={parks} />
+                <BottomNav parks={parks} creating={creating} canEdit={canEdit} />
             </div>
         </BrowseTreePages>
     );
@@ -158,7 +166,7 @@ function Account({ viewer, path }: { viewer: SharedProps['viewer']; path: string
     );
 }
 
-function BottomNav({ parks }: { parks?: 'page' }) {
+function BottomNav({ parks, creating, canEdit }: { parks?: 'page'; creating?: 'page'; canEdit: boolean }) {
     const [browsing, setBrowsing] = useState(false);
     const hydrated = useHydrated();
     const { url } = usePage();
@@ -175,7 +183,10 @@ function BottomNav({ parks }: { parks?: 'page' }) {
         <nav
             ref={nav}
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+            className={cn(
+                'fixed inset-x-0 bottom-0 z-30 grid border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden',
+                canEdit ? 'grid-cols-3' : 'grid-cols-2',
+            )}
         >
             <Dialog.Root open={browsing} onOpenChange={setBrowsing}>
                 {hydrated && (
@@ -205,6 +216,12 @@ function BottomNav({ parks }: { parks?: 'page' }) {
                 <LayoutGridIcon aria-hidden="true" />
                 Parks
             </Link>
+            {canEdit && (
+                <Link href={newPark.url()} className={bottomNavItem} aria-current={creating}>
+                    <PlusIcon aria-hidden="true" />
+                    New Park
+                </Link>
+            )}
         </nav>
     );
 }

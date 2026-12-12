@@ -40,6 +40,8 @@ export type NotFoundProps = {
   status: number
 }
 
+export type ParkNewProps = Record<string, unknown>
+
 /** One page of Parks from `/api/v1/parks`. */
 export type ParkPageResource = {
   /** Parks on this page, oldest first. */
@@ -68,6 +70,8 @@ export type ParkResource = {
 
 export type ParkShowProps = {
   park: ParkResource
+  version: string
+  revisions: RevisionPage
 }
 
 /** A Park's operating status. */
@@ -88,9 +92,35 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
+export type RecordType = 'park'
+
 export type ResetPasswordProps = {
   email: string
   token: string
+}
+
+export type RevisionPage = {
+  revisions: RevisionResource[]
+  next: string | null
+}
+
+export type RevisionRecord = {
+  type: RecordType
+  id: string
+  name: string | null
+}
+
+export type RevisionResource = {
+  id: string
+  record: RevisionRecord
+  author: string
+  created_at: string
+  state: string
+  withdrawn: boolean
+  rejected_reason: string | null
+  superseded_fields: string[]
+  erased_at: string | null
+  erased_by: string | null
 }
 
 export type SettingsProps = {

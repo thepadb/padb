@@ -11,7 +11,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::accounts::sign_in_page;
-use super::onboarding::{CURRENT_TERMS_VERSION, username_problem};
+use super::onboarding::username_problem;
+use crate::models::CURRENT_TERMS_VERSION;
 use crate::models::User;
 
 #[derive(Serialize, JsonSchema, typegen::Page)]

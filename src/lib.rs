@@ -13,3 +13,4 @@ pub mod testing;
 pub mod seeders;
 
 pub use app::{configure, create};
+pub use console::run;
