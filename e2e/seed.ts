@@ -1,0 +1,84 @@
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import type {
+    AreaResource,
+    NameHistoryEntryResource,
+    ParkResource,
+    StatusHistoryEntryResource,
+} from '@/generated/types';
+
+const appBinary = fileURLToPath(new URL('../target/debug/padb', import.meta.url));
+const dbPort = process.env.DB_PORT ?? '55432';
+const databaseUrl = process.env.LARAVEL_DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`;
+
+type SeedPayload = {
+    country: string;
+    status_history?: Array<StatusHistoryEntryResource>;
+    name_history: Array<NameHistoryEntryResource>;
+    areas?: Array<Pick<AreaResource, 'name'>>;
+};
+
+function runSeedParks(parks: Array<SeedPayload>): Promise<Array<ParkResource>> {
+    return new Promise((resolve, reject) => {
+        const child = execFile(
+            appBinary,
+            ['seed:parks'],
+            { env: { ...process.env, DATABASE_URL: databaseUrl } },
+            (error, stdout, stderr) => {
+                if (error) {
+                    reject(new Error(`padb seed:parks failed: ${stderr || error.message}`));
+                    return;
+                }
+                try {
+                    resolve(JSON.parse(stdout) as Array<ParkResource>);
+                } catch (parseError) {
+                    reject(new Error(`padb seed:parks output was not JSON: ${stdout}\n${String(parseError)}`));
+                }
+            },
+        );
+        child.stdin?.end(JSON.stringify(parks));
+    });
+}
+
+let batch: Array<{ park: SeedPayload; resolve: (park: ParkResource) => void; reject: (error: unknown) => void }> = [];
+
+function save(park: SeedPayload): Promise<ParkResource> {
+    return new Promise((resolve, reject) => {
+        if (batch.length === 0) {
+            setTimeout(async () => {
+                const sending = batch;
+                batch = [];
+                try {
+                    const saved = await runSeedParks(sending.map(waiting => waiting.park));
+                    for (const [index, waiting] of sending.entries()) waiting.resolve(saved[index]);
+                } catch (error) {
+                    for (const waiting of sending) waiting.reject(error);
+                }
+            });
+        }
+        batch.push({ park, resolve, reject });
+    });
+}
+
+export type SeedPark = {
+    name: string;
+    country: string;
+    status_history?: Array<StatusHistoryEntryResource>;
+    /** Names before `name`, which is added as the last entry */
+    name_history?: Array<NameHistoryEntryResource>;
+    areas?: Array<Pick<AreaResource, 'name'>>;
+};
+
+/** Adds a Park for E2E testing. Names get a suffix so parallel tests never clash. */
+export async function addPark(park: SeedPark): Promise<ParkResource> {
+    return save({
+        country: park.country,
+        status_history: park.status_history,
+        // A Park's name is the last entry of its Name History. See ADR 0018
+        name_history: [
+            ...(park.name_history ?? []),
+            { name: `${park.name} ${crypto.randomUUID().slice(0, 8)}`, first_used: null },
+        ],
+        areas: park.areas,
+    });
+}
