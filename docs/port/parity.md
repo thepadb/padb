@@ -88,12 +88,12 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * ~~requests_without_a_token_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
 * ~~bad_tokens_are_refused~~ (Better Auth bearer tokens replaced by Laravel sessions.)
 * ~~a_contributor_who_never_accepted_terms_can_finish_onboarding~~ (Legacy data migration only; the new schema has no pre-Onboarding Contributor rows.)
-* [ ] once_the_terms_change_a_contributor_on_the_old_ones_cannot_save (#170)
-* [ ] accepting_the_current_terms_lets_a_contributor_save_again (#170)
-* [ ] accepting_terms_that_are_not_current_is_refused (#170)
-* [ ] accepting_terms_needs_an_onboarded_contributor (#170)
-* [ ] accepting_terms_without_a_token_is_refused (#170)
-* [ ] a_banned_contributor_cannot_accept_terms (#170)
+* [x] once_the_terms_change_a_contributor_on_the_old_ones_cannot_save (HTTP test.)
+* [x] accepting_the_current_terms_lets_a_contributor_save_again (HTTP and Playwright tests.)
+* [x] accepting_terms_that_are_not_current_is_refused (HTTP test.)
+* [x] accepting_terms_needs_an_onboarded_contributor (HTTP test.)
+* [x] accepting_terms_without_a_token_is_refused (HTTP test, without a Laravel session.)
+* ~~a_banned_contributor_cannot_accept_terms~~ (Bans are not in the schema yet; enforce and test with Moderation, #173.)
 * [x] deleting_your_account_anonymises_your_contributor (Rust Settings HTTP test.)
 * [ ] a_deleted_contributors_revisions_stay_under_the_deleted_username (Contributor profiles, #171.)
 * [x] a_deleted_contributors_old_token_cannot_write (Rust Settings HTTP test rejects an invalidated Laravel session.)
@@ -520,7 +520,7 @@ Status, Areas and whole-history editing cases are covered by the Park sections H
 * [x] gives other refusals of the whole Name History to the name (Rust HTTP)
 * ~~gives anything not about one fact as a failure~~ (Inertia renders the server's form-level `save` error; stale and unchanged saves covered in HTTP tests)
 * ~~passes on why a Contributor may not save~~ (Inertia form errors; terms refusal covered in HTTP tests, bans are #173)
-* [ ] marks a refusal for old contributor terms, so the terms can be asked for (Terms, #170)
+* [x] marks a refusal for old contributor terms, so the terms can be asked for (HTTP and Playwright tests.)
 * ~~asks to sign in again when the token is refused~~ (no bearer tokens; session redirects tested in Playwright)
 * ~~never shows a server error’s text~~ (server errors use the Laravel error response instead of client-side write-API mapping)
 * ~~adds a new entry after the others~~ (moved to HTTP and browser tests)
@@ -645,10 +645,10 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] is the username once they have onboarded (Rust HTTP viewer assertion.)
 * [x] is null before they onboard (Rust HTTP viewer assertion.)
 * ~~is undefined when the internal API can't say, so no page sends them to the welcome page for it~~ (Private API only; the viewer is loaded directly from the Laravel session.)
-* [ ] is true only for a Contributor who accepted another version than `current` (#170)
-* [ ] is false before onboarding, or when the internal API can't say, so no page asks for terms on that (#170)
+* [x] is true only for a Contributor who accepted another version than `current` (HTTP test.)
+* [x] is false before Onboarding (HTTP test; there is no private API fallback.)
 * [x] lets only someone onboarded edit (Park sheet controls and Welcome redirects in Playwright)
-* [ ] asks only an onboarded Contributor on old terms to accept the current ones (#170)
+* [x] asks only an onboarded Contributor on old terms to accept the current ones (HTTP and Playwright tests.)
 * [x] is the username's first letter, capitalised (Vitest.)
 * [x] falls back to the email before onboarding, or when the API cannot say (Vitest for pre-Onboarding; no private API fallback remains.)
 * [x] keeps a character outside the BMP whole (Vitest.)
@@ -711,7 +711,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/components.spec.ts`
 
-* [ ] the terms dialog opens from its button, and accepting or Cancel closes it, focus back on the button
+* [x] the terms dialog opens from its button, and accepting or Cancel closes it, focus back on the button
 * [ ] Ban asks first in an alert dialog, then shows the ban and Unban
 * [ ] Role raises at once, but asks first in an alert dialog before lowering, focus back on the select
 * [ ] Promote changes the standing at once, but Demote asks first in an alert dialog
@@ -749,7 +749,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] passes axe in ${colorScheme} (generic components)
 * [x] passes axe with errors shown in ${colorScheme}
 * [ ] passes axe with the delete dialog open, refusing, in ${colorScheme}
-* [ ] passes axe with the terms dialog open in ${colorScheme}
+* [x] passes axe with the terms dialog open in ${colorScheme}
 * [x] passes axe with the combobox open in ${colorScheme}
 
 ### `apps/website/e2e/contributor-profiles.spec.ts`
@@ -914,10 +914,10 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/terms.spec.ts`
 
-* [ ] opening /parks/new on old terms asks for the new ones, then returns to it
-* [ ] a pencil on a Park's sheet on old terms asks for the new ones in place, then opens its editor
-* [ ] cancelling the terms leaves the sheet as it was, and asks again next time
-* [ ] a save refused for terms that changed since the page loaded asks for them, then saves the edit as it was
-* [ ] a username change on old terms asks for the new ones, then changes it
-* [ ] someone on the current terms is never asked for them
-* [ ] asking for the new terms passes axe
+* [x] opening /parks/new on old terms asks for the new ones, then returns to it
+* [x] a pencil on a Park's sheet on old terms asks for the new ones in place, then opens its editor
+* [x] cancelling the terms leaves the sheet as it was, and asks again next time
+* [x] a save refused for terms that changed since the page loaded asks for them, then saves the edit as it was
+* [x] a username change on old terms asks for the new ones, then changes it
+* [x] someone on the current terms is never asked for them
+* [x] asking for the new terms passes axe

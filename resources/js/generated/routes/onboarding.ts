@@ -6,6 +6,32 @@
 import { buildUrl, type RouteDefinition, type RouteOptions } from '../runtime'
 
 /**
+ * `POST /accept-terms`
+ * @see app::http::handlers::onboarding::accept_terms
+ */
+export const accept_terms = Object.assign(
+  (options?: RouteOptions): RouteDefinition<'post'> => ({ url: accept_terms.url(options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/accept-terms' } as const,
+    url: (options?: RouteOptions): string => buildUrl(accept_terms.definition, {}, options),
+    post: (options?: RouteOptions): RouteDefinition<'post'> => ({ url: accept_terms.url(options), method: 'post' }),
+  },
+)
+
+/**
+ * `GET|HEAD /accept-terms`
+ * @see app::http::handlers::onboarding::accept_terms_page
+ */
+export const accept_terms_page = Object.assign(
+  (options?: RouteOptions): RouteDefinition<'get'> => ({ url: accept_terms_page.url(options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/accept-terms' } as const,
+    url: (options?: RouteOptions): string => buildUrl(accept_terms_page.definition, {}, options),
+    get: (options?: RouteOptions): RouteDefinition<'get'> => ({ url: accept_terms_page.url(options), method: 'get' }),
+  },
+)
+
+/**
  * `POST /welcome`
  * @see app::http::handlers::onboarding::onboard
  */
