@@ -13,6 +13,7 @@ async fn contributor() -> laravel::Result<User> {
         username: "Editor",
         email_verified_at: laravel::now(),
         terms_accepted_at: laravel::now(),
+        review_passed_at: laravel::now(),
         terms_version: "2026-12-01",
     })
     .await
@@ -257,10 +258,11 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
             .assert_json_path("country", "IE");
         app.assert_database_count("revisions", 5).await;
         app.assert_database_count("changes", 5).await;
-        let unknown = run(&["delete-park"], json!({}));
+        let unknown = run(&["unknown-park-command"], json!({}));
         let message = String::from_utf8_lossy(&unknown.stderr);
         assert_eq!(unknown.status.code(), Some(2));
         for text in [
+            "unknown-park-command",
             "delete-park",
             "Park commands:",
             "create-park < parks.json",

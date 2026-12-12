@@ -6,7 +6,7 @@ import { parkUrl } from '@/lib/park';
 import { verifiedPassword } from './account';
 import { expectAccessible, expectShell } from './expectations';
 import { sheet } from './park-sheet';
-import { addPark } from './seed';
+import { addPark, setReviewFixture } from './seed';
 
 async function onboard(page: Page) {
     const username = `Profile-${crypto.randomUUID().slice(0, 8)}`;
@@ -28,6 +28,7 @@ async function onboard(page: Page) {
     await page.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
     await page.getByRole('button', { name: 'Finish onboarding' }).click();
     await expect(page).toHaveURL('/');
+    setReviewFixture(username, 'contributor', true);
     return { username, email };
 }
 
@@ -145,6 +146,7 @@ test('authors in a Park’s history link to their profiles', async ({ page }) =>
             encoding: 'utf8',
             env: {
                 ...process.env,
+                APP_ENV: 'testing',
                 DATABASE_URL: process.env.LARAVEL_DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`,
             },
             input: JSON.stringify({

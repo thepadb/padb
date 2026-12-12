@@ -15,6 +15,7 @@ use crate::http::resources::{
 };
 use crate::mail::{SmtpConfig, SmtpTransport};
 use crate::models::User;
+use crate::models::review::ReviewConfig;
 use crate::routes;
 
 pub const NAME: &str = "Parks & Attractions Database";
@@ -67,6 +68,7 @@ pub fn configure() -> ApplicationBuilder {
                             .path::<api::parks::ParkPath>()
                             .response_with::<ParkResource>(200, "The requested Park")
                             .response_with::<ErrorBody>(404, "No Park with that ID")
+                            .response_with::<api::parks::ParkRemoved>(410, "The Park was removed")
                     })
                     .operation(api::parks::revisions, |operation| {
                         operation
@@ -114,6 +116,9 @@ pub fn configure() -> ApplicationBuilder {
             passkeys.throttle = Some(format!("throttle:{PASSKEY_ATTEMPTS_PER_MINUTE},1"));
             config.set(AccountsConfig {
                 signups_open: env.get::<String>("SIGNUPS_OPEN").as_deref() == Some("true"),
+            });
+            config.set(ReviewConfig {
+                threshold: env.get("REVIEW_THRESHOLD").unwrap_or_else(|| "10".into()),
             });
             config
                 .section_mut::<laravel_openapi::OpenApiConfig>()

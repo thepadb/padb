@@ -57,6 +57,7 @@ async fn accepting_current_terms_updates_both_fields_and_allows_saving(
         username: "Reader",
         terms_version: OLD,
         terms_accepted_at: old_timestamp,
+        review_passed_at: old_timestamp,
     })
     .await?;
     app.get("/accept-terms")

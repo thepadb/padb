@@ -6,19 +6,19 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/admin.rs`
 
-* [ ] setting_a_role_changes_a_contributors_role
-* [ ] setting_a_role_records_the_system_contributor_and_when
-* [ ] setting_the_role_they_have_changes_nothing
-* [ ] setting_an_unknown_role_changes_nothing
-* [ ] a_ban_refuses_the_next_write_until_unbanned
-* [ ] promoting_makes_the_next_save_go_live
-* [ ] banning_twice_keeps_the_first_ban
-* [ ] a_ban_from_the_command_line_is_by_the_system_contributor
-* [ ] banning_again_keeps_who_first_banned_them
-* [ ] an_unknown_username_is_a_clear_error
-* [ ] an_unknown_command_lists_the_commands
-* [ ] set_role_offers_every_role
-* [ ] the_binary_runs_each_command
+* ~~setting_a_role_changes_a_contributors_role~~ (Role changes belong to Moderation, #173.)
+* ~~setting_a_role_records_the_system_contributor_and_when~~ (Role audit belongs to Moderation, #173.)
+* ~~setting_the_role_they_have_changes_nothing~~ (Role changes belong to Moderation, #173.)
+* ~~setting_an_unknown_role_changes_nothing~~ (Role changes belong to Moderation, #173.)
+* ~~a_ban_refuses_the_next_write_until_unbanned~~ (Ban enforcement belongs to Moderation, #173.)
+* ~~promoting_makes_the_next_save_go_live~~ (Manual Promote belongs to Moderation, #173.)
+* ~~banning_twice_keeps_the_first_ban~~ (Ban enforcement belongs to Moderation, #173.)
+* ~~a_ban_from_the_command_line_is_by_the_system_contributor~~ (Ban audit belongs to Moderation, #173.)
+* ~~banning_again_keeps_who_first_banned_them~~ (Ban audit belongs to Moderation, #173.)
+* ~~an_unknown_username_is_a_clear_error~~ (Legacy role and ban commands belong to Moderation, #173; Park Delete failures are tracked under delete.rs.)
+* ~~an_unknown_command_lists_the_commands~~ (Laravel registers command help; the `tests/park_saves.rs` binary test checks `delete-park` is listed.)
+* ~~set_role_offers_every_role~~ (Role command help belongs to Moderation, #173.)
+* ~~the_binary_runs_each_command~~ (CLI fixture for legacy moderation commands belongs to Moderation, #173; real binary Delete is covered in the Review Playwright spec.)
 
 ### `apps/api/tests/auth_schema_access.rs`
 
@@ -59,8 +59,8 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [x] a_deleted_account_answers_under_its_anonymised_username_with_its_revisions
 * [x] lists_their_revisions_newest_first_across_records_in_the_shared_shape
 * [x] pages_by_cursor_and_stays_the_same_while_revisions_land
-* [ ] lists_revisions_of_public_records_only (Review, #172: adds Pending creations, Pending edits and Withdrawals.)
-* [ ] erased_revisions_show_nothing_erased (Review, #172)
+* [x] lists_revisions_of_public_records_only (Review, #172: adds Pending creations, Pending edits and Withdrawals.) (Rust HTTP: a public Park's Pending edit is listed, unlike a never-public creation.)
+* [x] erased_revisions_show_nothing_erased (Review, #172) (Rust HTTP: the profile history retains the Admin and reason, but not the erased name.)
 * [x] refuses_what_it_cannot_read_as_json
 * ~~is_not_on_the_internal_router~~ (No private API router in Laravel Rust.)
 
@@ -106,18 +106,18 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
-* [ ] deleting_a_park_removes_it_and_erases_its_revisions
-* [ ] review_lists_leave_out_erased_pending_and_accepted_revisions
-* [ ] deleting_a_removed_park_keeps_its_removal
-* [ ] deleting_a_pending_park_rejects_it
-* [ ] deleting_twice_keeps_the_first_erasure
-* [ ] only_admins_delete
-* [ ] a_reason_is_kept_on_the_creation
-* [ ] a_reason_too_long_or_misplaced_is_refused
-* [ ] a_banned_admin_is_refused
-* [ ] an_unknown_park_is_refused
-* [ ] there_is_no_http_route_for_delete
-* [ ] the_binary_deletes
+* [x] deleting_a_park_removes_it_and_erases_its_revisions (Playwright runs the real `delete-park` binary and checks the Rejected card has no payload; Rust also checks stored payloads.)
+* [x] review_lists_leave_out_erased_pending_and_accepted_revisions (Rust HTTP: erased Pending creation leaves Pending; erased Accepted edit leaves Recent.)
+* [x] deleting_a_removed_park_keeps_its_removal (Laravel Rust coverage in `tests/review.rs`.)
+* [x] deleting_a_pending_park_rejects_it (Rust HTTP: CLI erases a Pending creation, which becomes Rejected and stays non-public.)
+* [x] deleting_twice_keeps_the_first_erasure (Rust HTTP: a repeat CLI Delete leaves the first reason and removal.)
+* [x] only_admins_delete (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_reason_is_kept_on_the_creation (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_reason_too_long_or_misplaced_is_refused (Rust CLI rejects a reason longer than 500 characters; Laravel parses the reason flag.)
+* ~~a_banned_admin_is_refused~~ (Moderation, #173, introduces ban enforcement, including at Admin boundaries.)
+* [x] an_unknown_park_is_refused (Laravel Rust coverage in `tests/review.rs`.)
+* [x] there_is_no_http_route_for_delete (Rust HTTP checks the apparent deletion path returns 404.)
+* [x] the_binary_deletes (Playwright invokes the actual `delete-park` binary.)
 
 ### `apps/api/tests/health.rs`
 
@@ -132,30 +132,32 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/api/tests/leaving_review.rs`
 
-* [ ] a_contributor_passes_review_on_the_accept_that_reaches_the_threshold
-* [ ] rejections_by_others_cancel_accepts
-* [ ] withdrawn_revisions_count_for_neither_side
-* [ ] revisions_pending_when_a_contributor_passes_stay_pending
-* [ ] a_later_rejection_does_not_demote_a_contributor
-* [ ] changing_the_threshold_changes_no_one_s_standing
-* [ ] the_threshold_defaults_to_ten
+Automatic passing and Review queue standing belong to #172. Manual Promote, Demote and moderation views remain with Moderation (#173).
+
+* [x] a_contributor_passes_review_on_the_accept_that_reaches_the_threshold (Rust HTTP checks standing after each Acceptance.)
+* [x] rejections_by_others_cancel_accepts (Rust HTTP needs an extra Acceptance to offset a Rejection.)
+* [x] withdrawn_revisions_count_for_neither_side (Rust HTTP reaches the threshold despite a Withdrawal.)
+* [x] revisions_pending_when_a_contributor_passes_stay_pending (Rust HTTP checks an outstanding Pending Revision after passing.)
+* [x] a_later_rejection_does_not_demote_a_contributor (Rust HTTP checks standing and a subsequent live save after Rejection.)
+* [x] changing_the_threshold_changes_no_one_s_standing (Rust HTTP checks a Contributor with existing Accepted work still saves as Pending at a lowered threshold until the next Acceptance.)
+* [x] the_threshold_defaults_to_ten (Rust HTTP checks the default threshold against net Accepted Revisions.)
 * [ ] a_moderator_or_admin_promotes_a_contributor_whose_pending_revisions_stay_pending
 * [ ] promoting_again_keeps_when_they_first_passed
 * [ ] a_moderator_or_admin_demotes_a_contributor
 * [ ] a_demoted_contributor_passes_again_on_reaching_the_threshold
 * [ ] only_moderators_and_admins_promote_or_demote
 * [ ] promoting_or_demoting_no_one_is_not_found
-* [ ] the_queue_says_whether_each_contributor_is_in_review
+* [x] the_queue_says_whether_each_contributor_is_in_review (Rust HTTP checks standing before and after passing.)
 * [ ] moderation_says_whether_a_contributor_is_in_review
 
 ### `apps/api/tests/my_revisions.rs`
 
-* [ ] lists_only_the_callers_revisions_newest_first
-* [ ] shows_each_state_with_its_reason_and_superseded_fields
-* [ ] filters_by_record_and_by_state
-* [ ] pages_by_cursor
-* [ ] refuses_what_it_cannot_read
-* [ ] needs_an_onboarded_contributor
+* [x] lists_only_the_callers_revisions_newest_first (Rust Settings HTTP filter test.)
+* [x] shows_each_state_with_its_reason_and_superseded_fields (Rust Settings HTTP assertions for Pending, Accepted, superseded and Rejected with reason.)
+* [x] filters_by_record_and_by_state (Rust Settings HTTP filter test.)
+* [x] pages_by_cursor (Rust Settings HTTP follows a cursor with both filters preserved.)
+* ~~refuses_what_it_cannot_read~~ (The private API's adjustable limit and JSON errors are gone; the Settings HTTP test verifies invalid state, record and cursor filters return 400.)
+* ~~needs_an_onboarded_contributor~~ (No private API; Settings is also used before Onboarding and simply does not list Revisions until the account is a Contributor.)
 
 ### `apps/api/tests/name_constraints.rs`
 
@@ -181,16 +183,16 @@ Owned by Review (#172), which ports Admin Park erasure. Not account deletion.
 
 ### `apps/api/tests/park_revisions.rs`
 
-Review state, rejection, removal and erasure cases remain with Review (#172), which adds those states to Park saves.
+Review (#172) adds state, Rejection, Removal and erasure to Park history.
 
-* [x] lists_a_parks_revisions_newest_first_pending_ones_too (Accepted saves in `tests/park_saves.rs`; Pending remains for #172)
+* [x] lists_a_parks_revisions_newest_first_pending_ones_too (Accepted saves in `tests/park_saves.rs`; Pending history in `tests/review.rs`.)
 * [x] pages_by_cursor_and_stays_the_same_while_revisions_land
-* [ ] withdrawn_only_when_its_author_rejected_it_while_pending
-* [ ] not_withdrawn_when_rejected_with_its_record
-* [ ] shows_fields_superseded_on_accepting
-* [ ] a_removed_parks_history_still_answers
-* [ ] a_deleted_parks_history_shows_who_erased_it_and_nothing_erased
-* [x] an_id_never_public_is_not_found (unknown IDs; Pending creation remains for #172)
+* [x] withdrawn_only_when_its_author_rejected_it_while_pending (Rust HTTP checks explicit withdrawal in Park history and own Accepted rejection in Settings.)
+* [x] not_withdrawn_when_rejected_with_its_record (Rust HTTP checks public Park history after Removal.)
+* [x] shows_fields_superseded_on_accepting (Rust HTTP checks the shared Park Revision response.)
+* [x] a_removed_parks_history_still_answers (Rust HTTP requests Park history after the creation's Rejection.)
+* [x] a_deleted_parks_history_shows_who_erased_it_and_nothing_erased (Rust HTTP checks the eraser, missing name and stored empty payload.)
+* [x] an_id_never_public_is_not_found (Unknown IDs in the Park save suite; Pending and erased never-public creations in `tests/review.rs`.)
 * [x] refuses_what_it_cannot_read_as_json
 * ~~is_not_on_the_internal_router~~ (no internal router, ADR 0014)
 
@@ -287,12 +289,12 @@ Review state, rejection, removal and erasure cases remain with Review (#172), wh
 
 ### `apps/api/tests/parks_pending.rs`
 
-* [ ] a_creation_in_review_writes_only_its_revision
-* [ ] a_pending_creation_holds_its_park_and_area_ids_which_are_not_found
-* [ ] an_update_in_review_leaves_the_public_park_and_list_as_they_were
-* [ ] a_pending_update_holds_its_changes_against_the_accepted_park
-* [ ] a_pending_save_is_validated_in_full
-* [ ] saves_by_contributors_past_review_and_the_system_go_live
+* [x] a_creation_in_review_writes_only_its_revision (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_pending_creation_holds_its_park_and_area_ids_which_are_not_found (Rust HTTP verifies a Pending creation is not found and later publishes the same Area ID.)
+* [x] an_update_in_review_leaves_the_public_park_and_list_as_they_were (Rust HTTP asserts the Park sheet, list and Change Feed did not change.)
+* [x] a_pending_update_holds_its_changes_against_the_accepted_park (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_pending_save_is_validated_in_full (Rust HTTP rejects an invalid Area on a Pending creation before writing a Revision.)
+* [x] saves_by_contributors_past_review_and_the_system_go_live (Rust Review fixtures for passed Contributors and `tests/park_saves.rs` for system CLI writes.)
 
 ### `apps/api/tests/parks_status_history.rs`
 
@@ -339,95 +341,95 @@ Review state, rejection, removal and erasure cases remain with Review (#172), wh
 
 ### `apps/api/tests/recent.rs`
 
-* [ ] lists_accepted_revisions_newest_accepted_first
-* [ ] shows_fields_superseded_when_accepted
-* [ ] pages_newest_first
-* [ ] is_for_trusted_contributors_and_above
-* [ ] refuses_a_cursor_that_isnt_an_accepted_revision
-* [ ] says_whose_contributor_has_no_account
+* [x] lists_accepted_revisions_newest_accepted_first (Rust Review tab HTTP test.)
+* [x] shows_fields_superseded_when_accepted (Rust HTTP checks stored superseded fields in Settings.)
+* [x] pages_newest_first (Rust Review tab HTTP test.)
+* [x] is_for_trusted_contributors_and_above (Rust Review tab HTTP test.)
+* [x] refuses_a_cursor_that_isnt_an_accepted_revision (Rust HTTP refuses a Pending Revision and an unknown ID as Recent cursors.)
+* ~~says_whose_contributor_has_no_account~~ (Used to decide whether Demote is available; that control belongs to Moderation, #173.)
 
 ### `apps/api/tests/reject.rs`
 
-* [ ] rejecting_an_accepted_revision_sets_its_fields_back_and_writes_a_change
-* [ ] rejecting_an_accepted_revision_leaves_fields_changed_since
-* [ ] fields_superseded_when_accepted_are_not_set_back
-* [ ] a_revision_whose_every_field_changed_since_is_rejected_changing_nothing
-* [ ] only_trusted_contributors_and_above_reject_accepted_revisions_their_own_too
-* [ ] concurrent_rejections_of_an_accepted_revision_set_it_back_once
-* [ ] fields_a_rejection_left_as_they_are_dont_count_as_changed_since
-* [ ] rejecting_ones_own_accepted_revision_is_not_withdrawing_it
+* [x] rejecting_an_accepted_revision_sets_its_fields_back_and_writes_a_change (Laravel Rust coverage in `tests/review.rs`.)
+* [x] rejecting_an_accepted_revision_leaves_fields_changed_since (Laravel Rust coverage in `tests/review.rs`.)
+* [x] fields_superseded_when_accepted_are_not_set_back (Rust HTTP verifies rejecting a fully superseded edit changes neither its Country nor the Change Feed.)
+* [x] a_revision_whose_every_field_changed_since_is_rejected_changing_nothing (Rust HTTP checks the unchanged Country and Change Feed count when the only field was kept.)
+* [x] only_trusted_contributors_and_above_reject_accepted_revisions_their_own_too (Rust HTTP denies a Contributor and lets a Trusted Contributor reject their own Accepted edit.)
+* [x] concurrent_rejections_of_an_accepted_revision_set_it_back_once (Playwright submits two Rejections with independent HTTP requests and checks the final Country.)
+* [x] fields_a_rejection_left_as_they_are_dont_count_as_changed_since (Rust HTTP accepts a Pending Country edit after a prior Rejection omitted Country.)
+* [x] rejecting_ones_own_accepted_revision_is_not_withdrawing_it (Laravel Rust coverage in `tests/review.rs`.)
 
 ### `apps/api/tests/rejected.rs`
 
-* [ ] lists_rejected_revisions_newest_rejected_first
-* [ ] shows_fields_kept_when_rejected
-* [ ] leaves_out_withdrawals
-* [ ] pages_newest_first
-* [ ] lists_erased_revisions_with_the_deletes_reason
-* [ ] names_a_deleted_rejecter_as_deleted
-* [ ] is_for_trusted_contributors_and_above
-* [ ] refuses_a_cursor_that_isnt_a_listed_rejected_revision
-* [ ] names_every_state_when_refusing_another
+* [x] lists_rejected_revisions_newest_rejected_first (Rust Review tab HTTP test.)
+* [x] shows_fields_kept_when_rejected (Laravel Rust coverage in `tests/review.rs`.)
+* [x] leaves_out_withdrawals (Laravel Rust coverage in `tests/review.rs`.)
+* [x] pages_newest_first (Rust Review tab HTTP test.)
+* [x] lists_erased_revisions_with_the_deletes_reason (Laravel Rust coverage in `tests/review.rs`.)
+* [x] names_a_deleted_rejecter_as_deleted (Rust HTTP checks the Rejected tab uses the rejecter's anonymised username after account deletion.)
+* [x] is_for_trusted_contributors_and_above (Rust Review tab HTTP test.)
+* [x] refuses_a_cursor_that_isnt_a_listed_rejected_revision (Rust HTTP rejects Pending, withdrawn and unknown cursors for the Rejected tab.)
+* ~~names_every_state_when_refusing_another~~ (No private API or state error body; Laravel Review validates the tab and cursor with HTTP 400.)
 
 ### `apps/api/tests/removed.rs`
 
-* [ ] rejecting_an_accepted_creation_removes_the_park_and_writes_a_change
-* [ ] only_moderators_and_admins_reject_an_accepted_creation
-* [ ] a_removed_park_answers_410_with_when_it_was_removed
-* [ ] an_id_never_public_answers_404
-* [ ] removed_parks_are_not_listed
-* [ ] a_removed_park_is_not_updated
-* [ ] a_pending_revision_of_a_removed_park_is_not_accepted
-* [ ] removing_a_park_rejects_its_pending_revisions
-* [ ] pending_revisions_rejected_with_a_removal_dont_count_against_their_contributors
-* [ ] a_later_revision_of_a_removed_park_is_not_rejected
-* [ ] a_removed_creation_is_not_rejected_again
-* [ ] the_public_spec_describes_the_410
-* [ ] an_accept_racing_a_removal_finds_its_revision_rejected
+* [x] rejecting_an_accepted_creation_removes_the_park_and_writes_a_change (Rust HTTP checks Gone and counts the Removal's Change Feed entry.)
+* [x] only_moderators_and_admins_reject_an_accepted_creation (Rust HTTP denies Trusted and allows Moderator and Admin.)
+* [x] a_removed_park_answers_410_with_when_it_was_removed (Laravel Rust coverage in `tests/review.rs`.)
+* [x] an_id_never_public_answers_404 (Laravel Rust coverage in `tests/review.rs`.)
+* [x] removed_parks_are_not_listed (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_removed_park_is_not_updated (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_pending_revision_of_a_removed_park_is_not_accepted (Laravel Rust coverage in `tests/review.rs`.)
+* [x] removing_a_park_rejects_its_pending_revisions (Laravel Rust coverage in `tests/review.rs`.)
+* [x] pending_revisions_rejected_with_a_removal_dont_count_against_their_contributors (Rust HTTP checks the next card's counts after Withdrawal and Removal.)
+* [x] a_later_revision_of_a_removed_park_is_not_rejected (Rust HTTP sees a conflict rejecting a later Accepted edit after Removal.)
+* [x] a_removed_creation_is_not_rejected_again (Laravel Rust coverage in `tests/review.rs`.)
+* [x] the_public_spec_describes_the_410 (Rust `tests/openapi.rs` checks the published response.)
+* [x] an_accept_racing_a_removal_finds_its_revision_rejected (Rust HTTP concurrency test holds the Park row while Removal and Accept compete.)
 
 ### `apps/api/tests/removed_pending_migration.rs`
 
-* [ ] rejects_pending_revisions_of_removed_parks_as_at_their_removal
+* ~~rejects_pending_revisions_of_removed_parks_as_at_their_removal~~ (Legacy data migration; the Laravel Rust app rejects Pending Revisions in the removal transaction.)
 
 ### `apps/api/tests/review.rs`
 
-* [ ] the_queue_lists_pending_revisions_oldest_first_with_all_a_reviewer_needs
-* [ ] the_queue_says_which_fields_accepting_would_skip
-* [ ] the_queue_shows_list_changes_entry_by_entry
-* [ ] the_queue_counts_each_contributors_accepted_and_rejected_revisions
-* [ ] the_queue_pages_oldest_first
-* [ ] the_queue_is_for_trusted_contributors_and_above
-* [ ] the_queue_needs_a_state_it_knows
-* [ ] accepting_applies_the_revision_and_writes_a_change
-* [ ] admins_accept_too
-* [ ] fields_changed_since_are_superseded_and_left_alone
-* [ ] a_list_changed_anywhere_since_is_superseded_whole
-* [ ] a_revision_with_every_field_superseded_is_accepted_changing_nothing
-* [ ] accepting_a_pending_creation_makes_the_park_with_its_ids
-* [ ] nobody_accepts_their_own_revision
-* [ ] only_moderators_and_admins_accept
-* [ ] only_pending_revisions_are_accepted
-* [ ] concurrent_accepts_apply_once
-* [ ] an_accepted_revision_shows_as_accepted_to_its_author_with_superseded_fields
-* [ ] your_contributor_says_your_role
-* [ ] a_trusted_contributor_rejects_a_pending_revision_with_a_reason
-* [ ] a_contributor_withdraws_their_own_pending_revision
-* [ ] moderators_and_admins_reject_too
-* [ ] only_trusted_contributors_and_above_reject_others_revisions
-* [ ] a_rejected_revision_is_not_rejected_again
-* [ ] a_concurrent_accept_and_reject_leave_it_rejected_and_the_park_as_it_was
-* [ ] a_blank_reason_is_no_reason
-* [ ] a_reason_is_at_most_500_characters
+* [x] the_queue_lists_pending_revisions_oldest_first_with_all_a_reviewer_needs (Rust Review tab HTTP paging plus Playwright Pending comparison.)
+* [x] the_queue_says_which_fields_accepting_would_skip (Laravel Rust coverage in `tests/review.rs`.)
+* [x] the_queue_shows_list_changes_entry_by_entry (Rust HTTP checks individual Area change and current Area values.)
+* [x] the_queue_counts_each_contributors_accepted_and_rejected_revisions (Rust HTTP checks positive totals and exclusion of withdrawals and collateral rejections.)
+* [x] the_queue_pages_oldest_first (Rust Review tab HTTP test.)
+* [x] the_queue_is_for_trusted_contributors_and_above (Laravel Rust coverage in `tests/review.rs`.)
+* [x] the_queue_needs_a_state_it_knows (Rust HTTP rejects an invalid tab.)
+* [x] accepting_applies_the_revision_and_writes_a_change (Rust HTTP checks the accepted Area and one Change Feed row.)
+* [x] admins_accept_too (Laravel Rust coverage in `tests/review.rs`.)
+* [x] fields_changed_since_are_superseded_and_left_alone (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_list_changed_anywhere_since_is_superseded_whole (Rust HTTP changes one Area then verifies Acceptance skips a proposal modifying another Area.)
+* [x] a_revision_with_every_field_superseded_is_accepted_changing_nothing (Rust HTTP checks unchanged Country and Change Feed count.)
+* [x] accepting_a_pending_creation_makes_the_park_with_its_ids (Laravel Rust coverage in `tests/review.rs`.)
+* [x] nobody_accepts_their_own_revision (Laravel Rust coverage in `tests/review.rs`.)
+* [x] only_moderators_and_admins_accept (Laravel Rust coverage in `tests/review.rs`.)
+* [x] only_pending_revisions_are_accepted (Laravel Rust coverage in `tests/review.rs`.)
+* [x] concurrent_accepts_apply_once (Playwright sends parallel Accept forms and checks one success and one conflict.)
+* [x] an_accepted_revision_shows_as_accepted_to_its_author_with_superseded_fields (Laravel Rust coverage in `tests/review.rs`.)
+* ~~your_contributor_says_your_role~~ (No private self-profile endpoint; Laravel derives permissions directly from the signed-in user's role.)
+* [x] a_trusted_contributor_rejects_a_pending_revision_with_a_reason (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_contributor_withdraws_their_own_pending_revision (Laravel Rust coverage in `tests/review.rs`.)
+* [x] moderators_and_admins_reject_too (Rust HTTP, including Admin Removal and Moderator Rejection.)
+* [x] only_trusted_contributors_and_above_reject_others_revisions (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_rejected_revision_is_not_rejected_again (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_concurrent_accept_and_reject_leave_it_rejected_and_the_park_as_it_was (Playwright races Accept and Reject via HTTP and checks the result and public Country.)
+* [x] a_blank_reason_is_no_reason (Laravel Rust coverage in `tests/review.rs`.)
+* [x] a_reason_is_at_most_500_characters (Laravel Rust coverage in `tests/review.rs`.)
 
 ### `apps/api/tests/review_passed_migration.rs`
 
-* [ ] passes_every_contributor_in_review_and_keeps_when_others_passed
+* ~~passes_every_contributor_in_review_and_keeps_when_others_passed~~ (Legacy data migration; the Laravel Rust migration initialises standing for existing onboarded Contributors.)
 
 ### `apps/api/tests/revision_review_states.rs`
 
-* [ ] allowed_states_are_stored
-* [ ] other_states_are_refused
-* [ ] each_revision_has_its_state
+* [x] allowed_states_are_stored (Rust HTTP and database tests cover Pending, automatic and reviewed acceptance, rejection, erasure and transition metadata.)
+* [x] other_states_are_refused (Rust PostgreSQL constraint test.)
+* [x] each_revision_has_its_state (Rust HTTP exercises the generated state.)
 
 ### `apps/api/tests/role_changed_migration.rs`
 
@@ -582,34 +584,34 @@ Status, Areas and whole-history editing cases are covered by the Park sections H
 
 ### `apps/website/src/lib/review.test.ts`
 
-* [ ] counts Accepted and Rejected Revisions
-* [ ] gives each changed value's before, proposed and current, in the sheet's order, by their names
-* [ ] gives history changes entry by entry, with the history as it is now and whether Accepting would skip it
-* [ ] gives Areas by name, and Name History with when each name was first used
-* [ ] has nothing current for a creation, whose record has no current values yet
-* [ ] takes whether a field changed since from the API, which knows of a value changed and changed back
-* [ ] takes whether Rejecting would leave a field from those kept, and those never applied as Superseded
-* [ ] takes whether a field was left from those kept when Rejected, and those never applied as Superseded
-* [ ] is true only when every field a Revision changes would be skipped
+* ~~counts Accepted and Rejected Revisions~~ (Moved from a client calculation to the Laravel HTTP Review resource; the React card renders the server counts.)
+* [x] gives each changed value's before, proposed and current, in the sheet's order, by their names (Vitest Review field order and labels.)
+* [x] gives history changes entry by entry, with the history as it is now and whether Accepting would skip it (Vitest Review history comparison and Rust HTTP skipped fields.)
+* [x] gives Areas by name, and Name History with when each name was first used (Vitest `review.test.ts`.)
+* [x] has nothing current for a creation, whose record has no current values yet (Vitest `review.test.ts`.)
+* ~~takes whether a field changed since from the API, which knows of a value changed and changed back~~ (Moved to the Rust Review HTTP test that changes Country back and still finds it skipped.)
+* ~~takes whether Rejecting would leave a field from those kept, and those never applied as Superseded~~ (No private API response or frontend preview calculator; the Laravel Review resource supplies the skipped fields directly.)
+* ~~takes whether a field was left from those kept when Rejected, and those never applied as Superseded~~ (The Rust Review HTTP tests read the stored kept and superseded fields; React renders the fields returned by Laravel.)
+* ~~is true only when every field a Revision changes would be skipped~~ (No frontend boolean or special all-skipped mode; Rust HTTP coverage verifies a fully superseded Accept leaves the Park and Change Feed unchanged.)
 
 ### `apps/website/src/lib/revisions.test.ts`
 
 Pending, acceptance, superseded fields and rejection/removal/erasure messages remain with Review (#172); record labels used in profile history remain with Contributor profiles (#171).
 
-* [ ] names a Rejection by its own author "Withdrawn"
-* [ ] says nothing with nothing Pending
-* [ ] counts the changes awaiting review, so a second save changes what it says
-* [ ] says nothing when every field was applied
-* [ ] names the fields not applied, as the sheet names them
-* [ ] shows a field it doesn’t know as the API names it
-* [ ] says nothing when every field was set back
-* [ ] names the fields left as they are, as the sheet names them
-* [ ] says the day it was Accepted, in UTC
+* ~~names a Rejection by its own author "Withdrawn"~~ (Moved to Playwright in the Settings withdrawal flow.)
+* ~~says nothing with nothing Pending~~ (No client-side Pending notice calculator; the Park page shows the notice only for a positive count from Laravel.)
+* ~~counts the changes awaiting review, so a second save changes what it says~~ (Moved to Playwright, which saves twice and checks the Park's pending notice.)
+* ~~says nothing when every field was applied~~ (No separate helper; the views render the server's superseded fields only when non-empty.)
+* ~~names the fields not applied, as the sheet names them~~ (Shared Review field labels replace the old string helper; Vitest covers comparison field names.)
+* ~~shows a field it doesn’t know as the API names it~~ (No private API field translation; the Settings rendering uses the unchanged field name as a fallback.)
+* ~~says nothing when every field was set back~~ (The dedicated legacy sentence was replaced by per-field annotations and no annotation when the server returns no kept fields.)
+* ~~names the fields left as they are, as the sheet names them~~ (Moved to Laravel HTTP coverage of kept fields, with per-field annotations in Review.)
+* ~~says the day it was Accepted, in UTC~~ (Review uses `dayOf`, the same UTC formatter used by `savedOn`; no separate acceptance formatter.)
 * [x] says the day it was saved, in UTC, so the server and the browser agree
-* [ ] says the day, in UTC, to follow who did something
+* ~~says the day, in UTC, to follow who did something~~ (Review uses the shared UTC date formatter next to the reviewer link; no separate formatting helper.)
 * [x] names its record as it is now (the Revision API supplies the current name; covered in `tests/park_saves.rs`)
-* [ ] says the record was removed when it has no name
-* [ ] says the record was deleted once its content is erased
+* ~~says the record was removed when it has no name~~ (Review uses a Removed Park label and Park HTTP coverage verifies the dedicated Removed page.)
+* ~~says the record was deleted once its content is erased~~ (Moved to the Playwright Admin Delete card test.)
 
 ### `apps/website/src/lib/source-code.test.ts`
 
@@ -652,8 +654,8 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] is the username's first letter, capitalised (Vitest.)
 * [x] falls back to the email before onboarding, or when the API cannot say (Vitest for pre-Onboarding; no private API fallback remains.)
 * [x] keeps a character outside the BMP whole (Vitest.)
-* [ ] let Trusted Contributors and above review, and only Moderators and Admins Accept (#172)
-* [ ] are false signed out, before onboarding, or when the internal API can't say (#172)
+* ~~let Trusted Contributors and above review, and only Moderators and Admins Accept (#172)~~ (Moved to Review role gating in `tests/review.rs` and Playwright.)
+* ~~are false signed out, before onboarding, or when the internal API can't say (#172)~~ (Permissions are read from the Laravel session; there is no failed private self-profile request to simulate.)
 
 ## Pages (Playwright + axe) (207)
 
@@ -759,8 +761,8 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] a profile names a role above Contributor
 * [x] an unknown username shows the not found page
 * [x] authors in a Park’s history link to their profiles
-* [ ] usernames in the review queue link to their profiles (Review, #172)
-* [ ] Your Revisions links to your own profile (Review, #172)
+* [x] usernames in the review queue link to their profiles (Review, #172) (Playwright Review card author link.)
+* ~~Your Revisions links to your own profile (Review, #172)~~ (Your Revisions lives in Settings; the account menu is the supported path to Your profile, covered by the adjacent Playwright case.)
 * [x] the account menu links to your own profile
 * [x] a profile with a role and Revisions passes axe
 * [x] the account menu with Your profile passes axe
@@ -783,7 +785,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/park-editing.spec.ts`
 
-* [x] a Contributor past review creates a Park and lands on its page (all saves are live until #172)
+* [x] a Contributor past review creates a Park and lands on its page (Playwright editor has passed Review.)
 * [x] a blank name and a missing Country show errors beside them
 * [x] "It was renamed" adds a Name History entry, prefilled with the current name
 * [x] "Fix a mistake" corrects the last Name History entry
@@ -797,7 +799,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/park-history.spec.ts`
 
-* [x] a Park’s sheet lists its Revisions, newest first, with who, when, state and any reason (Accepted only; rejection reasons remain for #172)
+* [x] a Park’s sheet lists its Revisions, newest first, with who, when, state and any reason (Playwright history and Rust Review HTTP states.)
 * [x] the Revisions section passes axe
 
 ### `apps/website/e2e/park-sections-editing.spec.ts`
@@ -846,37 +848,37 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/pending-revisions.spec.ts`
 
-* [ ] a save in review says it awaits review, on the sheet, and changes nothing anyone sees
-* [ ] a Park created in review waits in Your Revisions (Review, #172)
-* [ ] a Contributor withdraws a Pending Revision from Your Revisions (Review, #172)
-* [ ] Your Revisions shows each save, newest first, with its state (Review, #172)
-* [ ] the sheet notice and Your Revisions pass axe (Review, #172)
+* [x] a save in review says it awaits review, on the sheet, and changes nothing anyone sees (Playwright `e2e/review.spec.ts`.)
+* [x] a Park created in review waits in Your Revisions (Playwright `e2e/review.spec.ts`.)
+* [x] a Contributor withdraws a Pending Revision from Your Revisions (Playwright `e2e/review.spec.ts`.)
+* [x] Your Revisions shows each save, newest first, with its state (Playwright `e2e/review.spec.ts`.)
+* [x] the sheet notice and Your Revisions pass axe (Playwright in light and dark.)
 
 ### `apps/website/e2e/review-standing.spec.ts`
 
-* [ ] a Moderator promotes a Contributor from their profile, whose next save goes live, then Demotes them, whose next is Pending
-* [ ] an Admin sees Promote on a profile in review, but not on their own; a reader and a Contributor see neither
-* [ ] a profile’s Demote dialog passes axe
+* ~~a Moderator promotes a Contributor from their profile, whose next save goes live, then Demotes them, whose next is Pending~~ (Manual standing changes belong to Moderation, #173.)
+* ~~an Admin sees Promote on a profile in review, but not on their own; a reader and a Contributor see neither~~ (Promote visibility belongs to Moderation, #173.)
+* ~~a profile’s Demote dialog passes axe~~ (Demote dialog belongs to Moderation, #173.)
 
 ### `apps/website/e2e/review.spec.ts`
 
-* [ ] Review is linked only for Trusted Contributors and above, who see Pending Revisions without Accept
-* [ ] a Moderator sees an edit before, proposed and now, and Accepts it, skipping a field changed since
-* [ ] Accepting a new Park makes it public
-* [ ] a Trusted Contributor Rejects a Pending Revision with a reason, which its author sees
-* [ ] a Moderator can’t Accept their own Revision, but can Withdraw it
-* [ ] the Recent tab lists Accepted edits, and Rejecting one sets it back
-* [ ] a Moderator Rejecting an Accepted creation removes the Park, whose page says so
-* [ ] removing a Park Rejects its Pending Revisions with it, leaving none to review
-* [ ] Rejecting an Accepted edit leaves a field changed since
-* [ ] a Moderator Rejects then Demotes a Contributor from Recent, so their next save is Pending
-* [ ] a Moderator isn’t offered Demote on their own Revision
-* [ ] a Revision Accepted from Pending shows on Recent, ready to Reject
-* [ ] a Moderator promotes a Contributor, whose Pending Revisions stay Pending while their next save goes live
-* [ ] a Moderator isn’t offered Promote on their own Revision
-* [ ] the Rejected tab lists Rejections, by whom, when and why, offering nothing to do
-* [ ] a Park Deleted by an Admin is on the Rejected tab as Deleted, with its reason and no changes
-* [ ] the Pending, Recent and Rejected tabs pass axe and never scroll sideways
+* [x] Review is linked only for Trusted Contributors and above, who see Pending Revisions without Accept (Playwright covers the ordinary Contributor's hidden link, Moderator link, and Trusted Contributor's missing Accept control.)
+* ~~a Moderator sees an edit before, proposed and now, and Accepts it, skipping a field changed since~~ (Moved to the Rust skipped-fields HTTP test and the Vitest comparison; Playwright covers the Review comparison layout.)
+* [x] Accepting a new Park makes it public (Playwright `e2e/review.spec.ts`.)
+* [x] a Trusted Contributor Rejects a Pending Revision with a reason, which its author sees (Playwright `e2e/review.spec.ts`.)
+* ~~a Moderator can’t Accept their own Revision, but can Withdraw it~~ (Moved to the Rust role and ownership assertions and Playwright withdrawal flow.)
+* ~~the Recent tab lists Accepted edits, and Rejecting one sets it back~~ (Moved to Rust HTTP Review ordering and accepted edit rollback.)
+* [x] a Moderator Rejecting an Accepted creation removes the Park, whose page says so (Playwright `e2e/review.spec.ts`.)
+* ~~removing a Park Rejects its Pending Revisions with it, leaving none to review~~ (Moved to Rust HTTP Removal test; the Playwright flow checks the Removed Park page.)
+* ~~Rejecting an Accepted edit leaves a field changed since~~ (Moved to the Rust HTTP kept-fields case.)
+* ~~a Moderator Rejects then Demotes a Contributor from Recent, so their next save is Pending~~ (Demote from Recent belongs to Moderation, #173; Rejection is covered separately.)
+* ~~a Moderator isn’t offered Demote on their own Revision~~ (Demote permissions belong to Moderation, #173.)
+* [x] a Revision Accepted from Pending shows on Recent, ready to Reject (Playwright `e2e/review.spec.ts`.)
+* ~~a Moderator promotes a Contributor, whose Pending Revisions stay Pending while their next save goes live~~ (Manual Promote belongs to Moderation, #173.)
+* ~~a Moderator isn’t offered Promote on their own Revision~~ (Promote permissions belong to Moderation, #173.)
+* [x] the Rejected tab lists Rejections, by whom, when and why, offering nothing to do (Playwright checks the Rejected card and reason, with no action controls.)
+* [x] a Park Deleted by an Admin is on the Rejected tab as Deleted, with its reason and no changes (Playwright Admin Delete using the real CLI.)
+* [x] the Pending, Recent and Rejected tabs pass axe and never scroll sideways (Playwright checks all three tabs with axe and a 320px viewport.)
 
 ### `apps/website/e2e/roles.spec.ts`
 

@@ -130,6 +130,7 @@ pub enum ParkSave {
 
 pub enum ParkSaveResult {
     Saved(Park),
+    Pending,
     NotFound,
     Stale,
     Unchanged,
@@ -166,7 +167,7 @@ impl Park {
         edit: ParkSave,
     ) -> laravel::Result<ParkSaveResult> {
         db::transaction(async move |_| {
-            if let Some(contributor_id) = contributor_id {
+            let pending = if let Some(contributor_id) = contributor_id {
                 let author = User::query()
                     .filter(User::id.eq(contributor_id))
                     .filter(User::email.is_not_null() & User::terms_accepted_at.is_not_null())
@@ -179,7 +180,10 @@ impl Park {
                 if crate::http::handlers::onboarding::needs_terms(&author) {
                     return Ok(ParkSaveResult::TermsOutdated);
                 }
-            }
+                author.review_passed_at.is_none()
+            } else {
+                false
+            };
             let park = if let Some((id, version)) = target {
                 let Some(park) = Park::query()
                     .filter(Park::id.eq(id))
@@ -316,68 +320,89 @@ impl Park {
                 contributor_id,
                 changes: Json(changes),
                 schema_version: ParkChanges::SCHEMA_VERSION,
-                accepted_at: laravel::now(),
+                accepted_at: (!pending).then(laravel::now),
             })
             .await?;
+            if pending {
+                return Ok(ParkSaveResult::Pending);
+            }
 
-            let park = if let Some(mut park) = park {
-                let version = park.version + 1;
-                update!(park {
-                    name,
-                    country,
-                    version
-                })
-                .await?;
-                park
-            } else {
-                create!(Park { id, name, country }).await?
-            };
-            if let Some(names) = names {
-                ParkNameHistory::query()
-                    .filter(ParkNameHistory::park_id.eq(id))
-                    .delete()
-                    .await?;
-                for (position, entry) in names.into_iter().enumerate() {
-                    let (first_used_date, first_used_precision) =
-                        entry.first_used.map(PartialDate::to_stored).unzip();
-                    create!(ParkNameHistory {
-                        park_id: id,
-                        position: position as i32,
-                        name: entry.name,
-                        first_used_date,
-                        first_used_precision,
-                    })
-                    .await?;
-                }
-            }
-            if let Some(statuses) = statuses {
-                ParkStatusHistory::query()
-                    .filter(ParkStatusHistory::park_id.eq(id))
-                    .delete()
-                    .await?;
-                for (position, entry) in statuses.into_iter().enumerate() {
-                    let (began_date, began_precision) =
-                        entry.began.map(PartialDate::to_stored).unzip();
-                    create!(ParkStatusHistory {
-                        park_id: id,
-                        position: position as i32,
-                        status: entry.status,
-                        began_date,
-                        began_precision,
-                    })
-                    .await?;
-                }
-            }
-            if let Some(areas) = areas {
-                write_areas(id, areas).await?;
-            }
-            db::query!("INSERT INTO changes (record_type, record_id) VALUES ('park', {id})")
-                .statement()
-                .await?;
+            let park =
+                Self::write_revision(id, park, name, country, names, statuses, areas).await?;
             Ok(ParkSaveResult::Saved(park))
         })
         .await
     }
+
+    pub(super) async fn write_revision(
+        id: Uuid,
+        park: Option<Park>,
+        name: String,
+        country: String,
+        names: Option<Vec<NameHistoryEntry>>,
+        statuses: Option<Vec<StatusHistoryEntry>>,
+        areas: Option<AreasChange>,
+    ) -> laravel::Result<Park> {
+        let park = if let Some(mut park) = park {
+            let version = park.version + 1;
+            update!(park {
+                name,
+                country,
+                version
+            })
+            .await?;
+            park
+        } else {
+            create!(Park { id, name, country }).await?
+        };
+        if let Some(names) = names {
+            ParkNameHistory::query()
+                .filter(ParkNameHistory::park_id.eq(id))
+                .delete()
+                .await?;
+            for (position, entry) in names.into_iter().enumerate() {
+                let (first_used_date, first_used_precision) =
+                    entry.first_used.map(PartialDate::to_stored).unzip();
+                create!(ParkNameHistory {
+                    park_id: id,
+                    position: position as i32,
+                    name: entry.name,
+                    first_used_date,
+                    first_used_precision,
+                })
+                .await?;
+            }
+        }
+        if let Some(statuses) = statuses {
+            ParkStatusHistory::query()
+                .filter(ParkStatusHistory::park_id.eq(id))
+                .delete()
+                .await?;
+            for (position, entry) in statuses.into_iter().enumerate() {
+                let (began_date, began_precision) = entry.began.map(PartialDate::to_stored).unzip();
+                create!(ParkStatusHistory {
+                    park_id: id,
+                    position: position as i32,
+                    status: entry.status,
+                    began_date,
+                    began_precision,
+                })
+                .await?;
+            }
+        }
+        if let Some(areas) = areas {
+            write_areas(id, areas).await?;
+        }
+        record_change(id).await?;
+        Ok(park)
+    }
+}
+
+pub(super) async fn record_change(id: Uuid) -> laravel::Result<()> {
+    db::query!("INSERT INTO changes (record_type, record_id) VALUES ('park', {id})")
+        .statement()
+        .await?;
+    Ok(())
 }
 
 async fn system_contributor() -> laravel::Result<i64> {
@@ -400,7 +425,7 @@ async fn system_contributor() -> laravel::Result<i64> {
     .id)
 }
 
-async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry>> {
+pub(super) async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry>> {
     Ok(ParkNameHistory::query()
         .filter(ParkNameHistory::park_id.eq(id))
         .order_by(ParkNameHistory::position)
@@ -414,7 +439,7 @@ async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry>> {
         .collect())
 }
 
-async fn read_statuses(id: Uuid) -> laravel::Result<Vec<StatusHistoryEntry>> {
+pub(super) async fn read_statuses(id: Uuid) -> laravel::Result<Vec<StatusHistoryEntry>> {
     Ok(ParkStatusHistory::query()
         .filter(ParkStatusHistory::park_id.eq(id))
         .order_by(ParkStatusHistory::position)

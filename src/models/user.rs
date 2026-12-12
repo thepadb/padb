@@ -29,6 +29,7 @@ pub struct User {
     #[default]
     pub role: Role,
     pub joined_at: Option<Timestamp>,
+    pub review_passed_at: Option<Timestamp>,
     pub terms_accepted_at: Option<Timestamp>,
     pub terms_version: Option<String>,
     #[serde(skip)]

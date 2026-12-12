@@ -3,7 +3,7 @@
  * Do not edit manually.
  */
 
-import type { AcceptTermsProps, CheckYourEmailProps, ChoosePasswordProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, NotFoundProps, ParkNewProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, SettingsProps, SharedProps as SharedPropsSchema, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
+import type { AcceptTermsProps, CheckYourEmailProps, ChoosePasswordProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, NotFoundProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ReviewProps, SettingsProps, SharedProps as SharedPropsSchema, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
@@ -25,7 +25,9 @@ export type Pages = {
   NotFound: NotFoundProps
   'Parks/Index': ParksIndexProps
   'Parks/New': ParkNewProps
+  'Parks/Removed': ParkRemovedProps
   'Parks/Show': ParkShowProps
+  Review: ReviewProps
 }
 
 export type PageName = keyof Pages

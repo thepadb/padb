@@ -1,7 +1,16 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Link, router, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
-import { LayoutGridIcon, ListTreeIcon, LogOutIcon, PlusIcon, SettingsIcon, UserIcon, XIcon } from 'lucide-react';
+import {
+    ClipboardCheckIcon,
+    LayoutGridIcon,
+    ListTreeIcon,
+    LogOutIcon,
+    PlusIcon,
+    SettingsIcon,
+    UserIcon,
+    XIcon,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { BrowseTree, BrowseTreePages } from '@/components/browse-tree';
 import { TermsGateProvider } from '@/components/terms-gate';
@@ -35,6 +44,8 @@ export function Shell({ children }: { children: ReactNode }) {
     const parks = page.url.split('?')[0] === '/parks' ? 'page' : undefined;
     const creating = page.url.split('?')[0] === '/parks/new' ? 'page' : undefined;
     const canEdit = !!page.props.viewer?.username;
+    const canReview = !!page.props.viewer?.can_review;
+    const reviewing = page.url.split('?')[0] === '/review' ? 'page' : undefined;
     return (
         <BrowseTreePages firstPage={page.props.tree}>
             <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
@@ -62,6 +73,11 @@ export function Shell({ children }: { children: ReactNode }) {
                                         New Park
                                     </Link>
                                 )}
+                                {canReview && (
+                                    <Link href="/review" className={headerLink} aria-current={reviewing}>
+                                        Review
+                                    </Link>
+                                )}
                             </nav>
                             <Account viewer={page.props.viewer} path={page.url} />
                         </div>
@@ -81,7 +97,7 @@ export function Shell({ children }: { children: ReactNode }) {
                             tabIndex={-1}
                             className="rounded-lg border bg-card px-4 py-5 sm:px-8 sm:py-7"
                         >
-                            <TermsGateProvider key={page.url}>{children}</TermsGateProvider>
+                            <TermsGateProvider key={page.url.split('#')[0]}>{children}</TermsGateProvider>
                         </main>
                     </div>
                 </div>
@@ -99,7 +115,12 @@ export function Shell({ children }: { children: ReactNode }) {
                         </a>
                     </div>
                 </footer>
-                <BottomNav parks={parks} creating={creating} canEdit={canEdit} />
+                <BottomNav
+                    parks={parks}
+                    creating={creating}
+                    canEdit={canEdit}
+                    reviewing={canReview ? (reviewing ?? false) : undefined}
+                />
             </div>
         </BrowseTreePages>
     );
@@ -165,7 +186,17 @@ function Account({ viewer, path }: { viewer: SharedProps['viewer']; path: string
     );
 }
 
-function BottomNav({ parks, creating, canEdit }: { parks?: 'page'; creating?: 'page'; canEdit: boolean }) {
+function BottomNav({
+    parks,
+    creating,
+    canEdit,
+    reviewing,
+}: {
+    parks?: 'page';
+    creating?: 'page';
+    canEdit: boolean;
+    reviewing?: 'page' | false;
+}) {
     const [browsing, setBrowsing] = useState(false);
     const hydrated = useHydrated();
     const { url } = usePage();
@@ -184,7 +215,7 @@ function BottomNav({ parks, creating, canEdit }: { parks?: 'page'; creating?: 'p
             aria-label="Main"
             className={cn(
                 'fixed inset-x-0 bottom-0 z-30 grid border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden',
-                canEdit ? 'grid-cols-3' : 'grid-cols-2',
+                reviewing === undefined ? (canEdit ? 'grid-cols-3' : 'grid-cols-2') : 'grid-cols-4',
             )}
         >
             <Dialog.Root open={browsing} onOpenChange={setBrowsing}>
@@ -219,6 +250,12 @@ function BottomNav({ parks, creating, canEdit }: { parks?: 'page'; creating?: 'p
                 <Link href={newPark.url()} className={bottomNavItem} aria-current={creating}>
                     <PlusIcon aria-hidden="true" />
                     New Park
+                </Link>
+            )}
+            {reviewing !== undefined && (
+                <Link href="/review" className={bottomNavItem} aria-current={reviewing || undefined}>
+                    <ClipboardCheckIcon aria-hidden="true" />
+                    Review
                 </Link>
             )}
         </nav>

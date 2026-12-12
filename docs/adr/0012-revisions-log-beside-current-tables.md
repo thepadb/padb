@@ -12,7 +12,7 @@ Lists without their own IDs (Status History, Name History) are saved whole: the 
 
 ## Review states
 
-Before Review is available, all Park saves are accepted immediately and set `accepted_at`. The public Revisions resource lists their metadata, not their change payloads.
+System saves and saves from Contributors past review are accepted immediately and set `accepted_at`. The public Revisions resource lists metadata for Revisions of Parks that have been public, not their change payloads.
 
 State is derived from who accepted and rejected a Revision, never written: `revisions.state` is a generated column working it out, so every query reads it the same. CHECK constraints allow only these combinations:
 

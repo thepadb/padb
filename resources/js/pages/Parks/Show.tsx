@@ -20,7 +20,7 @@ import { statusLine } from '@/lib/status';
 // Every block but the placeholder sits in the first column; from xl the placeholder moves beside them.
 const firstColumn = 'xl:col-start-1';
 
-export default function ParkShow({ park, version, revisions }: ParkShowProps) {
+export default function ParkShow({ park, version, revisions, pending_revisions: pending }: ParkShowProps) {
     const { props, url } = usePage<SharedProps>();
     const { whenAccepted } = useTermsGate();
     const parkParam = url.split('?')[0].slice('/parks/'.length);
@@ -93,6 +93,13 @@ export default function ParkShow({ park, version, revisions }: ParkShowProps) {
                     />
                 )}
             </RecordName>
+            {pending > 0 && (
+                <p role="status" className={cn(firstColumn, 'mb-4 rounded-md bg-muted p-3')}>
+                    {pending === 1
+                        ? 'Your edit to this Park is awaiting review. Until it’s accepted, only you know about it.'
+                        : `Your ${pending} edits to this Park are awaiting review. Until they’re accepted, only you know about them.`}
+                </p>
+            )}
             <Section title="Details" className={firstColumn}>
                 <Facts
                     facts={[

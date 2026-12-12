@@ -3,16 +3,16 @@
 use std::collections::HashSet;
 
 use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
-use laravel::http::{Json, Query, Request};
+use laravel::http::{IntoResponse, Json, Query, Request, Response, StatusCode};
 use laravel::routing::Params;
 use laravel::str::Uuid;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::{ApiResult, RevisionParams, bad_request, default_limit, not_found, revision_paging};
 use crate::http::resources::{
-    DEFAULT_LIMIT, MAX_LIMIT, ParkPageResource, ParkResource, RevisionPage, RevisionScope,
-    find_park, list_parks, list_revisions,
+    DEFAULT_LIMIT, MAX_LIMIT, ParkPageResource, RevisionPage, RevisionScope, find_park, list_parks,
+    list_revisions, park_removed_at,
 };
 use crate::models::{Country, Park};
 
@@ -41,6 +41,12 @@ pub struct ListParksQuery {
 pub struct ParkPath {
     /// UUIDv7 identifier of the Park.
     pub park: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ParkRemoved {
+    error: &'static str,
+    removed_at: String,
 }
 
 /// List Parks, oldest first, with cursor pagination and optional Country filter.
@@ -97,14 +103,24 @@ pub async fn index(
 }
 
 /// Read a single Park by its UUIDv7 identifier.
-pub async fn show(Params(path): Params<ParkPath>) -> laravel::Result<ApiResult<ParkResource>> {
+pub async fn show(Params(path): Params<ParkPath>) -> laravel::Result<Response> {
     let Ok(id) = Uuid::parse_str(&path.park) else {
-        return Ok(Err(not_found("Park not found")));
+        return Ok(not_found("Park not found").into_response());
     };
     let Some(park) = find_park(id).await? else {
-        return Ok(Err(not_found("Park not found")));
+        if let Some(removed_at) = park_removed_at(id).await? {
+            return Ok((
+                StatusCode::GONE,
+                Json(ParkRemoved {
+                    error: "This Park was removed.",
+                    removed_at,
+                }),
+            )
+                .into_response());
+        }
+        return Ok(not_found("Park not found").into_response());
     };
-    Ok(Ok(Json(park)))
+    Ok(Json(park).into_response())
 }
 
 /// List a Park's Revisions, newest first, without exposing their contents.
@@ -119,7 +135,7 @@ pub async fn revisions(
     let Ok(id) = Uuid::parse_str(&path.park) else {
         return Ok(Err(bad_request("The Park ID must be a UUID")));
     };
-    if Park::find(id).await?.is_none() {
+    if Park::find(id).await?.is_none() && park_removed_at(id).await?.is_none() {
         return Ok(Err(not_found("Park not found")));
     }
     Ok(Ok(Json(

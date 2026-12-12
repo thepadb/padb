@@ -72,6 +72,12 @@ export type ParkPageResource = {
   next: string | null
 }
 
+export type ParkRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
 /** A Park as exposed by the public API and Inertia pages. See ADR 0025. */
 export type ParkResource = {
   /** UUIDv7 identifier. */
@@ -94,6 +100,7 @@ export type ParkShowProps = {
   park: ParkResource
   version: string
   revisions: RevisionPage
+  pending_revisions: number
 }
 
 /** A Park's operating status. */
@@ -120,6 +127,39 @@ export type ResetPasswordProps = {
   email: string
   token: string
 }
+
+export type ReviewItem = {
+  id: string
+  record_id: string
+  record_name: string | null
+  changes: unknown
+  current: ParkResource | null
+  created_at: string
+  accepted_at: string | null
+  rejected_at: string | null
+  rejected_reason: string | null
+  rejected_by: string | null
+  superseded_fields: string[]
+  kept_fields: string[]
+  skipped_now: string[]
+  erased: boolean
+  creation: boolean
+  author: string
+  author_in_review: boolean
+  accepted: number
+  rejected: number
+  can_accept: boolean
+  can_reject: boolean
+  can_withdraw: boolean
+}
+
+export type ReviewProps = {
+  tab: ReviewTab
+  revisions: ReviewItem[]
+  next: string | null
+}
+
+export type ReviewTab = 'pending' | 'recent' | 'rejected'
 
 export type RevisionPage = {
   revisions: RevisionResource[]
@@ -150,6 +190,10 @@ export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
 export type SettingsProps = {
   username: string | null
   passkeys: PasskeyView[]
+  revisions: RevisionPage
+  creation_pending: boolean
+  revision_record: string | null
+  revision_state: string | null
 }
 
 export type SharedProps = {
@@ -188,6 +232,7 @@ export type Viewer = {
   email: string
   username: string | null
   needsTerms: boolean
+  can_review: boolean
 }
 
 export type WelcomeProps = {
