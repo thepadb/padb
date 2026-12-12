@@ -4,6 +4,7 @@ use laravel::Application;
 use laravel::console::{clap, commands};
 
 mod migrate_isolated;
+mod moderation;
 mod parks;
 mod seed_park;
 
@@ -11,7 +12,7 @@ pub fn run(app: Application) -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().collect();
     if let Some(error) = unknown_command(&app, arguments) {
         eprintln!(
-            "{error}\nPark commands:\n  create-park < parks.json\n  update-park <id> < update.json\n  delete-park <id> --as <username> [--reason <reason>]"
+            "{error}\nPark commands:\n  create-park < parks.json\n  update-park <id> < update.json\n  delete-park <id> --as <username> [--reason <reason>]\nModeration commands:\n  set-role <username> <role>\n  promote <username>\n  demote <username>\n  ban <username>\n  unban <username>"
         );
         return ExitCode::from(2);
     }

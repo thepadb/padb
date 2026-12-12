@@ -16,6 +16,7 @@ use super::onboarding::username_problem;
 use crate::http::resources::{DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions};
 use crate::models::CURRENT_TERMS_VERSION;
 use crate::models::User;
+use crate::models::moderation::BANNED;
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
 #[page("Accounts/Settings")]
@@ -209,6 +210,10 @@ pub async fn rename(
             username => "Accept the current contributor terms before changing your username."
         );
     }
+    // See ADR 0013.
+    if user.banned_at.is_some() {
+        invalid!(username => BANNED);
+    }
     let username = form.username.as_deref().unwrap_or_default().trim();
     if let Some(problem) = username_problem(username) {
         invalid!(username => problem);
@@ -216,6 +221,7 @@ pub async fn rename(
     let account = User::query()
         .filter(User::id.eq(user.id))
         .filter(User::email.is_not_null())
+        .filter(User::banned_at.is_null())
         .filter(User::terms_version.eq(CURRENT_TERMS_VERSION));
     let changed = match update!(account { username: username }).await {
         Err(error) if laravel::db::is_unique_violation(&error) => {
