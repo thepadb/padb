@@ -10,6 +10,18 @@ use crate::models::User;
 pub fn routes(route: &mut Router, development: bool) {
     route.get("/", home::show);
     route.get("/parks", parks::index);
+    route
+        .get("/parks/new", parks::new_park)
+        .middleware(parks::require_park_contributor);
+    route
+        .post("/parks", parks::store)
+        .middleware(parks::require_park_contributor);
+    route
+        .post("/parks/{park}/name", parks::change_name)
+        .middleware(parks::require_park_contributor);
+    route
+        .post("/parks/{park}/country", parks::change_country)
+        .middleware(parks::require_park_contributor);
     route.get("/parks/{park}", parks::show);
     route.get("/sign-up", accounts::sign_up_page);
     route.post("/sign-up", accounts::sign_up);
