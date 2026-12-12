@@ -2,7 +2,9 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, OgType};
 use laravel::{Application, inertia, model};
 
+use crate::http::handlers::api;
 use crate::http::middleware::{HandleInertiaRequests, read_only_database};
+use crate::http::resources::{ErrorBody, ParkPageResource, ParkResource};
 use crate::models::User;
 use crate::routes;
 
@@ -20,7 +22,38 @@ pub fn configure() -> ApplicationBuilder {
         // See ADR 0025.
         .with_providers(|providers| {
             providers.add(typegen::TypegenServiceProvider::default());
-            providers.add(laravel_openapi::OpenApiServiceProvider::new().ignore_default_routes());
+            providers.add(
+                laravel_openapi::OpenApiServiceProvider::new()
+                    .ignore_default_routes()
+                    .operation(api::health::show, |operation| {
+                        operation
+                            .summary("Health check")
+                            .description("Answers while the process can serve requests.")
+                            .tag("System")
+                            .unauthenticated()
+                            .response_with::<String>(200, "Service is healthy")
+                    })
+                    .operation(api::parks::index, |operation| {
+                        operation
+                            .summary("List Parks")
+                            .description("Returns Parks oldest first, paged by UUIDv7 cursor and optionally filtered by Country.")
+                            .tag("Parks")
+                            .unauthenticated()
+                            .query::<api::parks::ListParksQuery>()
+                            .response_with::<ParkPageResource>(200, "A page of Parks")
+                            .response_with::<ErrorBody>(400, "Invalid cursor, limit or country")
+                    })
+                    .operation(api::parks::show, |operation| {
+                        operation
+                            .summary("Get a Park")
+                            .description("Returns a single Park with its Areas, Status History and Name History.")
+                            .tag("Parks")
+                            .unauthenticated()
+                            .path::<api::parks::ParkPath>()
+                            .response_with::<ParkResource>(200, "The requested Park")
+                            .response_with::<ErrorBody>(404, "No Park with that ID")
+                    }),
+            );
         })
         .with_config(|config, _| {
             config
