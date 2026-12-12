@@ -40,7 +40,7 @@ Write each ported test before the code that makes it pass, one for one: the same
 
 ## 5. Build until they pass
 
-Follow AGENTS.md, the ADRs and the design guide. Copy components and client code from `a9e6cfc` (`git show a9e6cfc:apps/website/src/components/<file>`), not from `apps/` on this branch. When Laravel Rust lacks something, see [upstream.md](upstream.md): fill a gap in the app through Laravel Rust's public API where you can, fork only where you can't, and never block on upstream.
+Follow AGENTS.md, the ADRs and the design guide. Copy components and client code from `a9e6cfc` (`git show a9e6cfc:apps/website/src/components/<file>`), not from `apps/` on this branch. When Laravel Rust lacks something, see [upstream.md](upstream.md): fill a gap in the app through Laravel Rust's public API where you can, adapt the app where you can't, and never block on upstream.
 
 ## 6. Tick the parity checklist
 

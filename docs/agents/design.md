@@ -160,6 +160,8 @@ The form components live in `resources/js/components/ui`, added with the shadcn 
 
 ## Editing in place
 
+The current Park sheet uses `ParkNameEditor`, `ParkCountryEditor` and `ParkForm` in `resources/js/components/park-editors.tsx`. Name corrections preserve the existing First used date; renames add an undated Name History entry. The New Park form asks for name and Country. All successful saves are live, and the Revisions section shows the author, date and state. A stale save shows a refusal above Save and asks the Contributor to reload. The remaining editors, date picker, interactive terms acceptance and Review below describe later slices.
+
 A record's facts are edited on its sheet, never on a separate edit page, from the form components above. Only onboarded Contributors (`canEdit` in `resources/js/lib/viewer.ts`) see a pencil or "New Park"; signed out, the sheet is read-only. Built for a Park's name, Status and country (`resources/js/components/park-editors.tsx`), and its Areas, Status History and Name History (`resources/js/components/park-list-editors.tsx`). Each save is one Revision.
 
 * **Pencil**: a `ghost` icon `Button` beside the fact, labelled "Edit" and the fact ("Edit name", "Edit Status", "Edit country"), 44px a side below `lg`, shown only once hydrated. A list's pencil sits beside its section's title (`Section`'s `action`), labelled for the section ("Edit Areas", "Edit Status History"). Cancel or a save gives focus back to it.
