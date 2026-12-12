@@ -1,9 +1,12 @@
 import { Form } from '@base-ui/react/form';
+import { Link } from '@inertiajs/react';
 import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
 import { CountryCombobox } from '@/components/country-combobox';
-import { pageHeading, quietNote, sectionHeading } from '@/components/text';
+import { type Preview, PreviewLink } from '@/components/preview-card';
+import { Facts } from '@/components/sheet';
+import { pageHeading, quietNote, sectionHeading, textLink, touchTarget } from '@/components/text';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -20,8 +23,10 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useHydrated } from '@/lib/use-hydrated';
+import { index as parksIndex } from '@/generated/routes/parks';
 import type { ComponentsProps } from '@/generated/types';
+import { statusLine } from '@/lib/status';
+import { useHydrated } from '@/lib/use-hydrated';
 
 const statusItems = [
     { value: 'announced', label: 'Announced' },
@@ -78,6 +83,9 @@ export default function ComponentsPage(_: ComponentsProps) {
                         </DropdownMenu>
                     </div>
                 </Example>
+                <Example title="Preview Card">
+                    <PreviewSamples />
+                </Example>
                 <Example title="Tabs">
                     <Tabs defaultValue="pending">
                         <TabsList aria-label="Revisions">
@@ -104,6 +112,66 @@ function Example({ title, children }: { title: string; children: React.ReactNode
             <h2 className={sectionHeading}>{title}</h2>
             {children}
         </section>
+    );
+}
+
+const previews = {
+    resort: {
+        kind: 'resort',
+        name: 'Hollowmere Resort',
+        line: statusLine([{ status: 'operating', began: '1987-05' }]),
+        children: [
+            'Hollowmere Adventure Park',
+            'Hollowmere Water World',
+            'The Lakeside Hotel',
+            'Hollowmere Lodge',
+            'Splash Landing Hotel',
+        ],
+    },
+    park: {
+        kind: 'park',
+        name: 'Hollowmere Adventure Park',
+        line: statusLine([
+            { status: 'operating', began: '1987-05' },
+            { status: 'closed', began: '2001' },
+            { status: 'operating', began: '2004-03-27' },
+        ]),
+        children: ['The Lantern', 'Gullwing'],
+    },
+    empty: {
+        kind: 'park',
+        name: 'Brackenfield Gardens',
+        line: statusLine([{ status: 'under_construction', began: '2025' }]),
+        children: [],
+    },
+    ride: {
+        kind: 'ride',
+        name: 'The Lantern',
+        line: statusLine([
+            { status: 'operating', began: '1994' },
+            { status: 'refurbishing', began: '2025-04' },
+        ]),
+        park: 'Hollowmere Adventure Park',
+        manufacturer: 'Vekoma',
+        category: 'Coaster',
+    },
+} satisfies Record<string, Preview>;
+
+function PreviewSamples() {
+    const link = (preview: Preview) => (
+        <PreviewLink preview={preview} render={<Link href={parksIndex.url()} />} className={cn(textLink, touchTarget)}>
+            {preview.name}
+        </PreviewLink>
+    );
+    return (
+        <Facts
+            facts={[
+                { label: 'Resort', value: link(previews.resort) },
+                { label: 'Park', value: link(previews.park) },
+                { label: 'Park with no Rides', value: link(previews.empty) },
+                { label: 'Ride', value: link(previews.ride) },
+            ]}
+        />
     );
 }
 
