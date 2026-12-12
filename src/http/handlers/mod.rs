@@ -3,6 +3,7 @@ pub mod api;
 pub mod contributors;
 pub mod dev_components;
 pub mod home;
+pub mod moderation;
 pub mod not_found;
 pub mod onboarding;
 pub mod parks;
