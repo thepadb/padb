@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import { password, register, verifyEmail } from './account';
 import { expectAccessible } from './expectations';
 import { addPark, setReviewFixture } from './seed';

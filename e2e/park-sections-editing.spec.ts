@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expectAccessible } from './expectations';
 import { editing, heading, section, sheet, test } from './park-sheet';
 import { addPark, type SeedPark } from './seed';
-import { expect } from '@playwright/test';
+import { expect } from './browser-errors';
 
 // Onboarded Contributors edit a Park's Status, Areas, Status History and Name History in place on its sheet. See
 // docs/agents/design.md, "Editing in place"
