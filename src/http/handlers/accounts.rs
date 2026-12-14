@@ -416,7 +416,10 @@ pub async fn verify_email(
     request: Request,
 ) -> laravel::Result<Response> {
     let key = link_key("verify-email", &token);
-    let (_, user) = pending_verification(&key).await?;
+    // A used link may have been opened by a mail scanner, so point the recipient at signing in
+    let Some((_, user)) = pending_verification(&key).await? else {
+        return Ok(expired_sign_in_link().into_response());
+    };
     let current = auth.user().await?;
     if let Some(current) = current.as_ref().filter(|current| current.id != user.id) {
         return Ok(confirm_account_switch(&request, current, &user)?.into_response());
@@ -458,7 +461,7 @@ async fn finish_verification(
     let (user, redirect) = cache::lock(&format!("consume:{key}"), 30.seconds())?
         .get(async || {
             db::transaction(async |_| {
-                let (verification, user) = pending_verification(key).await?;
+                let (verification, user) = pending_verification(key).await?.or_abort(403)?;
                 let expected_account = current
                     .filter(|current| current.id != user.id)
                     .map(|current| current.public_id.to_string());
@@ -503,14 +506,15 @@ fn confirm_account_switch(
     }))
 }
 
-async fn pending_verification(key: &str) -> laravel::Result<(Verification, User)> {
-    let verification = cache::get::<Verification>(key).await?.or_abort(403)?;
+async fn pending_verification(key: &str) -> laravel::Result<Option<(Verification, User)>> {
+    let Some(verification) = cache::get::<Verification>(key).await? else {
+        return Ok(None);
+    };
     let query = User::query()
         .filter(User::id.eq(verification.user_id))
         .filter(User::email.eq(&verification.email))
         .filter(User::email_verified_at.is_null());
-    let user = query.first().await?.or_abort(403)?;
-    Ok((verification, user))
+    Ok(query.first().await?.map(|user| (verification, user)))
 }
 
 fn link_action(request: &Request) -> String {
