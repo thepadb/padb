@@ -20,8 +20,8 @@ export default defineConfig(({ isSsrBuild }) => ({
     ]),
     resolve: { alias: { '@': fileURLToPath(new URL('./resources/js', import.meta.url)) } },
     // See ADR 0026.
-    ssr: { noExternal: true },
-    build: isSsrBuild ? { rolldownOptions: { output: { entryFileNames: 'app.js' } } } : {},
+    ssr: isSsrBuild ? { noExternal: true } : {},
+    build: isSsrBuild ? { rolldownOptions: { output: { entryFileNames: 'app.js', codeSplitting: false } } } : {},
     server: { host: 'localhost', watch: { ignored: ['**/storage/**', '**/target/**'] } },
     test: { include: ['resources/js/**/*.test.ts'] },
 }));
