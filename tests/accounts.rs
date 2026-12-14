@@ -175,7 +175,9 @@ async fn verification_is_required_and_signup_cannot_set_a_password(
         .form([("email", email), ("password", "the email owner's password")])
         .await
         .assert_redirect_to("/");
-    app.get(link).await.assert_forbidden();
+    app.get(link)
+        .await
+        .assert_redirect_to("/sign-in-link?expired=true");
     app.post("/sign-out")
         .with_cookies_from(&verified)
         .await
@@ -338,7 +340,10 @@ async fn emailed_links_require_consent_before_switching_accounts(
         .assert_ok()
         .assert_inertia()
         .equals("viewer.email", target_email);
-    app.get(verify).await.assert_forbidden();
+    // A second open, as after a mail scanner, points at signing in
+    app.get(verify)
+        .await
+        .assert_redirect_to("/sign-in-link?expired=true");
 
     app.post("/sign-in-link")
         .form([("email", current_email)])
