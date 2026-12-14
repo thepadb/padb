@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import type { ParkResource } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import { expectAccessible, expectShell } from './expectations';
@@ -96,7 +97,10 @@ test('a profile shows when they joined and links their Revisions to each record,
     await guestContext.close();
 });
 
-test('Load more appends older Revisions, announces them and moves focus on the last page', async ({ page }) => {
+test('Load more appends older Revisions, announces them and moves focus on the last page', async ({
+    browserErrors,
+    page,
+}) => {
     const { username } = await signInContributor(page);
     const park = await addPark({ name: 'A Park with history', country: 'GB' });
     await editCountry(page, park.id);
@@ -110,7 +114,8 @@ test('Load more appends older Revisions, announces them and moves focus on the l
     await page.goto(`/contributors/${username}`);
     const items = revisions(page).getByRole('listitem');
     await expect(items).toHaveCount(50);
-    await page.route('**/api/v1/contributors/*/revisions?*', route => route.fulfill({ status: 503 }), { times: 1 });
+    // The first request is deliberately answered with 503 to exercise the retry.
+    await browserErrors.failRoute(page, '**/api/v1/contributors/*/revisions?*', 503, { times: 1 });
     await sheet(page).getByRole('button', { name: 'Load more' }).click();
     await expect(sheet(page).getByRole('status')).toHaveText('The Revisions could not be loaded.');
     await sheet(page).getByRole('button', { name: 'Try again' }).click();

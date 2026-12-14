@@ -204,7 +204,7 @@ WCAG 2.2 AA, in light and dark.
 ## Tests
 
 * Playwright with axe runs against the built app with SSR, Postgres and Mailpit, on a database and servers of its own, so it never touches dev data or tests another checkout's running site. Put specs in `e2e/`.
-* Import `test` and `expect` from `e2e/test.ts`, not `@playwright/test`: it fails any test whose page hydrates differently from how the server rendered it.
+* Import `test` and `expect` from `e2e/browser-errors.ts`, not `@playwright/test`: it fails any test whose pages log a console error or throw, such as a hydration mismatch. Expect a deliberate failed request with `browserErrors.failRoute`, or `browserErrors.allow` for one the app makes itself, with a comment saying why; an allowed error that never comes fails the test too.
 * Add the data a page needs with `addPark` from `e2e/seed.ts`, which saves as the system Contributor through the app's console command (ADR 0014). Names get a random suffix, so tests can run in parallel; never rely on the database being empty.
 * Every page gets `expectShell` and an axe check in light and dark with `expectAccessible`, both from `e2e/expectations.ts`; set the theme with `page.emulateMedia({ colorScheme })`.
 * `e2e/components.spec.ts` tests the components page; test a new component there, and through the pages that use it.
