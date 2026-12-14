@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import { expectAccessible, expectShell } from './expectations';
 
 // The components page, development only: the form components Accounts builds on, in a sample form.
