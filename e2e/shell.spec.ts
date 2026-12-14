@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import { expectAccessible, expectShell } from './expectations';
 
 const pages = [
