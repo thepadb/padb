@@ -1,0 +1,35 @@
+# See ADR 0015.
+services:
+    db:
+        image: postgis/postgis:18-3.7
+        platform: linux/amd64
+        environment:
+            POSTGRES_USER: padb
+            POSTGRES_PASSWORD: padb
+            POSTGRES_DB: padb
+        ports:
+            - "127.0.0.1:${DB_PORT:-55432}:5432"
+        volumes:
+            - db-data:/var/lib/postgresql
+            - ./db/laravel-roles.sql:/docker-entrypoint-initdb.d/00-roles.sql:ro
+            - /dev/null:/docker-entrypoint-initdb.d/10_postgis.sh:ro
+        healthcheck:
+            test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "padb", "-d", "padb"]
+            interval: 2s
+            timeout: 5s
+            retries: 15
+
+    mailpit:
+        image: axllent/mailpit:v1.34.0
+        ports:
+            - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+            - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+        healthcheck:
+            test: ["CMD", "/mailpit", "readyz"]
+            interval: 2s
+            timeout: 5s
+            retries: 15
+
+volumes:
+    db-data:
+        name: ${COMPOSE_PROJECT_NAME}-laravel-db-data

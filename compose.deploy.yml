@@ -1,0 +1,57 @@
+services:
+    app:
+        image: ${PADB_IMAGE:-padb:local}
+        build: .
+        environment:
+            APP_KEY: ${APP_KEY:?Set APP_KEY before deploying}
+            APP_URL: ${APP_URL:-http://localhost:58000}
+            DATABASE_URL: ${DATABASE_URL:-postgres://padb_app:padb@db:5432/padb}
+            DB_READ_ONLY_URL: ${DB_READ_ONLY_URL:-postgres://padb_read:padb@db:5432/padb}
+            CACHE_STORE: database
+            SESSION_DRIVER: database
+            QUEUE_CONNECTION: database
+        ports:
+            - "127.0.0.1:${APP_PORT:-58000}:8000"
+        depends_on:
+            db:
+                condition: service_healthy
+        restart: unless-stopped
+
+    # See ADR 0026.
+    ssr:
+        image: ${PADB_IMAGE:-padb:local}
+        network_mode: "service:app"
+        command: ["node", "bootstrap/ssr/app.js"]
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "node",
+                    "-e",
+                    "fetch('http://127.0.0.1:13714/health').then(r => { if (!r.ok) process.exit(1) })",
+                ]
+            interval: 2s
+            timeout: 5s
+            retries: 15
+        restart: unless-stopped
+
+    db:
+        image: postgis/postgis:18-3.7
+        platform: linux/amd64
+        environment:
+            POSTGRES_USER: padb
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-padb}
+            POSTGRES_DB: padb
+        volumes:
+            - deploy-db-data:/var/lib/postgresql
+            - ./db/laravel-roles.sql:/docker-entrypoint-initdb.d/00-roles.sql:ro
+            - /dev/null:/docker-entrypoint-initdb.d/10_postgis.sh:ro
+        healthcheck:
+            test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "padb", "-d", "padb"]
+            interval: 2s
+            timeout: 5s
+            retries: 15
+        restart: unless-stopped
+
+volumes:
+    deploy-db-data:
