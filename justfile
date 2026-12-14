@@ -199,7 +199,7 @@ format:
 # Run all tests but the browser ones
 [group("Checks")]
 test:
-    cargo test --workspace --locked
+    cargo test --locked -p padb-api
     pnpm -r --if-present test
 
 # Run the website's unit tests with Vitest; pass a file to run only its tests
@@ -214,3 +214,87 @@ test-e2e *args: serve
     docker compose exec -T db createdb --username padb padb_e2e
     docker compose exec -T db psql --username padb --dbname padb_e2e --quiet -v ON_ERROR_STOP=1 < db/roles.sql
     pnpm --filter @padb/website test:e2e {{ args }}
+
+
+##### Laravel Rust #####
+
+[group("Laravel Rust")]
+laravel-install:
+    pnpm install
+    pnpm exec playwright install chromium
+
+[group("Laravel Rust")]
+laravel-up:
+    docker compose -f compose.yml up -d --wait
+
+[group("Laravel Rust")]
+laravel-key:
+    just laravel-env cargo run -- key:generate
+
+[group("Laravel Rust")]
+laravel-dev: laravel-up laravel-migrate
+    just laravel-env pnpm run dev
+
+[group("Laravel Rust")]
+laravel-migrate:
+    just laravel-env cargo run -- migrate
+
+[group("Laravel Rust")]
+laravel-list:
+    just laravel-env cargo run -- list
+
+[group("Laravel Rust")]
+laravel-routes:
+    just laravel-env cargo run -- route:list
+
+[group("Laravel Rust")]
+laravel-typegen:
+    just laravel-env cargo run -- typegen:generate
+
+[group("Laravel Rust")]
+laravel-openapi:
+    just laravel-env cargo run -- openapi:export
+
+[group("Laravel Rust")]
+laravel-lint:
+    cargo fmt --check
+    cargo clippy --all-targets --locked -- -D warnings
+    pnpm exec biome check .
+    just laravel-env pnpm run typecheck
+
+[group("Laravel Rust")]
+laravel-test:
+    just laravel-env cargo test --locked
+    pnpm exec vp test
+
+[group("Laravel Rust")]
+laravel-e2e *args: laravel-up
+    pnpm exec playwright test {{ args }}
+
+[group("Laravel Rust")]
+laravel-build:
+    pnpm exec vp build
+    pnpm exec vp build --ssr
+
+[group("Laravel Rust")]
+laravel-ssr:
+    node bootstrap/ssr/app.js
+
+[group("Laravel Rust")]
+laravel-image:
+    docker build -t padb:local .
+
+[private]
+[positional-arguments]
+laravel-env *command:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    unset DATABASE_URL
+    if [[ -f .env ]]; then
+        set -a
+        source .env
+        set +a
+    fi
+    export DATABASE_URL="${LARAVEL_DATABASE_URL:-${DATABASE_URL:-postgres://padb_app:padb@127.0.0.1:$DB_PORT/padb}}"
+    export DB_READ_ONLY_URL="${DB_READ_ONLY_URL:-postgres://padb_read:padb@127.0.0.1:$DB_PORT/padb}"
+    exec "$@"

@@ -119,9 +119,9 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/tests/health.rs`
 
-* [ ] public_router_answers_health_check
-* [ ] internal_router_answers_health_check
-* [ ] unknown_routes_are_not_found
+* [x] public_router_answers_health_check (public API, `/api/v1/health`)
+* ~~internal_router_answers_health_check~~ (no Internal API; the application's health check is at `/health`)
+* [x] unknown_routes_are_not_found (API and web 404s)
 
 ### `apps/api/tests/jwks.rs`
 
@@ -456,8 +456,8 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/api/src/lib.rs`
 
-* [ ] the_website_shows_the_current_terms
-* [ ] the_website_asks_for_the_internal_api_audience
+* ~~the_website_shows_the_current_terms~~ (no separate website and API terms versions to keep in sync)
+* ~~the_website_asks_for_the_internal_api_audience~~ (no Better Auth JWT bridge)
 
 ### `apps/api/src/partial_date.rs`
 
@@ -605,7 +605,7 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/src/lib/source-code.test.ts`
 
-* [ ] links to the commit it was built from
+* [x] links to the commit it was built from
 
 ### `apps/website/src/lib/status.test.ts`
 
@@ -707,15 +707,15 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [ ] Ban asks first in an alert dialog, then shows the ban and Unban
 * [ ] Role raises at once, but asks first in an alert dialog before lowering, focus back on the select
 * [ ] Promote changes the standing at once, but Demote asks first in an alert dialog
-* [ ] sits inside the shell and shows each component
-* [ ] the dropdown menu opens by keyboard, moves with the arrows, and Escape gives focus back
-* [ ] tabs move with the arrows, each showing its own panel
-* [ ] a checkbox is named by its label, and ticked by clicking either
-* [ ] a field is described by its description
-* [ ] the country combobox filters as you type
-* [ ] the country combobox works with only a keyboard
-* [ ] the select chooses a Status by keyboard
-* [ ] errors show on their fields, linked for assistive technology
+* [x] sits inside the shell and shows each component (generic components)
+* [x] the dropdown menu opens by keyboard, moves with the arrows, and Escape gives focus back
+* [x] tabs move with the arrows, each showing its own panel
+* [x] a checkbox is named by its label, and ticked by clicking either
+* [x] a field is described by its description
+* [x] the country combobox filters as you type
+* [x] the country combobox works with only a keyboard
+* [x] the select chooses a Status by keyboard
+* [x] errors show on their fields, linked for assistive technology
 * [ ] is labelled and described by its field
 * [ ] saves a year
 * [ ] saves a month
@@ -738,11 +738,11 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 * [ ] tapping follows the link
 * [ ] passes axe with the Partial Date picker open in ${colorScheme}
 * [ ] passes axe with a Preview Card open in ${colorScheme}
-* [ ] passes axe in ${colorScheme}
-* [ ] passes axe with errors shown in ${colorScheme}
+* [x] passes axe in ${colorScheme} (generic components)
+* [x] passes axe with errors shown in ${colorScheme}
 * [ ] passes axe with the delete dialog open, refusing, in ${colorScheme}
 * [ ] passes axe with the terms dialog open in ${colorScheme}
-* [ ] passes axe with the combobox open in ${colorScheme}
+* [x] passes axe with the combobox open in ${colorScheme}
 
 ### `apps/website/e2e/contributor-profiles.spec.ts`
 
@@ -897,11 +897,11 @@ Every test in the current app at `a9e6cfc`, the freeze commit. A slice ports the
 
 ### `apps/website/e2e/shell.spec.ts`
 
-* [ ] sits inside the shell
-* [ ] passes axe in ${colorScheme}
-* [ ] the not found page answers 404 and leads home
-* [ ] the theme follows the operating system
-* [ ] the skip link moves focus to the sheet
+* [x] sits inside the shell
+* [x] passes axe in ${colorScheme}
+* [x] the not found page answers 404 and leads home
+* [x] the theme follows the operating system
+* [x] the skip link moves focus to the sheet
 
 ### `apps/website/e2e/terms.spec.ts`
 

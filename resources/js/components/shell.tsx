@@ -1,0 +1,143 @@
+import { Dialog } from '@base-ui/react/dialog';
+import { Link, usePage } from '@inertiajs/react';
+import { cn } from 'cn';
+import { LayoutGridIcon, ListTreeIcon, XIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { touchTarget } from '@/components/text';
+import { show as home } from '@/generated/routes/home';
+import { sourceCodeLink } from '@/lib/source-code';
+import { useHydrated } from '@/lib/use-hydrated';
+
+const sourceCode = sourceCodeLink(import.meta.env.VITE_COMMIT_SHA);
+const headerLink =
+    'rounded-md px-2.5 py-1 hover:bg-muted aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground';
+const bottomNavItem =
+    'flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground aria-[current=page]:text-primary [&_svg]:size-5';
+
+export function Shell({ children }: { children: ReactNode }) {
+    const parks = usePage().url.split('?')[0] === '/parks' ? 'page' : undefined;
+    return (
+        <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
+            <a
+                href="#content"
+                className="sr-only rounded-md bg-card px-3 py-2 font-medium text-primary focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center lg:focus:min-h-0"
+            >
+                Skip to content
+            </a>
+            <header className="border-b bg-card">
+                <div className="flex h-12 items-center justify-between gap-6 px-4">
+                    <Link href={home.url()} className="-mx-1.5 flex h-11 items-center rounded-sm px-1.5 font-semibold">
+                        PADB
+                    </Link>
+                    <div className="flex min-w-0 items-center gap-4">
+                        <nav aria-label="Main" className="hidden gap-1 text-sm lg:flex">
+                            <Link href="/parks" className={headerLink} aria-current={parks}>
+                                Parks
+                            </Link>
+                        </nav>
+                        <Link
+                            href="/sign-in"
+                            className={cn(
+                                touchTarget,
+                                'rounded-md px-2.5 text-sm font-medium text-primary hover:bg-muted lg:py-1',
+                            )}
+                        >
+                            Sign in
+                        </Link>
+                    </div>
+                </div>
+            </header>
+            <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+                <aside className="relative hidden min-h-64 border-r lg:block">
+                    <div className="absolute inset-0">
+                        <div className="sticky top-0 h-full max-h-dvh overflow-y-auto">
+                            <Browse />
+                        </div>
+                    </div>
+                </aside>
+                <div className="min-w-0 p-2 sm:p-4">
+                    <main id="content" tabIndex={-1} className="rounded-lg border bg-card px-4 py-5 sm:px-8 sm:py-7">
+                        {children}
+                    </main>
+                </div>
+            </div>
+            <footer className="border-t bg-card">
+                <div className="flex flex-wrap justify-between gap-4 px-4 py-3 text-xs text-muted-foreground">
+                    <span>Data ODbL 1.0, code AGPL-3.0.</span>
+                    <a
+                        href={sourceCode.href}
+                        className={cn(touchTarget, '-my-3 underline underline-offset-2 hover:text-foreground lg:my-0')}
+                    >
+                        {sourceCode.label}
+                    </a>
+                </div>
+            </footer>
+            <BottomNav parks={parks} />
+        </div>
+    );
+}
+
+function Browse({ close }: { close?: () => void }) {
+    return (
+        <nav aria-label="Browse" className="p-4">
+            <Link
+                href="/parks"
+                onClick={close}
+                className={cn(touchTarget, 'rounded-md px-2 text-sm font-medium hover:bg-muted')}
+            >
+                Parks
+            </Link>
+        </nav>
+    );
+}
+
+function BottomNav({ parks }: { parks?: 'page' }) {
+    const [browsing, setBrowsing] = useState(false);
+    const hydrated = useHydrated();
+    const { url } = usePage();
+    // biome-ignore lint/correctness/useExhaustiveDependencies: closes whenever the page changes
+    useEffect(() => setBrowsing(false), [url]);
+    const nav = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const observer = new ResizeObserver(([entry]) => entry.contentRect.height === 0 && setBrowsing(false));
+        if (nav.current) observer.observe(nav.current);
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <nav
+            ref={nav}
+            aria-label="Main"
+            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
+            <Dialog.Root open={browsing} onOpenChange={setBrowsing}>
+                {hydrated && (
+                    <Dialog.Trigger className={bottomNavItem}>
+                        <ListTreeIcon aria-hidden="true" />
+                        Browse
+                    </Dialog.Trigger>
+                )}
+                <Dialog.Portal keepMounted>
+                    <Dialog.Popup className="fixed inset-0 z-50 flex flex-col bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-closed:hidden">
+                        <div className="flex items-center justify-between border-b px-4 py-0.5">
+                            <Dialog.Title className="text-sm font-semibold">Browse</Dialog.Title>
+                            <Dialog.Close
+                                aria-label="Close"
+                                className="-mr-2 grid size-11 place-items-center rounded-md hover:bg-muted"
+                            >
+                                <XIcon aria-hidden="true" className="size-5" />
+                            </Dialog.Close>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto">
+                            <Browse close={() => setBrowsing(false)} />
+                        </div>
+                    </Dialog.Popup>
+                </Dialog.Portal>
+            </Dialog.Root>
+            <Link href="/parks" className={cn(bottomNavItem, 'col-start-2')} aria-current={parks}>
+                <LayoutGridIcon aria-hidden="true" />
+                Parks
+            </Link>
+        </nav>
+    );
+}
