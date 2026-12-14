@@ -11,3 +11,9 @@ target
 **/.env
 **/.env.*
 **/.DS_Store
+public/build
+public/hot
+bootstrap/ssr
+storage
+test-results
+playwright-report

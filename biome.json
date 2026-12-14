@@ -7,7 +7,17 @@
     },
     "files": {
         "ignoreUnknown": false,
-        "includes": ["**", "!**/*.md", "!**/*.gen.ts", "!.sqlx"]
+        "includes": [
+            "**",
+            "!**/*.md",
+            "!**/*.gen.ts",
+            "!.sqlx",
+            "!!resources/js/generated",
+            "!!public/build",
+            "!!bootstrap/ssr",
+            "!!apps",
+            "!!packages"
+        ]
     },
     "formatter": {
         "enabled": true,

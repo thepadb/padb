@@ -17,6 +17,10 @@ dist/
 .vinxi/
 .tanstack/
 *.log
+/public/build/
+/public/hot
+/bootstrap/ssr/
+/storage/
 
 # Rust
 target/

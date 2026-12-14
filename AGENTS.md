@@ -18,7 +18,7 @@ PADB is one Laravel Rust app (ADR 0001). It is being built on the `laravel-rust`
 
 One Laravel Rust app (ADR 0001), serving pages, the public API and console commands from one binary:
 
-* **Framework:** Laravel Rust (`laravel-rust`, `=0.2.0`, with the `database-postgres` feature), with small stand-ins in the app, and a small fork where the app can't fill a gap itself (ADR 0022).
+* **Framework:** upstream Laravel Rust (`laravel-rust`, `=0.2.0`, with the `database-postgres` feature), with small stand-ins in the app (ADR 0022).
 * **Pages:** Inertia v3 with React and TypeScript, rendered on the server by an Inertia SSR service (ADR 0026); shadcn/ui on Base UI, styled with Tailwind v4 (ADR 0019).
 * **Data:** PostgreSQL on the `postgis/postgis` image (ADR 0015), through Laravel Rust's Eloquent models and query builder, saves included, with schema-builder migrations (ADR 0024). Two database roles: the app's, and a read-only one for the public API (ADR 0020).
 * **Accounts:** Laravel Rust's own session auth, passkeys through `laravel-passkey` (`=0.2.0`) with the `@laravel/passkeys` client (`0.4.1`), and our own magic links (ADR 0013). A Contributor is a row in `users`; the public API sees only its public columns (ADR 0021).
@@ -55,7 +55,7 @@ resources/css/app.css   Design tokens and Tailwind
 resources/views/        The root view and mail templates
 tests/                  Rust HTTP and unit tests
 e2e/                    Playwright and axe specs
-db/roles.sql            Database roles, run as the superuser (ADR 0020)
+db/laravel-roles.sql    Database roles, run as the superuser (ADR 0020)
 docs/adr/               Decisions
 docs/agents/            Docs for agents
 docs/port/              The port guide, deleted at Finalise
@@ -64,10 +64,10 @@ apps/, packages/        The old stack, being removed
 
 ## Commands
 
-These are the commands the app is built and checked with, as in the Laravel Rust scaffold. Today's `justfile` still holds only the old stack's recipes: #163 (Skeleton and shell), the slice that adds the app, adds `just` recipes wrapping these and updates this section to name them.
+The `laravel-*` recipes in `just --list` wrap these commands. For local development, copy `.env.example` to `.env`, run `just laravel-key` once, then use `just laravel-dev`. Make sure the configured Postgres and Mailpit ports are free.
 
 ```sh
-docker compose up -d                     # local Postgres (PostGIS image) and Mailpit
+docker compose -f compose.yml up -d --wait # local Postgres (PostGIS image) and Mailpit
 pnpm install                             # JS dependencies
 pnpm run dev                             # the app (rebuilt on change), its queue worker and Vite together
 cargo run -- migrate                     # apply migrations; `cargo run -- list` lists every console command
@@ -80,10 +80,12 @@ pnpm exec playwright test                # Playwright with axe, against the buil
 cargo fmt                                # format Rust; `cargo fmt --check` only checks
 cargo fmt --check && cargo clippy --all-targets -- -D warnings   # Rust format and lint checks
 pnpm exec biome check .                  # lint and format check; --write to fix
-pnpm exec tsc --noEmit                   # TypeScript check
+pnpm run typecheck                       # check generated types, then run tsc --noEmit
 pnpm exec vp build && pnpm exec vp build --ssr   # client assets and the SSR bundle
 node bootstrap/ssr/app.js                # the SSR server, on port 13714
 ```
+
+For a local deployment check, export `APP_KEY` and run `docker compose --env-file /dev/null -f compose.deploy.yml up -d --build`. This skips the development `.env`, whose database addresses point at the host rather than the Compose database. The SSR container shares the app's network namespace (ADR 0026). The bundled database and its credentials are for local verification; configure the database credentials and public app URL separately in Dokploy.
 
 Never run `vp check` (ADR 0023). If the `laravel` CLI is installed, `laravel <command>` is the same as `cargo run -- <command>`.
 
@@ -104,7 +106,7 @@ Follow the [design guide](docs/agents/design.md) for any UI work: tokens, the sh
 ## Laravel Rust
 
 * Read the installed framework's docs before using an API; never guess Laravel Rust from Laravel PHP or from other Rust frameworks. The scaffold's agent skills (`.agents/skills/`, which arrive with the app in #163) say where they are, and the spike has a copy (`spike/.agents/skills/` on branch `prototype/laravel-rust`).
-* Do it the Laravel way. Where Laravel Rust lacks something, fill it in the app through its public API, as a stand-in shaped like the upstream feature; fork only where the app can't; where Laravel PHP lacks it too, build it the Laravel way in the app. Never block on upstream, and never post upstream yourself: no issues, PRs or comments (ADR 0022).
+* Do it the Laravel way. Where Laravel Rust lacks something, fill it in through its public API or change the app's approach rather than forking the framework. Never block on upstream, and never post upstream yourself: no issues, PRs or comments (ADR 0022).
 
 ## Git workflow
 
