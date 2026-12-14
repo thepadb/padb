@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import type { ParkResource } from '@/generated/types';
 import { expectAccessible } from './expectations';
 import { addPark } from './seed';
@@ -75,9 +75,10 @@ test('keeps a Park beyond the loaded pages once as more load', async ({ page }) 
     await expect(tree(page).getByRole('link', { name: beyond.name })).toHaveAttribute('aria-current', 'page');
 });
 
-test('says when Parks could not be loaded, and tries again', async ({ page }) => {
+test('says when Parks could not be loaded, and tries again', async ({ browserErrors, page }) => {
     await page.goto('/');
-    await page.route(parksApi, route => route.abort());
+    // Deliberately aborted to exercise the retry.
+    await browserErrors.failRoute(page, parksApi, 'aborted');
     await tree(page).getByRole('button', { name: 'Load more' }).click();
     await expect(tree(page).getByRole('status')).toHaveText('Parks could not be loaded.');
     await expect(parkLinks(page)).toHaveCount(pageSize);

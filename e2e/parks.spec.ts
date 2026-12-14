@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import type { ParkResource } from '@/generated/types';
 import { expectAccessible, expectShell } from './expectations';
 import { addPark } from './seed';

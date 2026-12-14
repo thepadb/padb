@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import type { ParkResource } from '@/generated/types';
 import { expectAccessible, expectShell } from './expectations';
 import { addPark } from './seed';
@@ -123,10 +123,11 @@ test('starts again from the first page when the country changes', async ({ page 
     await expect(parkLinks(page)).toHaveCount(pageSize);
 });
 
-test('says when more Parks could not be loaded, and tries again', async ({ page }) => {
+test('says when more Parks could not be loaded, and tries again', async ({ browserErrors, page }) => {
     await seedPageAndOne('GL');
     await goHydrated(page, '/parks?country=GL');
-    await page.route(parksApi, route => route.abort());
+    // Deliberately aborted to exercise the retry.
+    await browserErrors.failRoute(page, parksApi, 'aborted');
     await sheet(page).getByRole('button', { name: 'Load more' }).click();
     await expect(sheet(page).getByRole('status')).toHaveText('Parks could not be loaded.');
     await expect(parkLinks(page)).toHaveCount(pageSize);

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import { expectAccessible } from './expectations';
 
 const password = 'a long test password';
@@ -110,7 +111,7 @@ test('unsupported autofill only shows an error after a manual attempt', async ({
     await expect(page.getByRole('alert')).toHaveText("You weren't signed in. Try again, or sign in another way.");
 });
 
-test('passkeys can be added, listed, used for autofill and removed', async ({ page }) => {
+test('passkeys can be added, listed, used for autofill and removed', async ({ browserErrors, page }) => {
     await addAuthenticator(page);
     const { email } = await onboard(page);
     await page.goto('/settings');
@@ -138,7 +139,11 @@ test('passkeys can be added, listed, used for autofill and removed', async ({ pa
     await expect(page.getByText('No passkeys yet.')).toBeVisible();
     await expect(add).toBeFocused();
     await signOut(page, email);
+    // The virtual authenticator still offers the removed credential to autofill.
+    browserErrors.allow('/passkeys/login', 422);
     await page.goto('/sign-in');
+    // Manually attempting the removed credential also returns 422.
+    browserErrors.allow('/passkeys/login', 422);
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await expect(page.getByRole('alert')).toHaveText("That passkey isn't on any PADB account. Sign in another way.");
 });

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './browser-errors';
 import { parkParam } from '@/lib/park';
 import { expectAccessible, expectShell } from './expectations';
 import { sheet } from './park-sheet';

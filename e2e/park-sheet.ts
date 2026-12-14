@@ -1,7 +1,7 @@
 // A Park's sheet as an onboarded Contributor sees it, for the specs that edit one in place. See docs/agents/design.md
 import type { ParkResource as Park } from '@/generated/types';
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, test as base } from '@playwright/test';
+import { expect, test as base } from './browser-errors';
 import { password, register, verifyEmail } from './account';
 import { parkParam } from '@/lib/park';
 import { setReviewFixture } from './seed';
