@@ -1,0 +1,61 @@
+use app::models::User;
+use laravel::db;
+use laravel::model::Model;
+use laravel::testing::prelude::*;
+
+#[derive(Debug, db::FromRow)]
+struct Column {
+    column_name: String,
+    is_nullable: bool,
+}
+
+async fn check<M: Model>(generated_non_nullable: &[&str]) -> laravel::Result<Vec<String>> {
+    let table = M::META.table;
+    let columns: Vec<Column> = db::query!(
+        "SELECT column_name::text, is_nullable = 'YES' AS is_nullable
+         FROM information_schema.columns
+         WHERE table_schema = current_schema() AND table_name = {table}"
+    )
+    .select_as()
+    .await?;
+    if columns.is_empty() {
+        return Ok(vec![format!("{table}: no such table")]);
+    }
+
+    let mut problems = Vec::new();
+    for field in M::META.columns {
+        let expected_nullable = !field.required && !generated_non_nullable.contains(&field.name);
+        match columns
+            .iter()
+            .find(|column| column.column_name == field.name)
+        {
+            None => problems.push(format!("{table}.{}: missing from the database", field.name)),
+            Some(column) if column.is_nullable != expected_nullable => problems.push(format!(
+                "{table}.{}: database nullable is {}, expected {expected_nullable}",
+                field.name, column.is_nullable
+            )),
+            _ => {}
+        }
+    }
+    for column in columns {
+        if !M::META
+            .columns
+            .iter()
+            .any(|field| field.name == column.column_name)
+        {
+            problems.push(format!(
+                "{table}.{}: missing from the model",
+                column.column_name
+            ));
+        }
+    }
+    Ok(problems)
+}
+
+#[laravel::test]
+async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
+    // The framework excludes generated keys and timestamps from required create inputs.
+    let problems = check::<User>(&["id", "created_at", "updated_at"]).await?;
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+    Ok(())
+}
