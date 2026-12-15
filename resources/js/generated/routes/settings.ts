@@ -45,6 +45,19 @@ export const rename = Object.assign(
 )
 
 /**
+ * `GET|HEAD /settings/revisions`
+ * @see app::http::handlers::settings::revisions
+ */
+export const revisions = Object.assign(
+  (options?: RouteOptions): RouteDefinition<'get'> => ({ url: revisions.url(options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/settings/revisions' } as const,
+    url: (options?: RouteOptions): string => buildUrl(revisions.definition, {}, options),
+    get: (options?: RouteOptions): RouteDefinition<'get'> => ({ url: revisions.url(options), method: 'get' }),
+  },
+)
+
+/**
  * `GET|HEAD /settings`
  * @see app::http::handlers::settings::show
  */
