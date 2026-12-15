@@ -7,8 +7,8 @@ use serde::Deserialize;
 use crate::http::resources::load_park_resources;
 use crate::models::review::{MAX_REASON_LENGTH, delete_park as erase_park};
 use crate::models::{
-    AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkSave, ParkSaveResult,
-    ParkSections, StatusHistoryEntry,
+    AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkFields, ParkSave,
+    ParkSaveResult, StatusHistoryEntry,
 };
 
 #[derive(Deserialize)]
@@ -84,8 +84,8 @@ fn decode<T: serde::de::DeserializeOwned>(input: &str) -> laravel::Result<T> {
     Ok(value)
 }
 
-async fn save(id: Option<Uuid>, sections: ParkSections) -> laravel::Result<Park> {
-    match Park::save_as_system(id, ParkSave::Sections(sections)).await? {
+async fn save(id: Option<Uuid>, fields: ParkFields) -> laravel::Result<Park> {
+    match Park::save_as_system(id, ParkSave::Fields(fields)).await? {
         ParkSaveResult::Saved(park) => Ok(park),
         ParkSaveResult::NotFound => Err(laravel::Error::msg("Park not found")),
         ParkSaveResult::Unchanged => Err(laravel::Error::msg("This save changes nothing")),
@@ -111,7 +111,7 @@ async fn create_park() -> laravel::Result<()> {
     for (index, spec) in specs.into_iter().enumerate() {
         let result = save(
             None,
-            ParkSections {
+            ParkFields {
                 country: Some(spec.country),
                 names: Some(spec.name_history),
                 statuses: Some(spec.status_history),
@@ -132,7 +132,7 @@ fn indexed_error(many: bool, index: usize, error: impl std::fmt::Display) -> lar
     })
 }
 
-/// Update a Park's sections from JSON on stdin as the system Contributor.
+/// Update a Park's fields from JSON on stdin as the system Contributor.
 #[command("update-park")]
 async fn update_park(id: String) -> laravel::Result<()> {
     let id = Uuid::parse_str(&id)
@@ -140,7 +140,7 @@ async fn update_park(id: String) -> laravel::Result<()> {
     let spec: UpdatePark = decode(&read_input()?)?;
     let saved = save(
         Some(id),
-        ParkSections {
+        ParkFields {
             country: spec.country,
             names: spec.name_history,
             statuses: spec.status_history,

@@ -145,7 +145,7 @@ pub struct AreaSave {
 }
 
 #[derive(Default)]
-pub struct ParkSections {
+pub struct ParkFields {
     pub country: Option<Country>,
     pub names: Option<Vec<NameHistoryEntry>>,
     pub statuses: Option<Vec<StatusHistoryEntry>>,
@@ -193,7 +193,7 @@ pub enum ParkSave {
         entry: StatusHistoryEntry,
         replace: bool,
     },
-    Sections(ParkSections),
+    Fields(ParkFields),
 }
 
 pub enum ParkSaveResult {
@@ -287,33 +287,33 @@ impl Park {
             };
             let before_statuses = if park.is_some()
                 && (matches!(&edit, ParkSave::ChangeStatus { .. })
-                    || matches!(&edit, ParkSave::Sections(sections) if sections.statuses.is_some()))
+                    || matches!(&edit, ParkSave::Fields(fields) if fields.statuses.is_some()))
             {
                 read_statuses(id).await?
             } else {
                 Vec::new()
             };
-            let ParkSections {
+            let ParkFields {
                 country,
                 names,
                 statuses,
                 areas,
             } = match (park.is_some(), edit) {
-                (false, ParkSave::Create { name, country }) => ParkSections {
+                (false, ParkSave::Create { name, country }) => ParkFields {
                     names: Some(vec![NameHistoryEntry {
                         name,
                         first_used: None,
                     }]),
                     country: Some(country),
-                    ..ParkSections::default()
+                    ..ParkFields::default()
                 },
-                (_, ParkSave::Sections(sections)) => sections,
+                (_, ParkSave::Fields(fields)) => fields,
                 (true, ParkSave::Rename { name, first_used }) => {
                     let mut names = before_names.clone();
                     names.push(NameHistoryEntry { name, first_used });
-                    ParkSections {
+                    ParkFields {
                         names: Some(names),
-                        ..ParkSections::default()
+                        ..ParkFields::default()
                     }
                 }
                 (true, ParkSave::CorrectName { name, first_used }) => {
@@ -322,14 +322,14 @@ impl Park {
                         return Ok(ParkSaveResult::Invalid(InvalidParkSave::EmptyNameHistory));
                     };
                     *last = NameHistoryEntry { name, first_used };
-                    ParkSections {
+                    ParkFields {
                         names: Some(names),
-                        ..ParkSections::default()
+                        ..ParkFields::default()
                     }
                 }
-                (true, ParkSave::ChangeCountry(country)) => ParkSections {
+                (true, ParkSave::ChangeCountry(country)) => ParkFields {
                     country: Some(country),
-                    ..ParkSections::default()
+                    ..ParkFields::default()
                 },
                 (true, ParkSave::ChangeStatus { entry, replace }) => {
                     let mut statuses = before_statuses.clone();
@@ -337,9 +337,9 @@ impl Park {
                         statuses.pop();
                     }
                     statuses.push(entry);
-                    ParkSections {
+                    ParkFields {
                         statuses: Some(statuses),
-                        ..ParkSections::default()
+                        ..ParkFields::default()
                     }
                 }
                 _ => return Ok(ParkSaveResult::UnsupportedEdit),
