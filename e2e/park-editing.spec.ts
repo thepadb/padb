@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './browser-errors';
 import { password, register, verifyEmail } from './account';
 import { expectAccessible } from './expectations';
+import { section } from './park-sheet';
 import { addPark, setReviewFixture } from './seed';
 
 async function onboard(page: Page) {
@@ -58,6 +59,27 @@ test('the Parks breadcrumb on New Park is a 44px touch target', async ({ page })
     const box = await breadcrumb.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
     expect(box?.height).toBeGreaterThanOrEqual(44);
+});
+
+test('a Contributor creates a Park with its first Status and Partial Date', async ({ page }) => {
+    await onboard(page);
+    await newParkLink(page).click();
+    const form = page.getByRole('form', { name: 'New Park' });
+    const name = `Park with Status ${crypto.randomUUID().slice(0, 8)}`;
+    await form.getByLabel('Name').fill(name);
+    await chooseCountry(page, 'Country', 'France');
+    await form.getByRole('combobox', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Operating', exact: true }).click();
+    await form.getByRole('button', { name: 'From Choose a date' }).click();
+    const picker = page.getByRole('dialog');
+    const year = String(new Date().getFullYear());
+    await picker.getByRole('button', { name: year, exact: true }).click();
+    await picker.getByRole('button', { name: 'Save', exact: true }).click();
+    await form.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+    await expect(
+        section(page, 'Status History').getByRole('row', { name: new RegExp(`Operating.*${year}`) }),
+    ).toBeVisible();
 });
 
 test('renaming adds to Name History and fixing a mistake corrects its last entry', async ({ page }) => {
