@@ -21,9 +21,9 @@ use crate::http::resources::{
 };
 use crate::models::moderation::BANNED;
 use crate::models::{
-    AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkSave, ParkSaveResult,
-    ParkSections, ParkStatus, PartialDate, RecordType, Revision, RevisionState, StatusHistoryEntry,
-    User,
+    AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkFields, ParkSave,
+    ParkSaveResult, ParkStatus, PartialDate, RecordType, Revision, RevisionState,
+    StatusHistoryEntry, User,
 };
 
 use super::accounts::sign_in_page;
@@ -248,7 +248,7 @@ pub async fn store(
     form: ValidRequest<CreatePark>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
-    let mut raw = section_json(&request);
+    let mut raw = park_json(&request);
     let status = raw
         .remove("status")
         .or(form.status)
@@ -288,10 +288,10 @@ pub async fn store(
     ) {
         (Some(name), None, None, None) => ParkSave::Create { name, country },
         (Some(_), Some(_), _, _) => invalid!(name => "Send either a name or a Name History."),
-        (name, history, statuses, areas) => ParkSave::Sections(ParkSections {
+        (name, history, statuses, areas) => ParkSave::Fields(ParkFields {
             country: Some(country),
             names: if let Some(history) = history {
-                Some(section_entries(history, "name_history", "name")?)
+                Some(parse_entries(history, "name_history", "name")?)
             } else {
                 name.map(|name| {
                     vec![NameHistoryEntry {
@@ -302,7 +302,7 @@ pub async fn store(
             },
             statuses: statuses.map(status_entries).transpose()?,
             areas: areas
-                .map(|areas| section_entries(areas, "areas", "areas"))
+                .map(|areas| parse_entries(areas, "areas", "areas"))
                 .transpose()?,
         }),
     };
@@ -370,7 +370,7 @@ pub async fn change_status(
     form: ValidRequest<ChangeStatus>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
-    let mut raw = section_json(&request);
+    let mut raw = park_json(&request);
     let status = raw
         .remove("status")
         .or(form.status)
@@ -397,15 +397,15 @@ pub async fn change_areas(
     form: ValidRequest<ChangeAreas>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
-    let value = section_json(&request).remove("areas").unwrap_or(form.areas);
-    let areas: Vec<AreaSave> = section_entries(value, "areas", "areas")?;
+    let value = park_json(&request).remove("areas").unwrap_or(form.areas);
+    let areas: Vec<AreaSave> = parse_entries(value, "areas", "areas")?;
     edit_park(
         user.id,
         &path.park,
         &form.version,
-        ParkSave::Sections(ParkSections {
+        ParkSave::Fields(ParkFields {
             areas: Some(areas),
-            ..ParkSections::default()
+            ..ParkFields::default()
         }),
     )
     .await
@@ -417,17 +417,17 @@ pub async fn change_name_history(
     form: ValidRequest<ChangeNameHistory>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
-    let value = section_json(&request)
+    let value = park_json(&request)
         .remove("name_history")
         .unwrap_or(form.name_history);
-    let names = section_entries(value, "name_history", "name")?;
+    let names = parse_entries(value, "name_history", "name")?;
     edit_park(
         user.id,
         &path.park,
         &form.version,
-        ParkSave::Sections(ParkSections {
+        ParkSave::Fields(ParkFields {
             names: Some(names),
-            ..ParkSections::default()
+            ..ParkFields::default()
         }),
     )
     .await
@@ -439,7 +439,7 @@ pub async fn change_status_history(
     form: ValidRequest<ChangeStatusHistory>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
-    let value = section_json(&request)
+    let value = park_json(&request)
         .remove("status_history")
         .unwrap_or(form.status_history);
     let statuses = status_entries(value)?;
@@ -447,23 +447,23 @@ pub async fn change_status_history(
         user.id,
         &path.park,
         &form.version,
-        ParkSave::Sections(ParkSections {
+        ParkSave::Fields(ParkFields {
             statuses: Some(statuses),
-            ..ParkSections::default()
+            ..ParkFields::default()
         }),
     )
     .await
 }
 
 // Section names are saved as entered and Partial Dates must match their exact syntax.
-fn section_json(request: &Request) -> Map<String, Value> {
+fn park_json(request: &Request) -> Map<String, Value> {
     request
         .content()
         .and_then(|bytes| serde_json::from_slice(bytes).ok())
         .unwrap_or_default()
 }
 
-fn section_entries<T: DeserializeOwned>(
+fn parse_entries<T: DeserializeOwned>(
     value: Value,
     section: &str,
     field: &str,
