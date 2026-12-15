@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 
 // The accessibility bar: WCAG 2.2 AA, which includes every A and AA rule from 2.0 and 2.1.
@@ -12,6 +12,13 @@ export async function expectAccessible(page: Page, include?: string) {
     expect(violations.map(({ id, help, nodes }) => ({ id, help, targets: nodes.map(node => node.target) }))).toEqual(
         [],
     );
+}
+
+/** Waits for `popup` to finish opening, so axe doesn't measure contrast while it is still fading in. */
+export async function shown(popup: Locator) {
+    await expect(popup).toBeVisible();
+    await expect(popup).toHaveCSS('opacity', '1');
+    await popup.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
 }
 
 /** The shell every page sits in: header with wordmark and nav, the browse tree, the sheet, and the footer's source link. */

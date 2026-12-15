@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { password, setUniqueClientIp } from './account';
 import { expect, test } from './browser-errors';
-import { expectAccessible } from './expectations';
-
-const password = 'a long test password';
+import { expectAccessible, shown } from './expectations';
 
 async function register(page: Page) {
     const email = `reader@${randomUUID()}.example`;
+    await setUniqueClientIp(page);
     await page.goto('/sign-up');
     await page.getByLabel('Email address').fill(email);
     await page.getByRole('button', { name: 'Sign up' }).click();
@@ -242,6 +242,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await page.goto('/settings');
         await page.getByRole('button', { name: `Signed in as ${email}` }).click();
         await expect(page.getByRole('menu').getByText(username)).toBeVisible();
+        await shown(page.getByRole('menu'));
         await expectAccessible(page);
         await page.keyboard.press('Escape');
         await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from './browser-errors';
 import { emailLink, password, register, verifyEmail } from './account';
-import { expectAccessible } from './expectations';
+import { expectAccessible, shown } from './expectations';
 
 test('a verification link asks before replacing another account session', async ({ page }) => {
     const target = `switch-to-${randomUUID()}@example.test`;
@@ -31,6 +31,7 @@ test('verification signs in, and Onboarding returns to the page and updates the 
     await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Your profile' })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: 'Settings' })).toHaveCount(0);
+    await shown(page.getByRole('menu'));
     await expectAccessible(page);
 
     await page.goto('/parks?country=GB');
@@ -48,6 +49,7 @@ test('verification signs in, and Onboarding returns to the page and updates the 
         `/contributors/${username}`,
     );
     await expect(page.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    await shown(page.getByRole('menu'));
     await expectAccessible(page);
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();

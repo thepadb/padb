@@ -1,6 +1,6 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from './browser-errors';
-import { expectAccessible, expectShell } from './expectations';
+import { expectAccessible, expectShell, shown } from './expectations';
 
 // The components page, development only: the form components Accounts builds on, in a sample form.
 
@@ -551,7 +551,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await form(page)
             .getByRole('button', { name: /^Opened/ })
             .click();
-        await expect(page.getByRole('dialog')).toBeVisible();
+        await shown(page.getByRole('dialog'));
         await expectAccessible(page);
         await page
             .getByRole('dialog')
@@ -613,11 +613,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(dialog.getByRole('button', { name: 'Delete account' })).toBeHidden();
         await expectAccessible(page);
     });
-}
-
-async function shown(popup: Locator) {
-    await expect(popup).toBeVisible();
-    await popup.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
 }
 
 test.describe('the Preview Card', () => {
