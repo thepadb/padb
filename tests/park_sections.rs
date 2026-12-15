@@ -93,9 +93,7 @@ async fn areas_are_saved_with_stable_ids_and_revision_diffs(
 }
 
 #[laravel::test]
-async fn creation_saves_all_sections_and_records_them_as_added(
-    app: Application,
-) -> laravel::Result<()> {
+async fn creation_records_areas_and_histories_as_added(app: Application) -> laravel::Result<()> {
     let author = contributor().await?;
     let id = create_park(&app, &author, json!({
         "country": "GB",
@@ -464,7 +462,7 @@ async fn invalid_name_history_is_refused_beside_the_name(app: Application) -> la
 }
 
 #[laravel::test]
-async fn failed_section_writes_roll_back_the_record_revision_and_change_feed(
+async fn failed_area_or_history_writes_roll_back_the_record_revision_and_change_feed(
     app: Application,
 ) -> laravel::Result<()> {
     let author = contributor().await?;
