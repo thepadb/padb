@@ -2,7 +2,7 @@
 
 Every page is rendered on the server first, with Inertia's server-side rendering, so it arrives as HTML, loads fast and works before JavaScript runs (for example the Park list's Country filter, a plain GET form until the page hydrates). A Node process runs the SSR bundle (`bootstrap/ssr/app.js`, built by `vp build --ssr`), and the app asks it for each page's first load; if it is down, the page still answers and renders in the browser. Titles and meta tags are set on the server with Laravel Rust's `head::merge`, not Inertia's `<Head>`. The title template and default meta tags are configured once, in `with_head`, since without them every title ends "· Laravel" ("Alton Towers · Laravel").
 
-The app and SSR are one Docker image, run as two services in Dokploy:
+The app and SSR are one Docker image, run as two services in one Dokploy Compose service (`compose.deploy.yml`):
 
 * **The image** holds the app's binary, the built assets (`public/`), the SSR bundle, the views (`resources/views/`), `storage/`, Node to run the bundle, and `ca-certificates`, without which the SSR client and SMTP over TLS fail. The bundle is built with `ssr: { noExternal: true }` in `vite.config.ts`, so it carries its npm packages and the image needs no `node_modules`.
 * **The app service** migrates (ADR 0017), then serves.
