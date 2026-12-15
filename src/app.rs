@@ -6,10 +6,7 @@ use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
-use crate::http::middleware::{
-    HandleInertiaRequests, TrimRequestStrings, check_session_version, read_only_database,
-    require_onboarding,
-};
+use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
 use crate::http::resources::{
     ContributorProfile, ErrorBody, ParkPageResource, ParkResource, RevisionPage,
 };
@@ -169,15 +166,16 @@ pub fn configure() -> ApplicationBuilder {
             }
             middleware
                 .remove::<TrimStrings>()
-                .remove::<ConvertEmptyStringsToNull>()
-                .append(TrimRequestStrings::default())
-                .append(ConvertEmptyStringsToNull::default());
+                .remove::<ConvertEmptyStringsToNull>();
             middleware.web(|web| {
+                web.append(TrimStrings::default());
+                web.append(ConvertEmptyStringsToNull::default());
                 web.append(check_session_version);
                 web.append(inertia::middleware(HandleInertiaRequests));
-                web.append(require_onboarding);
             });
             middleware.api(|api| {
+                api.append(TrimStrings::default());
+                api.append(ConvertEmptyStringsToNull::default());
                 api.append(read_only_database);
             });
         })
