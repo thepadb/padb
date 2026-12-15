@@ -1,5 +1,6 @@
-import type { ParkPageResource, ParkResource } from '@/generated/types';
+import { index as listParks } from '@/generated/routes/api/parks';
 import { show as showPark } from '@/generated/routes/parks';
+import type { ParkResource, ParksIndexProps } from '@/generated/types';
 
 /** `<id>-<slug>` for a Park's URL, or just the ID when its name has no letters or digits. See ADR 0008 */
 export function parkParam(park: Pick<ParkResource, 'id' | 'name'>): string {
@@ -22,12 +23,8 @@ export async function fetchParksPage(
     after: string | undefined,
     country?: string,
 ): Promise<{ items: Array<ParkResource>; next: string | null } | null> {
-    const params = new URLSearchParams();
-    if (after) params.set('after', after);
-    if (country) params.set('country', country);
-    const query = params.toString();
-    const response = await fetch(`/api/v1/parks${query ? `?${query}` : ''}`);
+    const response = await fetch(listParks.url({ query: { after, country } }));
     if (!response.ok) return null;
-    const page = (await response.json()) as ParkPageResource;
+    const page = (await response.json()) as Pick<ParksIndexProps, 'parks' | 'next'>;
     return { items: page.parks, next: page.next };
 }
