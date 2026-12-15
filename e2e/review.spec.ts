@@ -84,8 +84,13 @@ test('concurrent decisions apply or revert a Revision only once', async ({ page,
     expect([302, 409]).toContain(accepted.status());
     expect(rejected.status()).toBe(302);
     expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'GB' });
-    await guest.goto('/settings?state=rejected#your-revisions');
-    await expect(sheet(guest).getByRole('list', { name: 'Your Revisions' }).getByRole('listitem')).toHaveCount(2);
+    await guest.goto('/settings#your-revisions');
+    await expect(
+        sheet(guest)
+            .getByRole('list', { name: 'Your Revisions' })
+            .getByRole('listitem')
+            .filter({ hasText: 'Rejected' }),
+    ).toHaveCount(2);
     await guest.close();
 });
 
@@ -132,18 +137,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
             const revisions = sheet(page).getByRole('list', { name: 'Your Revisions' });
             await expect(revisions.getByRole('listitem')).toHaveCount(2);
             await page.setViewportSize({ width: 320, height: 800 });
-            if (colorScheme === 'light') {
-                const parkFilter = revisions.getByRole('link', { name: `Revisions for ${park.name}` }).first();
-                expect((await parkFilter.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-                await parkFilter.click();
-                await expect(page).toHaveURL(/#your-revisions$/);
-                expect(
-                    (await sheet(page).getByRole('link', { name: 'All Parks' }).boundingBox())?.height,
-                ).toBeGreaterThanOrEqual(44);
-            }
             await expectAccessible(page);
-            const stateFilter = sheet(page).getByRole('combobox', { name: 'State' });
-            expect((await stateFilter.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+            await expect(sheet(page).getByRole('combobox', { name: 'State' })).toHaveCount(0);
             if (colorScheme === 'light') {
                 fixtureSql("UPDATE users SET terms_version = '2000-01-01' WHERE username = :'username';", {
                     username,
@@ -157,11 +152,47 @@ for (const colorScheme of ['light', 'dark'] as const) {
                 await expect(terms).toBeHidden();
             }
             await expect(revisions.getByRole('listitem').first()).toContainText('Withdrawn.');
-            await expect(revisions.getByRole('listitem').first()).toContainText(/Rejected/i);
-            await expect(revisions.getByRole('listitem').last()).toContainText('Pending');
+            await expect(revisions.getByRole('listitem').first()).toContainText('Rejected');
+            await expect(revisions.getByRole('listitem').first()).toBeFocused();
+            await expect(revisions.getByRole('listitem').last()).toContainText('Awaiting review');
         });
     });
 }
+
+test('Your Revisions retries a failed page and appends the next page with focus and an announcement', async ({
+    page,
+    browserErrors,
+}) => {
+    const { username } = await signInContributor(page);
+    await page.goto('/settings');
+    await expect(sheet(page).getByText('You haven’t made any edits yet.')).toBeVisible();
+    const park = await addPark({ name: 'Revision Pages Park', country: 'GB' });
+    fixtureSql(
+        `INSERT INTO revisions (id, record_type, record_id, contributor_id, changes, schema_version, created_at, accepted_at)
+         SELECT uuidv7(interval '-5 years'), 'park', :'record', id, '{}', 1, now() - interval '5 years', now() - interval '5 years'
+         FROM users CROSS JOIN generate_series(1, 101) WHERE username = :'username';`,
+        { record: park.id, username },
+    );
+    await page.reload();
+    const main = sheet(page);
+    const items = main.getByRole('list', { name: 'Your Revisions' }).getByRole('listitem');
+    const route = '**/settings/revisions?**';
+    await expect(items).toHaveCount(50);
+    await browserErrors.failRoute(page, route, 'aborted');
+    await main.getByRole('button', { name: 'Load more' }).click();
+    await expect(main.getByText('Your Revisions could not be loaded.')).toBeVisible();
+    await expect(items).toHaveCount(50);
+    await page.unroute(route);
+    await main.getByRole('button', { name: 'Try again' }).click();
+    await expect(items).toHaveCount(100);
+    await expect(items.nth(50)).toBeFocused();
+    await expect(main.getByRole('status').filter({ hasText: '50 more Revisions loaded.' })).toBeAttached();
+    await expect(page).toHaveURL('/settings');
+    await main.getByRole('button', { name: 'Load more' }).click();
+    await expect(items).toHaveCount(101);
+    await expect(items.nth(100)).toBeFocused();
+    await expect(main.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+});
 
 test('a Moderator compares and accepts a Pending creation, then removes it from Recent', async ({
     page,
@@ -178,9 +209,9 @@ test('a Moderator compares and accepts a Pending creation, then removes it from 
     await guest.getByRole('option', { name: 'France', exact: true }).click();
     await form.getByRole('button', { name: 'Save' }).click();
     await expect(guest).toHaveURL('/settings?created=pending#your-revisions');
-    await expect(
-        sheet(guest).getByRole('status').filter({ hasText: 'Your new Park is awaiting review.' }),
-    ).toBeVisible();
+    await expect(sheet(guest).getByRole('status').filter({ hasText: 'Your new Park is awaiting review.' })).toHaveText(
+        'Your new Park is awaiting review. It appears on PADB once it’s accepted.',
+    );
 
     await signInContributor(page, 'moderator');
     await page.goto('/');

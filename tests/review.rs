@@ -136,6 +136,25 @@ async fn your_revisions_filters_and_pages_only_your_saves(app: Application) -> l
             .assert_status(400);
     }
     app.get(&listing).await.assert_status(302);
+    let next = format!(
+        "/settings/revisions?record_id={park}&state=pending&after={}",
+        last.id
+    );
+    app.get(&next)
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .assert_json_count_at("revisions", 1)
+        .assert_json_path("revisions.0.id", first.id.to_string());
+    app.get(&next)
+        .acting_as(&editor)
+        .await
+        .assert_ok()
+        .assert_json_count_at("revisions", 0);
+    app.get(&next)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(401);
     Ok(())
 }
 

@@ -37,7 +37,7 @@ export default function Show({ contributor, revisions, moderation }: Contributor
                 <RevisionList
                     key={username}
                     page={revisions}
-                    endpoint={contributorRevisions.url({ username })}
+                    endpoint={after => contributorRevisions.url({ username }, { query: { after } })}
                     leading="record"
                 />
             </Section>

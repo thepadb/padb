@@ -58,6 +58,7 @@ pub fn routes(route: &mut Router, development: bool) {
     route.get("/welcome", onboarding::welcome_page);
     route.post("/welcome", onboarding::onboard);
     route.get("/settings", settings::show);
+    route.get("/settings/revisions", settings::revisions);
     route.get("/review", review::show);
     route.post("/revisions/{revision}/accept", review::accept);
     route.post("/revisions/{revision}/reject", review::reject);

@@ -1,6 +1,7 @@
 use laravel::auth::{Auth, Authenticated};
 use laravel::db;
 use laravel::hash::Password;
+use laravel::http::Json;
 use laravel::inertia::Page;
 use laravel::model::update;
 use laravel::prelude::*;
@@ -35,6 +36,37 @@ pub struct SettingsQuery {
     pub created: Option<String>,
     pub record_id: Option<String>,
     pub state: Option<String>,
+}
+
+struct RevisionsQuery {
+    after: Option<Uuid>,
+    record: Option<Uuid>,
+    state: Option<String>,
+}
+
+impl TryFrom<&SettingsQuery> for RevisionsQuery {
+    type Error = laravel::Error;
+
+    fn try_from(query: &SettingsQuery) -> laravel::Result<Self> {
+        let uuid = |value: Option<&str>| {
+            value
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| laravel::abort(400))
+        };
+        let state = query.state.clone().filter(|state| !state.is_empty());
+        laravel::abort_unless(
+            state
+                .as_deref()
+                .is_none_or(|state| matches!(state, "pending" | "accepted" | "rejected")),
+            400,
+        )?;
+        Ok(Self {
+            after: uuid(query.after.as_deref())?,
+            record: uuid(query.record_id.as_deref())?,
+            state,
+        })
+    }
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -153,50 +185,48 @@ pub async fn show(
             created_at: passkey.created_at.map(|date| date.to_string()),
         })
         .collect();
-    let record = query
-        .record_id
-        .as_deref()
-        .map(Uuid::parse_str)
-        .transpose()
-        .map_err(|_| laravel::abort(400))?;
-    let state = query.state.filter(|state| !state.is_empty());
-    laravel::abort_unless(
-        state
-            .as_deref()
-            .is_none_or(|state| matches!(state, "pending" | "accepted" | "rejected")),
-        400,
-    )?;
-    let revisions = if user.is_contributor() {
-        list_revisions(
-            RevisionScope::Mine {
-                user: user.id,
-                record,
-                state: state.clone(),
-            },
-            query
-                .after
-                .as_deref()
-                .map(Uuid::parse_str)
-                .transpose()
-                .map_err(|_| laravel::abort(400))?,
-            DEFAULT_LIMIT,
-        )
-        .await?
-    } else {
-        RevisionPage {
-            revisions: Vec::new(),
-            next: None,
-        }
-    };
+    let filters = RevisionsQuery::try_from(&query)?;
+    let revisions = list_your_revisions(&user, &filters).await?;
     let page: Page = typegen::render(SettingsProps {
         username: user.username,
         passkeys,
         revisions,
         creation_pending: query.created.as_deref() == Some("pending"),
-        revision_record: record.map(|record| record.to_string()),
-        revision_state: state,
+        revision_record: filters.record.map(|record| record.to_string()),
+        revision_state: filters.state,
     });
     Ok(page.into_response())
+}
+
+pub async fn revisions(
+    Authenticated(user): Authenticated<User>,
+    Query(query): Query<SettingsQuery>,
+) -> laravel::Result<Json<RevisionPage>> {
+    let filters = RevisionsQuery::try_from(&query)?;
+    Ok(Json(list_your_revisions(&user, &filters).await?))
+}
+
+async fn list_your_revisions(
+    user: &User,
+    filters: &RevisionsQuery,
+) -> laravel::Result<RevisionPage> {
+    if user.is_contributor() {
+        list_revisions(
+            RevisionScope::Mine {
+                user: user.id,
+                record: filters.record,
+                state: filters.state.clone(),
+            },
+            filters.after,
+            DEFAULT_LIMIT,
+        )
+        .await
+    } else {
+        Ok(RevisionPage {
+            revisions: Vec::new(),
+            next: None,
+        })
+    }
 }
 
 pub async fn rename(

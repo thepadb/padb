@@ -7,7 +7,8 @@ export type Page<T> = { items: Array<T>; next: string | null };
 
 /**
  * Records from a first page the server rendered, with `load` to append the next. `fetchPage` gives null when a page
- * cannot be fetched, which leaves `failed` set until a try succeeds. When the last page arrives, focus moves to the
+ * cannot be fetched, which leaves `failed` set until a try succeeds. When the last page arrives (or every page with
+ * `focusOnAppend`), focus moves to the
  * first record it brought in the `list` given to `load`, since the button that had it goes: the first match of
  * `focusable` from there on, links by default.
  */
@@ -16,12 +17,14 @@ export function usePages<T extends { id: string }>({
     fetchPage,
     announce,
     focusable = 'a',
+    focusOnAppend = false,
 }: {
     firstPage: Page<T> | null;
     fetchPage: (after: string | undefined) => Promise<Page<T> | null>;
     announce: (count: number) => string;
     /** A selector matching one element per record, e.g. `li` for records without links */
     focusable?: string;
+    focusOnAppend?: boolean;
 }) {
     const [items, setItems] = useState(firstPage?.items ?? []);
     // The page `load` asks for: a cursor, undefined for the first page, or null once all are in
@@ -45,7 +48,7 @@ export function usePages<T extends { id: string }>({
             setCursor(page.next);
             setAnnouncement(announce(page.items.length));
         });
-        if (!page.next) {
+        if (focusOnAppend || !page.next) {
             list?.querySelectorAll<HTMLElement>(focusable)[shown]?.focus();
         }
     }
