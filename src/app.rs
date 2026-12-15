@@ -48,7 +48,6 @@ pub fn configure() -> ApplicationBuilder {
                     .operation(api::health::show, |operation| {
                         operation
                             .summary("Health check")
-                            .description("Answers while the process can serve requests.")
                             .tag("System")
                             .unauthenticated()
                             .response_with::<String>(200, "Service is healthy")
@@ -56,7 +55,6 @@ pub fn configure() -> ApplicationBuilder {
                     .operation(api::parks::index, |operation| {
                         operation
                             .summary("List Parks")
-                            .description("Returns Parks oldest first, paged by UUIDv7 cursor and optionally filtered by Country.")
                             .tag("Parks")
                             .unauthenticated()
                             .query::<api::parks::ListParksQuery>()
@@ -66,7 +64,6 @@ pub fn configure() -> ApplicationBuilder {
                     .operation(api::parks::show, |operation| {
                         operation
                             .summary("Get a Park")
-                            .description("Returns a single Park with its Areas, Status History and Name History.")
                             .tag("Parks")
                             .unauthenticated()
                             .path::<api::parks::ParkPath>()
@@ -78,7 +75,6 @@ pub fn configure() -> ApplicationBuilder {
                     .operation(api::parks::revisions, |operation| {
                         operation
                             .summary("List a Park's Revisions")
-                            .description("Returns public Revision metadata, newest first, paged by UUIDv7 cursor.")
                             .tag("Parks")
                             .unauthenticated()
                             .path::<api::parks::ParkPath>()
@@ -90,7 +86,6 @@ pub fn configure() -> ApplicationBuilder {
                     .operation(api::contributors::show, |operation| {
                         operation
                             .summary("Get a Contributor's profile")
-                            .description("Returns the username as chosen, when the Contributor joined and their role.")
                             .tag("Contributors")
                             .unauthenticated()
                             .path::<ContributorPath>()
@@ -100,7 +95,6 @@ pub fn configure() -> ApplicationBuilder {
                     .operation(api::contributors::revisions, |operation| {
                         operation
                             .summary("List a Contributor's Revisions")
-                            .description("Returns Revisions of public records, newest first, paged by UUIDv7 cursor.")
                             .tag("Contributors")
                             .unauthenticated()
                             .path::<ContributorPath>()
@@ -112,10 +106,14 @@ pub fn configure() -> ApplicationBuilder {
             );
         })
         .with_config(|config, env| {
-            let app_url = reqwest::Url::parse(&config.app.url).expect("APP_URL must be a valid URL");
+            let app_url =
+                reqwest::Url::parse(&config.app.url).expect("APP_URL must be a valid URL");
             let host = app_url.host_str().expect("APP_URL must have a host");
             let rp_id: String = env.get("PASSKEY_RP_ID").unwrap_or_else(|| host.to_owned());
-            assert!(host.eq_ignore_ascii_case(&rp_id), "PASSKEY_RP_ID must match APP_URL's host");
+            assert!(
+                host.eq_ignore_ascii_case(&rp_id),
+                "PASSKEY_RP_ID must match APP_URL's host"
+            );
             let passkeys = config.section_mut::<PasskeysConfig>();
             passkeys.relying_party_id = Some(rp_id);
             passkeys.throttle = Some(format!("throttle:{PASSKEY_ATTEMPTS_PER_MINUTE},1"));
