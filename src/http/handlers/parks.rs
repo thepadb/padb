@@ -1,7 +1,6 @@
 //! Web page handlers for Parks list and single Park pages. See ADR 0025, ADR 0026.
 
 use laravel::auth::Auth;
-use laravel::db;
 use laravel::head::{self, Head};
 use laravel::inertia::Page;
 use laravel::prelude::*;
@@ -23,7 +22,8 @@ use crate::http::resources::{
 use crate::models::moderation::BANNED;
 use crate::models::{
     AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkSave, ParkSaveResult,
-    ParkSections, ParkStatus, PartialDate, StatusHistoryEntry, User,
+    ParkSections, ParkStatus, PartialDate, RecordType, Revision, RevisionState, StatusHistoryEntry,
+    User,
 };
 
 use super::accounts::sign_in_page;
@@ -53,7 +53,7 @@ pub struct ParkShowProps {
     pub park: ParkResource,
     pub version: String,
     pub revisions: RevisionPage,
-    pub pending_revisions: i64,
+    pub pending_revisions: u64,
 }
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
@@ -182,14 +182,13 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     };
     let revisions = list_revisions(RevisionScope::Park(id), None, DEFAULT_LIMIT).await?;
     let pending_revisions = if let Some(user) = auth.user().await? {
-        let author = user.id;
-        db::query!(
-            "SELECT count(*) FROM revisions WHERE record_type = 'park' AND record_id = {id}
-                    AND contributor_id = {author} AND state = 'pending'"
-        )
-        .scalar::<i64>()
-        .await?
-        .unwrap_or_default()
+        Revision::query()
+            .filter(Revision::record_type.eq(RecordType::Park))
+            .filter(Revision::record_id.eq(id))
+            .filter(Revision::contributor_id.eq(user.id))
+            .filter(Revision::state.eq(RevisionState::Pending))
+            .count()
+            .await?
     } else {
         0
     };
