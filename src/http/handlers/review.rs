@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use laravel::auth::Auth;
 use laravel::db;
 use laravel::head::{self, Head};
@@ -10,11 +12,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::accounts::sign_in_page;
-use crate::http::resources::{ParkResource, load_park_resources};
+use crate::http::resources::ParkResource;
 use crate::models::review::{
-    MAX_REASON_LENGTH, ReviewAction, is_creation, preview_skipped, review_revision,
+    MAX_REASON_LENGTH, ReviewAction, fields_changed_since, is_creation, preview_skipped,
+    review_revision,
 };
-use crate::models::{Park, Revision, RevisionState, User};
+use crate::models::{Park, ParkDetails, Revision, RevisionState, User};
 
 #[derive(Clone, Copy, Deserialize, Serialize, Enum, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -175,16 +178,53 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         .last()
         .filter(|_| has_more)
         .map(|row| row.id.to_string());
+    let mut batch: HashMap<_, _> = Revision::query()
+        .find_many(rows.iter().map(|row| row.id))
+        .await?
+        .into_iter()
+        .filter(|revision| revision.state == state)
+        .map(|revision| (revision.id, revision))
+        .collect();
+    let parks: HashMap<_, _> = Park::query()
+        .find_many(
+            batch
+                .values()
+                .filter(|revision| revision.erased_at.is_none())
+                .map(|revision| revision.record_id)
+                .collect::<HashSet<_>>(),
+        )
+        .await?
+        .into_iter()
+        .map(|park| (park.id, park))
+        .collect();
+    let details = ParkDetails::load(parks.keys().copied().collect()).await?;
+    let changed = fields_changed_since(
+        batch
+            .values()
+            .filter(|revision| {
+                revision.erased_at.is_none()
+                    && previews(
+                        tab,
+                        is_creation(revision),
+                        parks.contains_key(&revision.record_id),
+                    )
+            })
+            .map(|revision| revision.id)
+            .collect(),
+    )
+    .await?;
+    let empty_details = ParkDetails::default();
     let mut revisions = Vec::with_capacity(rows.len());
     for row in rows {
-        let Some(revision) = Revision::find(row.id).await? else {
+        let Some(revision) = batch.remove(&row.id) else {
             continue;
         };
         let erased = revision.erased_at.is_some();
-        if revision.state != state || erased != row.erased {
+        if erased != row.erased {
             continue;
         }
-        let park = Park::find(revision.record_id).await?;
+        let park = parks.get(&revision.record_id);
+        let details = details.get(&revision.record_id).unwrap_or(&empty_details);
         let creation = is_creation(&revision);
         let pending = tab == ReviewTab::Pending;
         let can_withdraw = pending && revision.contributor_id == viewer.id;
@@ -201,12 +241,12 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
             viewer.may_moderate() && revision.contributor_id != viewer.id && row.author_has_account;
         let can_promote = moderates && pending && row.author_in_review;
         let can_demote = moderates && tab == ReviewTab::Recent && !row.author_in_review;
-        let skipped_now =
-            if !erased && (pending || (tab == ReviewTab::Recent && !creation && park.is_some())) {
-                preview_skipped(&revision, park.clone()).await?
-            } else {
-                Vec::new()
-            };
+        let skipped_now = if !erased && previews(tab, creation, park.is_some()) {
+            let since = changed.get(&revision.id).map_or(&[][..], Vec::as_slice);
+            preview_skipped(&revision, park, details, since)?
+        } else {
+            Vec::new()
+        };
         let record_name = (!erased)
             .then(|| {
                 park.as_ref().map(|park| park.name.clone()).or_else(|| {
@@ -222,7 +262,7 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         let current = if erased {
             None
         } else {
-            load_park_resources(park.into_iter().collect()).await?.pop()
+            park.map(|park| ParkResource::from_park(park, details))
         };
         revisions.push(ReviewItem {
             id: revision.id.to_string(),
@@ -258,6 +298,10 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         next,
     })
     .into_response())
+}
+
+fn previews(tab: ReviewTab, creation: bool, current: bool) -> bool {
+    tab == ReviewTab::Pending || (tab == ReviewTab::Recent && !creation && current)
 }
 
 async fn is_first_revision(record: Uuid, revision: Uuid) -> laravel::Result<bool> {

@@ -1,15 +1,11 @@
 //! Public view structs and read queries for Parks. See ADR 0025.
 
-use std::collections::HashMap;
-
 use laravel::db;
 use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{
-    Area, Country, Park, ParkNameHistory, ParkStatus, ParkStatusHistory, PartialDate,
-};
+use crate::models::{Country, Park, ParkDetails, ParkStatus, PartialDate};
 
 pub const DEFAULT_LIMIT: u64 = 50;
 pub const MAX_LIMIT: u64 = 100;
@@ -160,77 +156,47 @@ pub async fn list_parks(
 
 /// Batch-loads Areas, Status History and Name History for `parks` in 3 queries.
 pub async fn load_park_resources(parks: Vec<Park>) -> laravel::Result<Vec<ParkResource>> {
-    if parks.is_empty() {
-        return Ok(Vec::new());
-    }
-    let ids: Vec<Uuid> = parks.iter().map(|park| park.id).collect();
-
-    let areas = Area::query()
-        .filter(Area::park_id.is_in(ids.clone()))
-        .order_by(Area::name)
-        .order_by(Area::id)
-        .get()
-        .await?;
-    let statuses = ParkStatusHistory::query()
-        .filter(ParkStatusHistory::park_id.is_in(ids.clone()))
-        .order_by(ParkStatusHistory::position)
-        .get()
-        .await?;
-    let names = ParkNameHistory::query()
-        .filter(ParkNameHistory::park_id.is_in(ids))
-        .order_by(ParkNameHistory::position)
-        .get()
-        .await?;
-
-    let mut areas_by_park: HashMap<Uuid, Vec<AreaResource>> = HashMap::new();
-    for area in areas {
-        areas_by_park
-            .entry(area.park_id)
-            .or_default()
-            .push(AreaResource {
-                id: area.id.to_string(),
-                name: area.name,
-            });
-    }
-
-    let mut statuses_by_park: HashMap<Uuid, Vec<StatusHistoryEntryResource>> = HashMap::new();
-    for entry in statuses {
-        statuses_by_park
-            .entry(entry.park_id)
-            .or_default()
-            .push(StatusHistoryEntryResource {
-                status: entry.status,
-                began: PartialDate::read_stored(entry.began_date, entry.began_precision),
-            });
-    }
-
-    let mut names_by_park: HashMap<Uuid, Vec<NameHistoryEntryResource>> = HashMap::new();
-    for entry in names {
-        names_by_park
-            .entry(entry.park_id)
-            .or_default()
-            .push(NameHistoryEntryResource {
-                name: entry.name,
-                first_used: PartialDate::read_stored(
-                    entry.first_used_date,
-                    entry.first_used_precision,
-                ),
-            });
-    }
-
+    let mut details = ParkDetails::load(parks.iter().map(|park| park.id).collect()).await?;
     Ok(parks
         .into_iter()
         .map(|park| {
-            let id = park.id;
-            ParkResource {
-                id: id.to_string(),
-                name: park.name,
-                country: park.country,
-                resort: None,
-                status_history: statuses_by_park.remove(&id).unwrap_or_default(),
-                name_history: names_by_park.remove(&id).unwrap_or_default(),
-                areas: areas_by_park.remove(&id).unwrap_or_default(),
-            }
+            let details = details.remove(&park.id).unwrap_or_default();
+            ParkResource::from_park(&park, &details)
         })
         .collect())
+}
+
+impl ParkResource {
+    pub(crate) fn from_park(park: &Park, details: &ParkDetails) -> Self {
+        Self {
+            id: park.id.to_string(),
+            name: park.name.clone(),
+            country: park.country.clone(),
+            resort: None,
+            status_history: details
+                .statuses
+                .iter()
+                .map(|entry| StatusHistoryEntryResource {
+                    status: entry.status,
+                    began: entry.began,
+                })
+                .collect(),
+            name_history: details
+                .names
+                .iter()
+                .map(|entry| NameHistoryEntryResource {
+                    name: entry.name.clone(),
+                    first_used: entry.first_used,
+                })
+                .collect(),
+            areas: details
+                .areas
+                .iter()
+                .map(|area| AreaResource {
+                    id: area.id.to_string(),
+                    name: area.name.clone(),
+                })
+                .collect(),
+        }
+    }
 }
