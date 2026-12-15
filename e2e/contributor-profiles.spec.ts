@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './browser-errors';
 import type { ParkResource } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
-import { expectAccessible, expectShell } from './expectations';
+import { expectAccessible, expectShell, shown } from './expectations';
 import { sheet } from './park-sheet';
 import { addPark, setReviewFixture } from './seed';
 
@@ -182,6 +182,7 @@ test('the account menu links to your own profile and passes axe', async ({ page 
     await page.getByRole('button', { name: `Signed in as ${email}` }).click();
     const link = page.getByRole('menuitem', { name: 'Your profile' });
     await expect(link).toBeInViewport({ ratio: 1 });
+    await shown(page.getByRole('menu'));
     await expectAccessible(page);
     await link.click();
     await expect(page.getByRole('menu')).toBeHidden();
