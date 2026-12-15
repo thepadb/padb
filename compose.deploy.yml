@@ -10,6 +10,12 @@ services:
             CACHE_STORE: database
             SESSION_DRIVER: database
             QUEUE_CONNECTION: database
+            # Unset ones fall back to the app's defaults. See ADR 0013.
+            PASSKEY_RP_ID:
+            SIGNUPS_OPEN:
+            TRUSTED_PROXIES:
+            MAIL_MAILER: smtp
+            MAIL_HOST: mailpit
         ports:
             - "127.0.0.1:${APP_PORT:-58000}:8000"
         depends_on:
@@ -49,6 +55,20 @@ services:
             - /dev/null:/docker-entrypoint-initdb.d/10_postgis.sh:ro
         healthcheck:
             test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "padb", "-d", "padb"]
+            interval: 2s
+            timeout: 5s
+            retries: 15
+        restart: unless-stopped
+
+    # Catches all mail until real mail (#80).
+    mailpit:
+        image: axllent/mailpit:v1.34.0
+        environment:
+            MP_UI_AUTH: ${MAILPIT_UI_AUTH:?Set MAILPIT_UI_AUTH (user:password) before deploying}
+        ports:
+            - "127.0.0.1:${DEPLOY_MAILPIT_PORT:-58025}:8025"
+        healthcheck:
+            test: ["CMD", "/mailpit", "readyz"]
             interval: 2s
             timeout: 5s
             retries: 15
