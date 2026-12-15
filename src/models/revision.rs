@@ -53,6 +53,8 @@ pub struct Revision {
     #[default]
     pub rejected_with_record: bool,
     #[default]
+    pub counts_as_rejection: bool,
+    #[default]
     pub state: RevisionState,
 }
 
