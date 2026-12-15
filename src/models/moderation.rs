@@ -43,8 +43,11 @@ impl User {
             && (self.role == Role::Admin || target.role < Role::Moderator)
     }
 
-    pub fn may_change_role(&self, target: &User) -> bool {
-        self.may_moderate() && self.role == Role::Admin && self.id != target.id
+    pub fn may_change_role(&self, target: &User, role: Role) -> bool {
+        self.may_moderate()
+            && self.id != target.id
+            && (self.role == Role::Admin
+                || (target.role < Role::Moderator && role < Role::Moderator))
     }
 
     pub fn may_change_standing(&self, target: &User) -> bool {
@@ -54,7 +57,7 @@ impl User {
     fn may(&self, action: ModerationAction, target: &User) -> bool {
         match action {
             ModerationAction::Ban | ModerationAction::Unban => self.may_ban(target),
-            ModerationAction::ChangeRole(_) => self.may_change_role(target),
+            ModerationAction::ChangeRole(role) => self.may_change_role(target, role),
             ModerationAction::Promote | ModerationAction::Demote => {
                 self.may_change_standing(target)
             }
@@ -101,7 +104,7 @@ pub async fn moderate(
         if let Moderator::Contributor(id) = moderator {
             let actor = User::find(id).await?;
             if !actor.as_ref().is_some_and(User::may_moderate)
-                || (matches!(action, ModerationAction::ChangeRole(_))
+                || (matches!(action, ModerationAction::ChangeRole(role) if role >= Role::Moderator)
                     && actor.is_some_and(|actor| actor.role != Role::Admin))
             {
                 return Ok(Moderated::Forbidden);

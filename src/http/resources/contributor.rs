@@ -54,7 +54,7 @@ pub struct ModerationResource {
     pub can_ban: bool,
     pub role_changed_at: Option<String>,
     pub role_changed_by: Option<String>,
-    pub can_change_role: bool,
+    pub role_options: Vec<Role>,
     pub in_review: bool,
     pub can_change_standing: bool,
 }
@@ -98,7 +98,10 @@ pub async fn load_moderation(
         can_ban: viewer.may_ban(&target),
         role_changed_at: row.role_changed_at,
         role_changed_by: row.role_changed_by,
-        can_change_role: viewer.may_change_role(&target),
+        role_options: Role::ALL
+            .into_iter()
+            .filter(|&role| viewer.may_change_role(&target, role))
+            .collect(),
         in_review: target.review_passed_at.is_none(),
         can_change_standing: viewer.may_change_standing(&target),
     }))
