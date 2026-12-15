@@ -1,7 +1,6 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::routing::Params;
-use serde_json::Value;
 
 use super::contributors::ContributorPath;
 use crate::models::moderation::{Moderated, ModerationAction, Moderator, moderate};
@@ -41,7 +40,11 @@ pub async fn change_role(
     Params(path): Params<ContributorPath>,
     Valid(form): Valid<RoleChange>,
 ) -> laravel::Result<Redirect> {
-    let role: Role = serde_json::from_value(Value::String(form.role.unwrap_or_default()))
+    let role: Role = form
+        .role
+        .as_deref()
+        .unwrap_or_default()
+        .parse()
         .map_err(|_| laravel::abort(400))?;
     act(&user, &path.username, ModerationAction::ChangeRole(role)).await
 }

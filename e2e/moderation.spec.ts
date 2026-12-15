@@ -280,7 +280,7 @@ test('an Admin makes a Contributor a Moderator, who moderates from their next re
     await target.page.context().close();
 });
 
-test('a Moderator sees who changed a role but no role select, and an Admin none on their own profile', async ({
+test('a Moderator grants and takes away Trusted Contributor, but no one can change their own role', async ({
     page,
     browser,
 }) => {
@@ -289,8 +289,16 @@ test('a Moderator sees who changed a role but no role select, and an Admin none 
     const moderator = await signedIn(browser, { role: 'moderator' });
     await openProfile(moderator.page, target);
     await expect(moderation(moderator.page)).toContainText(`Role changed on ${today()} by system.`);
-    await expect(moderation(moderator.page).getByRole('combobox')).toHaveCount(0);
-    await expect(moderation(moderator.page).getByText('Role', { exact: true })).toHaveCount(0);
+    await roleSelect(moderator.page).click();
+    const options = moderator.page.getByRole('listbox').getByRole('option');
+    await expect(options).toHaveText(['Contributor', 'Trusted Contributor']);
+    await options.getByText('Contributor', { exact: true }).click();
+    await moderator.page.getByRole('alertdialog').getByRole('button', { name: 'Lower role' }).click();
+    await expect(roleSelect(moderator.page)).toHaveText('Contributor');
+    await choose(moderator.page, 'Trusted Contributor');
+    await expect(roleSelect(moderator.page)).toHaveText('Trusted Contributor');
+    await openProfile(moderator.page, moderator.username);
+    await expect(roleSelect(moderator.page)).toHaveCount(0);
     await moderator.page.context().close();
 
     const admin = await onboard(page, { role: 'admin' });

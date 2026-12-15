@@ -52,7 +52,7 @@ export type ModerationResource = {
   can_ban: boolean
   role_changed_at: string | null
   role_changed_by: string | null
-  can_change_role: boolean
+  role_options: Role[]
   in_review: boolean
   can_change_standing: boolean
 }

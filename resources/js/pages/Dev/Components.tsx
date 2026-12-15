@@ -158,7 +158,7 @@ const sampleModeration: ModerationResource = {
     can_ban: true,
     role_changed_at: null,
     role_changed_by: null,
-    can_change_role: true,
+    role_options: ['contributor', 'trusted_contributor', 'moderator', 'admin'],
     in_review: true,
     can_change_standing: true,
 };

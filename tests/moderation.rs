@@ -478,9 +478,9 @@ async fn an_admin_changes_anyones_role_recording_who_and_when(
 }
 
 #[laravel::test]
-async fn only_an_admin_changes_roles(app: Application) -> laravel::Result<()> {
+async fn contributors_cannot_change_roles(app: Application) -> laravel::Result<()> {
     let cast = cast().await?;
-    for actor in [&cast.contributor, &cast.trusted, &cast.moderator] {
+    for actor in [&cast.contributor, &cast.trusted] {
         set_role(&app, actor, "Newcomer", "trusted_contributor")
             .await
             .assert_forbidden();
@@ -488,6 +488,33 @@ async fn only_an_admin_changes_roles(app: Application) -> laravel::Result<()> {
     let unchanged = reload(&cast.contributor).await?;
     assert_eq!(unchanged.role, Role::Contributor);
     assert!(unchanged.role_changed_at.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_moderator_grants_and_takes_away_trusted_contributor(
+    app: Application,
+) -> laravel::Result<()> {
+    let cast = cast().await?;
+    for (role, expected) in [
+        ("trusted_contributor", Role::TrustedContributor),
+        ("contributor", Role::Contributor),
+    ] {
+        set_role(&app, &cast.moderator, "Newcomer", role)
+            .await
+            .assert_redirect();
+        assert_eq!(reload(&cast.contributor).await?.role, expected);
+    }
+    for (target, role) in [
+        ("Newcomer", "moderator"),
+        ("Newcomer", "admin"),
+        ("Moderator", "contributor"),
+        ("Admin", "trusted_contributor"),
+    ] {
+        set_role(&app, &cast.moderator, target, role)
+            .await
+            .assert_forbidden();
+    }
     Ok(())
 }
 
@@ -568,15 +595,20 @@ async fn moderation_says_whether_you_may_change_their_role(
     app: Application,
 ) -> laravel::Result<()> {
     let cast = cast().await?;
-    for (viewer, target, may) in [
-        (&cast.moderator, "Newcomer", false),
-        (&cast.admin, "Newcomer", true),
-        (&cast.admin, "Admin2", true),
-        (&cast.admin, "Admin", false),
+    let limited = serde_json::json!(["contributor", "trusted_contributor"]);
+    let all = serde_json::json!(["contributor", "trusted_contributor", "moderator", "admin"]);
+    let none = serde_json::json!([]);
+    for (viewer, target, options) in [
+        (&cast.moderator, "Newcomer", &limited),
+        (&cast.moderator, "Moderator", &none),
+        (&cast.moderator, "Admin", &none),
+        (&cast.admin, "Newcomer", &all),
+        (&cast.admin, "Admin2", &all),
+        (&cast.admin, "Admin", &none),
     ] {
         assert_eq!(
-            moderation_of(&app, viewer, target).await["can_change_role"],
-            may,
+            &moderation_of(&app, viewer, target).await["role_options"],
+            options,
             "{target}"
         );
     }
@@ -765,6 +797,25 @@ async fn review_offers_promote_on_pending_and_demote_on_recent_but_never_your_ow
         .assert_inertia()
         .equals("revisions.0.author", "Newcomer")
         .equals("revisions.0.can_demote", false);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_command_line_can_change_roles_as_a_moderator(app: Application) -> laravel::Result<()> {
+    let cast = cast().await?;
+    app.command("set-role Newcomer trusted_contributor --as Moderator")
+        .await
+        .assert_successful();
+    let changed = reload(&cast.contributor).await?;
+    assert_eq!(changed.role, Role::TrustedContributor);
+    assert_eq!(changed.role_changed_by, Some(cast.moderator.id));
+    app.command("set-role Newcomer admin --as Moderator")
+        .await
+        .assert_failed();
+    assert_eq!(
+        reload(&cast.contributor).await?.role,
+        Role::TrustedContributor
+    );
     Ok(())
 }
 
