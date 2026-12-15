@@ -1,9 +1,9 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
-import { AccountAlert, AccountForm, AccountSubmit } from '@/components/account-form';
+import { AccountAlert, AccountForm, AccountStatus, AccountSubmit } from '@/components/account-form';
 import { DeleteAccount } from '@/components/delete-account';
 import { Passkeys } from '@/components/passkeys';
-import { RevisionActionForm } from '@/components/revision-action-form';
+import { RevisionList } from '@/components/revision-list';
 import { Section } from '@/components/sheet';
 import {
     draftText,
@@ -12,24 +12,19 @@ import {
     useTermsDraftTracking,
     useTermsGate,
 } from '@/components/terms-gate';
-import { pageHeading, quietNote, textLink, touchTarget } from '@/components/text';
+import { pageHeading, quietNote, textLink } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { show as showContributor } from '@/generated/routes/contributors';
+import {
+    change_password,
+    rename as renameUsername,
+    revisions as yourRevisions,
+    show,
+    sign_out_everywhere,
+} from '@/generated/routes/settings';
 import type { SettingsProps } from '@/generated/types';
-import { savedOn } from '@/lib/revisions';
-import { reviewFieldNames } from '@/lib/review';
 import { useHydrated } from '@/lib/use-hydrated';
-
-function revisionsUrl(record: string | null, state: string | null, after?: string) {
-    const query = new URLSearchParams();
-    if (record) query.set('record_id', record);
-    if (state) query.set('state', state);
-    if (after) query.set('after', after);
-    return `/settings${query.size ? `?${query}` : ''}#your-revisions`;
-}
-
-const stateNames: Record<string, string> = { pending: 'Pending', accepted: 'Accepted', rejected: 'Rejected' };
 
 export default function Settings({
     username,
@@ -39,7 +34,7 @@ export default function Settings({
     revision_record,
     revision_state,
 }: SettingsProps) {
-    const action = '/settings/username';
+    const action = renameUsername.url();
     const hydrated = useHydrated();
     const { ask, whenAccepted } = useTermsGate();
     const { data, discard } = useTermsDraft(action);
@@ -105,7 +100,7 @@ export default function Settings({
             </Section>
             <Section title="Password">
                 <AccountForm
-                    action="/settings/password"
+                    action={change_password.url()}
                     aria-label="Change password"
                     className="grid max-w-sm gap-4"
                     resetOnSuccess
@@ -145,7 +140,7 @@ export default function Settings({
             <Section title="Sessions">
                 <p className={quietNote}>End every session, including this one.</p>
                 {hydrated && (
-                    <AccountForm action="/settings/sign-out-everywhere" className="mt-3">
+                    <AccountForm action={sign_out_everywhere.url()} className="mt-3">
                         {({ processing }) => (
                             <Button type="submit" variant="outline" disabled={processing}>
                                 Sign out everywhere
@@ -157,7 +152,10 @@ export default function Settings({
             {username && (
                 <Section title="Your Revisions">
                     <div id="your-revisions">
-                        {creation_pending && <p role="status">Your new Park is awaiting review.</p>}
+                        <AccountStatus>
+                            {creation_pending
+                                && 'Your new Park is awaiting review. It appears on PADB once it’s accepted.'}
+                        </AccountStatus>
                         {/* A Pending creation's Park doesn't exist yet, so its Revisions aren't public. See ADR 0013 */}
                         <p className={`${quietNote} mb-4`}>
                             Anyone can read these on{' '}
@@ -166,99 +164,20 @@ export default function Settings({
                             </Link>
                             , except a new Park’s until it’s accepted.
                         </p>
-                        <form
-                            method="get"
-                            action="/settings#your-revisions"
-                            className="mb-2 flex flex-wrap items-center gap-2"
-                        >
-                            {revision_record && <input type="hidden" name="record_id" value={revision_record} />}
-                            <label className="flex items-center gap-2">
-                                State
-                                <select
-                                    key={revision_state}
-                                    name="state"
-                                    className="h-11 rounded-md border border-input bg-card px-2 lg:h-9"
-                                    defaultValue={revision_state ?? ''}
-                                >
-                                    <option value="">All states</option>
-                                    <option value="pending">Pending</option>
-                                    <option value="accepted">Accepted</option>
-                                    <option value="rejected">Rejected</option>
-                                </select>
-                            </label>
-                            <Button type="submit" variant="outline">
-                                Filter
-                            </Button>
-                            {revision_record && (
-                                <Link
-                                    className={`${textLink} ${touchTarget}`}
-                                    href={revisionsUrl(null, revision_state)}
-                                >
-                                    All Parks
-                                </Link>
-                            )}
-                        </form>
-                        {revisions.revisions.length === 0 ? (
-                            <p className={quietNote}>No Revisions yet.</p>
-                        ) : (
-                            <ol aria-label="Your Revisions" className="divide-y text-sm">
-                                {revisions.revisions.map(revision => (
-                                    <li key={revision.id} className="py-2">
-                                        <p className="font-medium break-words">
-                                            {revision.record.name ?? 'A removed Park'}
-                                        </p>
-                                        {!revision_record && (
-                                            <Link
-                                                className={`${textLink} ${touchTarget}`}
-                                                href={revisionsUrl(revision.record.id, revision_state)}
-                                            >
-                                                Revisions for {revision.record.name ?? 'this Park'}
-                                            </Link>
-                                        )}
-                                        <p className={quietNote}>
-                                            <time dateTime={revision.created_at}>{savedOn(revision.created_at)}</time>
-                                            {' · '}
-                                            {stateNames[revision.state] ?? revision.state}
-                                        </p>
-                                        {revision.withdrawn && <p role="status">Withdrawn.</p>}
-                                        {revision.rejected_reason && <p>Reason: {revision.rejected_reason}</p>}
-                                        {revision.superseded_fields.length > 0 && (
-                                            <p>
-                                                Not applied, as it changed since:{' '}
-                                                {revision.superseded_fields
-                                                    .map(field => reviewFieldNames[field] ?? field)
-                                                    .join(', ')}
-                                                .
-                                            </p>
-                                        )}
-                                        {revision.state === 'pending' && hydrated && (
-                                            <RevisionActionForm
-                                                action={`/revisions/${revision.id}/withdraw`}
-                                                className="mt-2"
-                                            >
-                                                {({ processing }) => (
-                                                    <Button type="submit" variant="outline" disabled={processing}>
-                                                        Withdraw
-                                                    </Button>
-                                                )}
-                                            </RevisionActionForm>
-                                        )}
-                                    </li>
-                                ))}
-                            </ol>
-                        )}
-                        {revisions.next && (
-                            <Link
-                                className={`${textLink} ${touchTarget}`}
-                                href={revisionsUrl(revision_record, revision_state, revisions.next)}
-                            >
-                                Older Revisions
-                            </Link>
-                        )}
+                        <RevisionList
+                            key={`${revision_record ?? ''}:${revision_state ?? ''}:${revisions.revisions[0]?.id ?? ''}`}
+                            page={revisions}
+                            endpoint={after =>
+                                yourRevisions.url({
+                                    query: { after, record_id: revision_record, state: revision_state },
+                                })
+                            }
+                            leading="mine"
+                        />
                     </div>
                 </Section>
             )}
-            <DeleteAccount returnTo="/settings" />
+            <DeleteAccount returnTo={show.url()} />
         </>
     );
 }
