@@ -6,7 +6,13 @@ import { CountryCombobox } from '@/components/country-combobox';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
 import { StatusSelect } from '@/components/status-select';
-import { draftText, useResumeTermsDraft, useTermsDraft, useTermsGate, useTermsPost } from '@/components/terms-gate';
+import {
+    draftText,
+    useResumeTermsDraft,
+    useTermsDraft,
+    useTermsGate,
+    useTermsSubmission,
+} from '@/components/terms-gate';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -29,19 +35,13 @@ export function ParkForm({
     optionalDate?: string;
     children: ReactNode;
 }) {
-    const post = useTermsPost();
+    const { submit, errors, processing } = useTermsSubmission(action);
     const { discard } = useTermsDraft(action);
-    const [errors, setErrors] = useState<Record<string, string>>({});
-    const [processing, setProcessing] = useState(false);
-    const save = (data: Parameters<typeof post>[1]) =>
-        post(action, data, {
+    const save = (data: Parameters<typeof submit>[0]) =>
+        submit(data, {
             preserveScroll: !!cancel,
-            onStart: () => setProcessing(true),
-            onFinish: () => setProcessing(false),
-            onError: setErrors,
             onSuccess: () => {
                 discard();
-                setErrors({});
                 onSuccess?.();
             },
         });
