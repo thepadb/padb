@@ -85,7 +85,7 @@ pnpm exec vp build && pnpm exec vp build --ssr   # client assets and the SSR bun
 node bootstrap/ssr/app.js                # the SSR server, on port 13714
 ```
 
-For a local deployment check, export `APP_KEY` and run `docker compose --env-file /dev/null -f compose.deploy.yml up -d --build`. This skips the development `.env`, whose database addresses point at the host rather than the Compose database. The SSR container shares the app's network namespace (ADR 0026). The bundled database and its credentials are for local verification; configure the database credentials and public app URL separately in Dokploy.
+For a local deployment check, export `APP_KEY`, then run `docker build -t padb:local .` and `docker compose --env-file /dev/null -f compose.deploy.yml up -d`. The file has no `build:`, since Dokploy deploys with `--build` and would otherwise compile the image on the server. This skips the development `.env`, whose database addresses point at the host rather than the Compose database. The SSR container shares the app's network namespace (ADR 0026). The bundled database and its credentials are for local verification; configure the database credentials and public app URL separately in Dokploy.
 
 Never run `vp check` (ADR 0023). If the `laravel` CLI is installed, `laravel <command>` is the same as `cargo run -- <command>`.
 

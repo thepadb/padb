@@ -1,7 +1,7 @@
 services:
     app:
         image: ${PADB_IMAGE:-padb:local}
-        build: .
+        pull_policy: ${PADB_PULL_POLICY:-missing}
         environment:
             APP_KEY: ${APP_KEY:?Set APP_KEY before deploying}
             APP_URL: ${APP_URL:-http://localhost:58000}
@@ -20,6 +20,7 @@ services:
     # See ADR 0026.
     ssr:
         image: ${PADB_IMAGE:-padb:local}
+        pull_policy: ${PADB_PULL_POLICY:-missing}
         network_mode: "service:app"
         command: ["node", "bootstrap/ssr/app.js"]
         healthcheck:
