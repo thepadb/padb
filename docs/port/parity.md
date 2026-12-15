@@ -301,8 +301,8 @@ Review (#172) adds state, Rejection, Removal and erasure to Park history.
 * [x] status_history_is_returned_in_the_saved_order_even_when_dates_are_not
 * [x] partial_dates_are_returned_unpadded_or_null_when_unknown
 * [x] a_left_out_date_is_unknown
-* [x] a_park_created_without_status_history_has_none
-* [x] creating_returns_the_status_history_as_read (redirected Park page matches the public read)
+* [x] a_park_created_without_status_history_has_none (including New Park without a Status)
+* [x] creating_returns_the_status_history_as_read (New Park's first Status matches the sheet and public read)
 * [x] inserting_an_entry_in_the_middle_renumbers_it
 * [x] removing_an_entry_from_the_middle_records_only_that_entry
 * [x] status_history_can_be_emptied
@@ -785,7 +785,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 
 ### `apps/website/e2e/park-editing.spec.ts`
 
-* [x] a Contributor past review creates a Park and lands on its page (Playwright editor has passed Review.)
+* [x] a Contributor past review creates a Park and lands on its page with the first Status and its Partial Date
 * [x] a blank name and a missing Country show errors beside them
 * [x] "It was renamed" adds a Name History entry, prefilled with the current name
 * [x] "Fix a mistake" corrects the last Name History entry

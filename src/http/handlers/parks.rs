@@ -74,6 +74,8 @@ pub struct ParkRemovedProps {
 pub struct CreatePark {
     name: Option<String>,
     country: Option<String>,
+    status: Option<Value>,
+    began: Option<Value>,
     name_history: Sometimes<Option<Value>>,
     status_history: Sometimes<Option<Value>>,
     areas: Sometimes<Option<Value>>,
@@ -248,6 +250,14 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
     let mut raw = section_json(&request);
+    let status = raw
+        .remove("status")
+        .or(form.status)
+        .filter(|value| !value.is_null() && value.as_str() != Some(""));
+    let began = raw
+        .remove("began")
+        .or(form.began)
+        .filter(|value| value.as_str() != Some(""));
     let name = name_field(form.name);
     let country = match (
         name.is_some() || !form.name_history.is_missing(),
@@ -266,10 +276,15 @@ pub async fn store(
             Sometimes::Present(value) => Some(value.unwrap_or_default()),
         })
     };
+    let status_history = match (status, sent("status_history", form.status_history)) {
+        (Some(_), Some(_)) => invalid!(status => "Send either a Status or a Status History."),
+        (Some(status), None) => Some(json!([{ "status": status, "began": began }])),
+        (None, history) => history,
+    };
     let edit = match (
         name,
         sent("name_history", form.name_history),
-        sent("status_history", form.status_history),
+        status_history,
         sent("areas", form.areas),
     ) {
         (Some(name), None, None, None) => ParkSave::Create { name, country },

@@ -129,6 +129,69 @@ async fn a_contributor_can_create_and_rename_a_park(app: Application) -> laravel
 }
 
 #[laravel::test]
+async fn the_first_status_is_public_and_recorded_in_the_creation_revision(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor().await?;
+    for (fields, expected, changes) in [
+        (
+            json!({ "status": "operating", "began": "1980-07" }),
+            json!([{ "status": "operating", "began": "1980-07" }]),
+            json!({ "added": [{ "position": 0, "status": "operating", "began": "1980-07" }] }),
+        ),
+        (
+            json!({ "status": "sbno" }),
+            json!([{ "status": "sbno", "began": null }]),
+            json!({ "added": [{ "position": 0, "status": "sbno", "began": null }] }),
+        ),
+        (json!({ "began": "1980" }), json!([]), Value::Null),
+        (json!({}), json!([]), Value::Null),
+    ] {
+        let mut body = json!({ "name": "First Park", "country": "GB" });
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        let response = app.post("/parks").acting_as(&author).json(body).await;
+        response.assert_redirect();
+        let id = response
+            .header("location")
+            .unwrap()
+            .strip_prefix("/parks/")
+            .unwrap()
+            .get(..36)
+            .unwrap();
+        app.get(format!("/api/v1/parks/{id}"))
+            .await
+            .assert_ok()
+            .assert_json_path("status_history", expected);
+        let revision = Revision::query()
+            .filter(Revision::record_id.eq(laravel::str::Uuid::parse_str(id).unwrap()))
+            .first()
+            .await?
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(&revision.changes.0).unwrap()["status_history"],
+            changes
+        );
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_bad_first_status_date_does_not_create_a_park(app: Application) -> laravel::Result<()> {
+    let author = contributor().await?;
+    let response = app.post("/parks").acting_as(&author)
+        .json(json!({"name": "First Park", "country": "GB", "status": "operating", "began": "1980-13"}))
+        .await;
+    response
+        .assert_unprocessable()
+        .assert_json_count_at("errors.began", 1);
+    app.assert_database_count("parks", 0).await;
+    app.assert_database_count("revisions", 0).await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn roll_back_a_park_save_if_any_write_fails(app: Application) -> laravel::Result<()> {
     let author = contributor().await?;
     let creation = app
