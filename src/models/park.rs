@@ -202,7 +202,8 @@ pub enum ParkSaveResult {
     NotFound,
     Stale,
     Unchanged,
-    Refused,
+    NotOnboarded,
+    UnsupportedEdit,
     Banned,
     TermsOutdated,
     Invalid(InvalidParkSave),
@@ -244,10 +245,10 @@ impl Park {
                     .first()
                     .await?;
                 let Some(author) = author else {
-                    return Ok(ParkSaveResult::Refused);
+                    return Ok(ParkSaveResult::NotOnboarded);
                 };
                 if !author.has_completed_onboarding() {
-                    return Ok(ParkSaveResult::Refused);
+                    return Ok(ParkSaveResult::NotOnboarded);
                 }
                 // See ADR 0013.
                 if author.banned_at.is_some() {
@@ -341,7 +342,7 @@ impl Park {
                         ..ParkSections::default()
                     }
                 }
-                _ => return Ok(ParkSaveResult::Refused),
+                _ => return Ok(ParkSaveResult::UnsupportedEdit),
             };
             let name = if let Some(names) = &names {
                 let Some(last) = names.last() else {
@@ -359,7 +360,7 @@ impl Park {
             let country = match (country, &park) {
                 (Some(country), _) => country.to_string(),
                 (None, Some(park)) => park.country.clone(),
-                (None, None) => return Ok(ParkSaveResult::Refused),
+                (None, None) => return Ok(ParkSaveResult::UnsupportedEdit),
             };
             let areas = if let Some(areas) = areas {
                 match area_changes(id, areas).await? {

@@ -1,4 +1,4 @@
-use app::models::{Revision, SYSTEM_USERNAME, User};
+use app::models::{Country, Park, ParkSave, ParkSaveResult, Revision, SYSTEM_USERNAME, User};
 use laravel::db;
 use laravel::hash::Password;
 use laravel::model::create;
@@ -19,6 +19,23 @@ async fn contributor() -> laravel::Result<User> {
         terms_version: "2026-12-01",
     })
     .await
+}
+
+#[laravel::test]
+async fn park_saves_distinguish_unsupported_edits_from_incomplete_onboarding(
+    _app: Application,
+) -> laravel::Result<()> {
+    let author = contributor().await?;
+    let edit = || ParkSave::ChangeCountry(Country::try_from(String::from("GB")).unwrap());
+    assert!(matches!(
+        Park::save_revision(None, i64::MAX, edit()).await?,
+        ParkSaveResult::NotOnboarded
+    ));
+    assert!(matches!(
+        Park::save_revision(None, author.id, edit()).await?,
+        ParkSaveResult::UnsupportedEdit
+    ));
+    Ok(())
 }
 
 #[laravel::test]
