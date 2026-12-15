@@ -1,6 +1,6 @@
 # Eloquent models for every read and write
 
-The app reaches the database through Laravel Rust's models and query builder (Laravel's Eloquent) everywhere, saves included, and builds its schema with schema-builder migrations in `database/migrations/`. Tables are named the Laravel way, plural (`parks`, `park_names`, `revisions`), each with a model in `src/models/`. Raw SQL is only for what the builder can't express, inside a migration.
+The app reaches the database through Laravel Rust's models and query builder (Laravel's Eloquent) wherever they can express the query, saves included, and builds its schema with schema-builder migrations in `database/migrations/`. Tables are named the Laravel way, plural (`parks`, `park_names`, `revisions`), each with a model in `src/models/`. Raw SQL outside a migration is reserved for operations the builder cannot express, such as `FOR NO KEY UPDATE`, advisory locks and PostgreSQL JSON functions. Each such site carries a `// See ADR 0024` comment.
 
 Each record type has one save function, which locks the record's current row, writes the Revision and applies the change in one transaction, all or nothing (ADR 0012, ADR 0016):
 

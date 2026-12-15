@@ -1,4 +1,4 @@
-use app::models::{Revision, User};
+use app::models::{Revision, SYSTEM_USERNAME, User};
 use laravel::db;
 use laravel::hash::Password;
 use laravel::model::create;
@@ -254,6 +254,11 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
     app::testing::with_truncated_database(async |app| {
         use laravel::config::database::Source;
         use std::{io::Write, process::{Command, Stdio}};
+        app.scope(async || create!(User {
+            name: "",
+            username: SYSTEM_USERNAME,
+            public_id: str::uuid7()
+        }).await).await?;
         let config = &app.config().database;
         let Source::Url(url) = &config.connections[&config.default].source else { unreachable!() };
         let run = |args: &[&str], input: Value| {

@@ -24,6 +24,13 @@ pub enum RevisionState {
 }
 
 #[model]
+pub struct Change {
+    pub id: i64,
+    pub record_type: RecordType,
+    pub record_id: Uuid,
+}
+
+#[model]
 pub struct Revision {
     pub id: Uuid,
     pub record_type: RecordType,
