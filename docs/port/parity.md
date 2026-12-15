@@ -852,6 +852,7 @@ Pending, acceptance, superseded fields and rejection/removal/erasure messages re
 * [x] a Park created in review waits in Your Revisions (Playwright `e2e/review.spec.ts`.)
 * [x] a Contributor withdraws a Pending Revision from Your Revisions (Playwright `e2e/review.spec.ts`.)
 * [x] Your Revisions shows each save, newest first, with its state (Playwright `e2e/review.spec.ts`.)
+* [x] Your Revisions loads another page in place, moves focus, announces the additions and offers a retry on failure (Playwright `e2e/review.spec.ts`.)
 * [x] the sheet notice and Your Revisions pass axe (Playwright in light and dark.)
 
 ### `apps/website/e2e/review-standing.spec.ts`
