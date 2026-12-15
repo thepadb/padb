@@ -117,7 +117,7 @@ test('Promote changes the standing at once, but Demote asks first in an alert di
     await dialog.getByRole('button', { name: 'Demote', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(standing.getByRole('status')).toHaveText(
-        'sample_newcomer is Demoted. Their next save will be Pending.',
+        'sample_newcomer is demoted. Their next save will be Pending.',
     );
     await expect(standing.getByRole('button', { name: 'Promote sample_newcomer' })).toBeVisible();
 });
@@ -143,7 +143,10 @@ test('the dropdown menu opens by keyboard, moves with the arrows, and Escape giv
     await trigger.focus();
     await page.keyboard.press('Enter');
     const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu).not.toHaveAttribute('data-starting-style');
     await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out']);
+    await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
     await page.keyboard.press('Escape');
