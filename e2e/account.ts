@@ -23,9 +23,13 @@ export async function emailLink(request: APIRequestContext, email: string, subje
     return link;
 }
 
-export async function register(page: Page, email: string) {
+export async function setUniqueClientIp(page: Page) {
     const client = randomBytes(8).toString('hex').match(/.{4}/g)?.join(':');
     await page.setExtraHTTPHeaders({ 'X-Forwarded-For': `2001:db8::${client}` });
+}
+
+export async function register(page: Page, email: string) {
+    await setUniqueClientIp(page);
     await page.goto('/sign-up');
     await page.getByLabel('Email address').fill(email);
     await page.getByRole('button', { name: 'Sign up' }).click();
