@@ -102,7 +102,7 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         )?)
         .into_response());
     };
-    laravel::abort_unless(viewer.is_contributor() && viewer.role.can_review(), 403)?;
+    laravel::abort_unless(viewer.can_review(), 403)?;
     let tab = match query.tab.as_deref() {
         None | Some("pending") => ReviewTab::Pending,
         Some("recent") => ReviewTab::Recent,
@@ -229,13 +229,11 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         let pending = tab == ReviewTab::Pending;
         let can_withdraw = pending && revision.contributor_id == viewer.id;
         let can_accept = pending
-            && viewer.role.can_accept()
+            && viewer.can_accept()
             && revision.contributor_id != viewer.id
             && (creation || park.is_some());
         let can_reject = (pending && !can_withdraw)
-            || (tab == ReviewTab::Recent
-                && park.is_some()
-                && (!creation || viewer.role.can_accept()));
+            || (tab == ReviewTab::Recent && park.is_some() && (!creation || viewer.can_accept()));
         // See ADR 0013.
         let moderates =
             viewer.may_moderate() && revision.contributor_id != viewer.id && row.author_has_account;
@@ -359,7 +357,7 @@ pub async fn withdraw_from_review(
     laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
     Params(path): Params<RevisionPath>,
 ) -> laravel::Result<Redirect> {
-    laravel::abort_unless(user.role.can_review(), 403)?;
+    laravel::abort_unless(user.can_review(), 403)?;
     review_revision(revision_id(path)?, user.id, ReviewAction::Withdraw, None).await?;
     Ok(Redirect::to("/review"))
 }
