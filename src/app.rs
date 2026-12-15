@@ -17,6 +17,11 @@ use crate::routes;
 
 pub const NAME: &str = "Parks & Attractions Database";
 pub const PASSKEY_ATTEMPTS_PER_MINUTE: u32 = 60;
+/// The proxies whose `X-Forwarded-*` headers the app believes, from `TRUSTED_PROXIES`.
+pub struct ProxiesConfig {
+    pub trusted: Vec<String>,
+}
+
 const DESCRIPTION: &str = "An open, community-edited database of parks, rides and attractions.";
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -114,6 +119,19 @@ pub fn configure() -> ApplicationBuilder {
             let passkeys = config.section_mut::<PasskeysConfig>();
             passkeys.relying_party_id = Some(rp_id);
             passkeys.throttle = Some(format!("throttle:{PASSKEY_ATTEMPTS_PER_MINUTE},1"));
+            let trusted = match env.get::<String>("TRUSTED_PROXIES") {
+                Some(proxies) => proxies
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|proxy| !proxy.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+                None if matches!(config.app.env.as_str(), "testing" | "e2e") => {
+                    vec!["127.0.0.1".into(), "::1".into()]
+                }
+                None => Vec::new(),
+            };
+            config.set(ProxiesConfig { trusted });
             config.set(AccountsConfig {
                 signups_open: env.get::<String>("SIGNUPS_OPEN").as_deref() == Some("true"),
             });
@@ -161,9 +179,7 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes);
         })
         .with_middleware(|middleware, config| {
-            if matches!(config.app.env.as_str(), "testing" | "e2e") {
-                middleware.trust_proxies(["127.0.0.1", "::1"]);
-            }
+            middleware.trust_proxies(&config.section::<ProxiesConfig>().trusted);
             middleware
                 .remove::<TrimStrings>()
                 .remove::<ConvertEmptyStringsToNull>();

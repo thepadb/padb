@@ -519,6 +519,75 @@ async fn failed_password_sign_ins_are_generic_and_throttled(app: Application) {
         .assert_status(429);
 }
 
+fn behind_traefik() -> Application {
+    app::testing::configure()
+        .with_env("TRUSTED_PROXIES", "10.0.1.0/24")
+        .with_env("SIGNUPS_OPEN", "true")
+        .create()
+}
+
+async fn fail_sign_in(
+    app: &Application,
+    peer: [u8; 4],
+    client: &str,
+) -> laravel::testing::TestResponse {
+    app.post("/sign-in")
+        .with_ip(peer)
+        .header("X-Forwarded-For", client)
+        .json(serde_json::json!({"email": "unknown@example.com", "password": "incorrect"}))
+        .await
+}
+
+#[laravel::test(app = behind_traefik)]
+async fn sign_ins_through_a_trusted_proxy_are_throttled_per_client(app: Application) {
+    for _ in 0..5 {
+        fail_sign_in(&app, [10, 0, 1, 24], "203.0.113.1")
+            .await
+            .assert_unprocessable();
+    }
+    fail_sign_in(&app, [10, 0, 1, 24], "203.0.113.1")
+        .await
+        .assert_status(429);
+    fail_sign_in(&app, [10, 0, 1, 24], "203.0.113.2")
+        .await
+        .assert_unprocessable();
+}
+
+#[laravel::test(app = behind_traefik)]
+async fn forwarded_addresses_from_untrusted_peers_are_ignored(app: Application) {
+    for _ in 0..5 {
+        fail_sign_in(&app, [192, 0, 2, 7], "203.0.113.1")
+            .await
+            .assert_unprocessable();
+    }
+    fail_sign_in(&app, [192, 0, 2, 7], "203.0.113.2")
+        .await
+        .assert_status(429);
+}
+
+#[laravel::test(app = behind_traefik)]
+async fn emailed_links_use_the_scheme_a_trusted_proxy_forwards(app: Application) {
+    let mail = mail::fake();
+    for (peer, email) in [
+        ([10, 0, 1, 24], "proxied@example.com"),
+        ([192, 0, 2, 7], "direct@example.com"),
+    ] {
+        app.post("/sign-up")
+            .with_ip(peer)
+            .header("X-Forwarded-Proto", "https")
+            .form([("email", email)])
+            .await
+            .assert_redirect();
+    }
+    let link = |email: &str| {
+        let sent = mail.sent::<Message>();
+        let message = sent.iter().find(|message| message.has_to(email)).unwrap();
+        link_in_email(message.text().unwrap()).to_owned()
+    };
+    assert!(link("proxied@example.com").starts_with("https://"));
+    assert!(link("direct@example.com").starts_with("http://"));
+}
+
 #[laravel::test(app = open_sign_ups)]
 async fn onboarding_refuses_taken_names_ignoring_case(app: Application) -> laravel::Result<()> {
     create!(User {
