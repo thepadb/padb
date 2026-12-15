@@ -101,6 +101,40 @@ impl User {
         self.terms_accepted_at.is_some() && self.username.is_some() && self.password.is_some()
     }
 
+    pub fn is_contributor(&self) -> bool {
+        self.email.is_some() && self.has_completed_onboarding()
+    }
+
+    pub fn can_review(&self) -> bool {
+        self.is_contributor() && self.role != Role::Contributor
+    }
+
+    pub fn can_accept(&self) -> bool {
+        self.is_contributor() && self.role >= Role::Moderator
+    }
+
+    // See ADR 0013.
+    pub fn may_moderate(&self) -> bool {
+        self.can_accept() && !self.needs_terms() && self.banned_at.is_none()
+    }
+
+    pub fn may_ban(&self, target: &Self) -> bool {
+        self.may_moderate()
+            && self.id != target.id
+            && (self.role == Role::Admin || target.role < Role::Moderator)
+    }
+
+    pub fn may_change_role(&self, target: &Self, role: Role) -> bool {
+        self.may_moderate()
+            && self.id != target.id
+            && (self.role == Role::Admin
+                || (target.role < Role::Moderator && role < Role::Moderator))
+    }
+
+    pub fn may_change_standing(&self, target: &Self) -> bool {
+        self.may_moderate() && self.id != target.id
+    }
+
     /// Whether this onboarded Contributor accepted older contributor terms, so must accept the current ones to edit.
     pub fn needs_terms(&self) -> bool {
         self.has_completed_onboarding()

@@ -17,7 +17,7 @@ use super::{
 pub const MAX_REASON_LENGTH: usize = 500;
 
 pub struct ReviewConfig {
-    pub threshold: String,
+    pub threshold: Option<i64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,22 +25,6 @@ pub enum ReviewAction {
     Accept,
     Reject,
     Withdraw,
-}
-
-impl Role {
-    pub fn can_review(self) -> bool {
-        self != Self::Contributor
-    }
-
-    pub fn can_accept(self) -> bool {
-        matches!(self, Self::Moderator | Self::Admin)
-    }
-}
-
-impl User {
-    pub fn is_contributor(&self) -> bool {
-        self.email.is_some() && self.has_completed_onboarding()
-    }
 }
 
 pub async fn review_revision(
@@ -65,8 +49,8 @@ pub async fn review_revision(
         let creation = is_creation(&revision);
         let pending = revision.state == RevisionState::Pending;
         match action {
-            ReviewAction::Accept => laravel::abort_unless(actor.role.can_accept() && !own, 403)?,
-            ReviewAction::Reject => laravel::abort_unless(actor.role.can_review(), 403)?,
+            ReviewAction::Accept => laravel::abort_unless(actor.can_accept() && !own, 403)?,
+            ReviewAction::Reject => laravel::abort_unless(actor.can_review(), 403)?,
             ReviewAction::Withdraw => laravel::abort_unless(own, 403)?,
         }
         if actor.needs_terms() {
@@ -105,7 +89,7 @@ pub async fn review_revision(
                 let kept = if pending {
                     Vec::new()
                 } else if creation {
-                    laravel::abort_unless(actor.role.can_accept(), 403)?;
+                    laravel::abort_unless(actor.can_accept(), 403)?;
                     laravel::abort_unless(park.is_some(), 409)?;
                     remove_park(revision.record_id, actor_id).await?;
                     Vec::new()
@@ -124,9 +108,6 @@ fn review_threshold() -> laravel::Result<i64> {
     laravel::config()
         .section::<ReviewConfig>()
         .threshold
-        .parse()
-        .ok()
-        .filter(|n| *n > 0)
         .ok_or_else(|| laravel::Error::msg("REVIEW_THRESHOLD must be a whole number of at least 1"))
 }
 
