@@ -22,7 +22,7 @@ export default defineConfig({
             url: `${baseURL}/health`,
             timeout: 300_000,
             env: {
-                APP_ENV: 'testing',
+                APP_ENV: 'e2e',
                 APP_DEBUG: 'false',
                 APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
                 APP_URL: baseURL,

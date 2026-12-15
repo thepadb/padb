@@ -161,7 +161,7 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes);
         })
         .with_middleware(|middleware, config| {
-            if config.app.env.as_str() == "testing" {
+            if matches!(config.app.env.as_str(), "testing" | "e2e") {
                 middleware.trust_proxies(["127.0.0.1", "::1"]);
             }
             middleware
