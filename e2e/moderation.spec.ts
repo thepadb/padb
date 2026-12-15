@@ -389,6 +389,7 @@ test('a Moderator promotes from Pending and Demotes from Recent, but never on th
     );
     await expect(card(theirs.name).getByRole('button', { name: 'Accept', exact: true })).toBeVisible();
     await card(theirs.name).getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(card(theirs.name)).toHaveCount(0);
 
     await sheet(page).getByRole('tab', { name: 'Recent' }).click();
     const recent = card(theirs.name);
