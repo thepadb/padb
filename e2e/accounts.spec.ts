@@ -143,6 +143,11 @@ test.describe('without JavaScript', () => {
         await expect(page.getByLabel('Email address')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Sign up' })).toHaveCount(0);
     });
+
+    test('the sign-in password is labelled before hydration', async ({ page }) => {
+        await page.goto('/sign-in');
+        await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
+    });
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

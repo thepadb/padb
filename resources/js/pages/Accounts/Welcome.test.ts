@@ -1,3 +1,4 @@
+import { Form } from '@base-ui/react/form';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -24,13 +25,18 @@ describe('Welcome fields', () => {
     );
 
     it('keeps the draft rendered and lets the user retry after a validation error', () => {
+        const errors = { username: 'That username is taken. Choose another.' };
         const html = renderToStaticMarkup(
-            createElement(WelcomeFields, {
-                draft,
-                onChange: () => {},
-                errors: { username: 'That username is taken. Choose another.' },
-                processing: false,
-            }),
+            createElement(
+                Form,
+                { errors },
+                createElement(WelcomeFields, {
+                    draft,
+                    onChange: () => {},
+                    errors,
+                    processing: false,
+                }),
+            ),
         );
         expect(html).toContain('That username is taken. Choose another.');
         expect(html).toContain('value="Reader"');

@@ -15,19 +15,10 @@ export default function SignInLink({ redirect, expired }: SignInLinkProps) {
                 </AccountAlert>
             )}
             <AccountForm action="/sign-in-link" className="mt-5 grid max-w-sm gap-4">
-                {({ errors, processing }) => (
+                {({ processing }) => (
                     <>
                         <input type="hidden" name="redirect" value={redirect} />
-                        <label htmlFor="signinlink-email" className="grid gap-1">
-                            Email address
-                            <AccountEmail
-                                id="signinlink-email"
-                                required
-                                aria-invalid={!!errors.email}
-                                aria-describedby={errors.email ? 'signinlink-email-error' : undefined}
-                            />
-                            {errors.email && <AccountAlert id="signinlink-email-error">{errors.email}</AccountAlert>}
-                        </label>
+                        <AccountEmail id="signinlink-email" required />
                         <AccountSubmit processing={processing}>Send sign-in link</AccountSubmit>
                     </>
                 )}

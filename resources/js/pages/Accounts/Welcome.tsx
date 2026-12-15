@@ -4,7 +4,7 @@ import { AccountAlert, AccountForm, AccountSubmit, NewAccountPassword } from '@/
 import { DeleteAccount } from '@/components/delete-account';
 import { pageHeading, textLink } from '@/components/text';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { WelcomeProps } from '@/generated/types';
 
@@ -68,32 +68,19 @@ export function WelcomeFields({
 }) {
     return (
         <>
-            <div className="grid gap-1">
-                <label htmlFor="username">Username</label>
+            <Field name="username">
+                <FieldLabel>Username</FieldLabel>
                 <Input
-                    id="username"
                     name="username"
                     autoComplete="nickname"
                     required
                     value={draft.username}
                     onChange={event => onChange({ username: event.target.value })}
-                    aria-invalid={!!errors.username}
-                    aria-describedby={errors.username ? 'username-error' : 'username-hint'}
                 />
-                <p id="username-hint" className="text-sm text-muted-foreground">
-                    Everyone can see it.
-                </p>
-                {errors.username && (
-                    <p id="username-error" role="alert" className="text-destructive">
-                        {errors.username}
-                    </p>
-                )}
-            </div>
-            <NewAccountPassword
-                error={errors.password}
-                value={draft.password}
-                onChange={event => onChange({ password: event.target.value })}
-            />
+                {!errors.username && <FieldDescription>Everyone can see it.</FieldDescription>}
+                <FieldError role="alert" />
+            </Field>
+            <NewAccountPassword value={draft.password} onChange={event => onChange({ password: event.target.value })} />
             <Field name="terms" invalid={!!errors.terms}>
                 <FieldLabel id="terms-label" className="flex min-h-11 items-center gap-3 font-normal">
                     <Checkbox
