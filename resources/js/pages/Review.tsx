@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { accept, reject, show, withdraw_from_review } from '@/generated/routes/review';
 import type { ReviewProps, ReviewTab } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import { MAX_REASON_LENGTH, reviewFieldNames, reviewFields, withRejected } from '@/lib/review';
@@ -17,7 +18,8 @@ import { dayOf, savedOn } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 
 const tabs = { pending: 'Pending', recent: 'Recent', rejected: 'Rejected' } satisfies Record<ReviewTab, string>;
-const tabPath = (tab: ReviewTab) => (tab === 'pending' ? '/review' : `/review?tab=${tab}`);
+const tabPath = (tab: ReviewTab, after?: string) =>
+    show.url({ query: { tab: tab === 'pending' && !after ? undefined : tab, after } });
 
 type Revision = ReviewProps['revisions'][number];
 
@@ -70,7 +72,7 @@ export default function Review({ tab, revisions, next }: ReviewProps) {
                         </ol>
                     )}
                     {next && (
-                        <Link className={`${textLink} ${touchTarget}`} href={`/review?tab=${tab}&after=${next}`}>
+                        <Link className={`${textLink} ${touchTarget}`} href={tabPath(tab, next)}>
                             More Revisions
                         </Link>
                     )}
@@ -188,7 +190,7 @@ function ReviewCard({
             {hydrated && rejectedReason === undefined && (
                 <div className="flex flex-wrap gap-2">
                     {revision.can_accept && (
-                        <RevisionActionForm action={`/revisions/${revision.id}/accept`}>
+                        <RevisionActionForm action={accept.url({ revision: revision.id })}>
                             {({ processing }) => (
                                 <Button type="submit" disabled={processing}>
                                     Accept
@@ -209,7 +211,7 @@ function ReviewCard({
                         </Button>
                     )}
                     {revision.can_withdraw && (
-                        <RevisionActionForm action={`/review/${revision.id}/withdraw`}>
+                        <RevisionActionForm action={withdraw_from_review.url({ revision: revision.id })}>
                             {({ processing }) => (
                                 <Button type="submit" variant="outline" disabled={processing}>
                                     Withdraw
@@ -230,7 +232,7 @@ function ReviewCard({
             {rejecting && (
                 <RevisionActionForm
                     label="Reject"
-                    action={`/revisions/${revision.id}/reject`}
+                    action={reject.url({ revision: revision.id })}
                     className="grid max-w-lg gap-2"
                     preserveState={tab === 'recent'}
                     onDone={data => {

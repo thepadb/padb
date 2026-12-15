@@ -6,6 +6,8 @@ import { dialogBackdrop, dialogPopup } from '@/components/dialog';
 import { Section } from '@/components/sheet';
 import { quietNote, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
+import { sign_in_page } from '@/generated/routes/accounts';
+import { delete_account } from '@/generated/routes/settings';
 import { useHydrated } from '@/lib/use-hydrated';
 
 /** `refuseWith` is for the components page: confirming shows that refusal and sends nothing. */
@@ -32,7 +34,7 @@ export function DeleteAccount({ returnTo, refuseWith }: { returnTo: string; refu
                                 passkeys are removed, and you are signed out everywhere.
                             </AlertDialog.Description>
                             <AccountForm
-                                action="/account/delete"
+                                action={delete_account.url()}
                                 aria-label="Delete account"
                                 onStart={() => setDeleting(true)}
                                 onFinish={() => setDeleting(false)}
@@ -45,7 +47,7 @@ export function DeleteAccount({ returnTo, refuseWith }: { returnTo: string; refu
                                                 <div className="mt-3">
                                                     <AccountAlert>{reauthenticate}</AccountAlert>
                                                     <Link
-                                                        href={`/sign-in?${new URLSearchParams({ redirect: returnTo })}`}
+                                                        href={sign_in_page.url({ query: { redirect: returnTo } })}
                                                         className={`${textLink} ${touchTarget}`}
                                                     >
                                                         Sign in again

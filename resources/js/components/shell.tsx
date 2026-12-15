@@ -28,6 +28,8 @@ import {
 import { show as contributor } from '@/generated/routes/contributors';
 import { show as home } from '@/generated/routes/home';
 import { index as parksIndex, new_park as newPark } from '@/generated/routes/parks';
+import { show as review } from '@/generated/routes/review';
+import { show as settings } from '@/generated/routes/settings';
 import type { SharedProps } from '@/generated/types';
 import { accountInitial } from '@/lib/account-initial';
 import { sourceCodeLink } from '@/lib/source-code';
@@ -42,11 +44,12 @@ const bottomNavItem =
 
 export function Shell({ children }: { children: ReactNode }) {
     const page = usePage<SharedProps>();
-    const parks = page.url.split('?')[0] === '/parks' ? 'page' : undefined;
-    const creating = page.url.split('?')[0] === '/parks/new' ? 'page' : undefined;
+    const current = (path: string) => (page.url.split(/[?#]/, 1)[0] === path ? ('page' as const) : undefined);
+    const parks = current(parksIndex.url());
+    const creating = current(newPark.url());
     const canEdit = viewerCanEdit(page.props.viewer);
     const canReview = !!page.props.viewer?.can_review;
-    const reviewing = page.url.split('?')[0] === '/review' ? 'page' : undefined;
+    const reviewing = current(review.url());
     return (
         <BrowseTreePages firstPage={page.props.tree}>
             <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
@@ -75,7 +78,7 @@ export function Shell({ children }: { children: ReactNode }) {
                                     </Link>
                                 )}
                                 {canReview && (
-                                    <Link href="/review" className={headerLink} aria-current={reviewing}>
+                                    <Link href={review.url()} className={headerLink} aria-current={reviewing}>
                                         Review
                                     </Link>
                                 )}
@@ -174,7 +177,7 @@ function Account({ viewer, path }: { viewer: SharedProps['viewer']; path: string
                         <DropdownMenuItem render={<Link href={contributor.url({ username: viewer.username })} />}>
                             <UserIcon aria-hidden="true" /> Your profile
                         </DropdownMenuItem>
-                        <DropdownMenuItem render={<Link href="/settings" />}>
+                        <DropdownMenuItem render={<Link href={settings.url()} />}>
                             <SettingsIcon aria-hidden="true" /> Settings
                         </DropdownMenuItem>
                     </>
@@ -254,7 +257,7 @@ function BottomNav({
                 </Link>
             )}
             {reviewing !== undefined && (
-                <Link href="/review" className={bottomNavItem} aria-current={reviewing || undefined}>
+                <Link href={review.url()} className={bottomNavItem} aria-current={reviewing || undefined}>
                     <ClipboardCheckIcon aria-hidden="true" />
                     Review
                 </Link>
