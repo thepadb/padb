@@ -7,6 +7,7 @@ mod revision;
 mod user;
 
 pub use country::{Country, is_alpha_2};
+pub(crate) use park::ParkDetails;
 pub use park::{
     Area, AreaSave, InvalidParkSave, Park, ParkNameHistory, ParkSave, ParkSaveResult, ParkSections,
     ParkStatus, ParkStatusHistory,
