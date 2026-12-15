@@ -692,6 +692,10 @@ async fn withdrawals_are_private_to_their_author_and_rejection_reasons_are_visib
         .acting_as(&trusted)
         .await
         .assert_status(403);
+    app.post(format!("{withdraw}?from=review"))
+        .acting_as(&author)
+        .await
+        .assert_status(403);
     app.post(&withdraw)
         .acting_as(&author)
         .await
@@ -732,6 +736,18 @@ async fn withdrawals_are_private_to_their_author_and_rejection_reasons_are_visib
         .assert_ok()
         .assert_inertia()
         .equals("revisions.0.rejected_by", anonymised);
+    Ok(())
+}
+
+#[laravel::test]
+async fn withdrawing_from_review_returns_to_review(app: Application) -> laravel::Result<()> {
+    let author = contributor("Reviewer", Role::TrustedContributor).await?;
+    let revision = create_park(&app, &author, "Pending Park").await?;
+    app.post(format!("/revisions/{}/withdraw?from=review", revision.id))
+        .acting_as(&author)
+        .await
+        .assert_redirect_to("/review");
+    assert_eq!(latest(&author).await?.state, RevisionState::Rejected);
     Ok(())
 }
 
