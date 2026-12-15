@@ -63,7 +63,6 @@ pub fn routes(route: &mut Router, development: bool) {
     route.post("/revisions/{revision}/accept", review::accept);
     route.post("/revisions/{revision}/reject", review::reject);
     route.post("/revisions/{revision}/withdraw", review::withdraw);
-    route.post("/review/{revision}/withdraw", review::withdraw_from_review);
     route.post("/settings/username", settings::rename);
     route.post("/settings/password", settings::change_password);
     route.post(
