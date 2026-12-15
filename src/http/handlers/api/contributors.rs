@@ -2,12 +2,13 @@ use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
 use laravel::http::Json;
 use laravel::routing::Params;
 
-use super::{ApiResult, RevisionParams, not_found, revision_paging};
+use super::{ApiResult, RevisionQuery, not_found, revision_paging};
 use crate::http::handlers::contributors::ContributorPath;
 use crate::http::resources::{
     ContributorProfile, RevisionPage, RevisionScope, find_contributor, list_revisions,
 };
 
+/// Read a Contributor's username, joining date and role.
 pub async fn show(
     Params(path): Params<ContributorPath>,
 ) -> laravel::Result<ApiResult<ContributorProfile>> {
@@ -17,9 +18,10 @@ pub async fn show(
     Ok(Ok(Json(profile)))
 }
 
+/// List a Contributor's public Revisions, newest first, with cursor pagination.
 pub async fn revisions(
     Params(path): Params<ContributorPath>,
-    query: Result<RawQuery<RevisionParams>, QueryRejection>,
+    query: Result<RawQuery<RevisionQuery>, QueryRejection>,
 ) -> laravel::Result<ApiResult<RevisionPage>> {
     let (after, limit) = match revision_paging(query) {
         Ok(paging) => paging,

@@ -334,9 +334,10 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
         for text in [
             "unknown-park-command",
             "delete-park",
-            "Park commands:",
-            "create-park < parks.json",
-            "update-park <id> < update.json",
+            "Commands:",
+            "create-park",
+            "update-park",
+            "set-role",
         ] {
             assert!(message.contains(text), "{message}");
         }
