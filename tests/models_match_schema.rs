@@ -72,6 +72,7 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
             "superseded_fields",
             "kept_fields",
             "rejected_with_record",
+            "counts_as_rejection",
         ])
         .await?,
     );

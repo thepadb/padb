@@ -77,9 +77,7 @@ pub async fn review_revision(
                 db::query!("UPDATE users SET review_passed_at = {now}
                             WHERE id = {author} AND review_passed_at IS NULL
                             AND (SELECT count(*) FILTER (WHERE state = 'accepted') -
-                                        count(*) FILTER (WHERE state = 'rejected'
-                                            AND NOT rejected_with_record
-                                            AND (accepted_at IS NOT NULL OR rejected_by <> contributor_id))
+                                        count(*) FILTER (WHERE counts_as_rejection)
                                  FROM revisions WHERE contributor_id = {author}) >= {threshold}")
                     .statement()
                     .await?;
