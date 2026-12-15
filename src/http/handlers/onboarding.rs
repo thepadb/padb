@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::accounts::{ReturnPath, safe_path, sign_in_page};
 use crate::models::moderation::BANNED;
-use crate::models::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, SYSTEM_USERNAME, User};
+use crate::models::{CURRENT_TERMS_VERSION, User};
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
 #[page("Accounts/Welcome")]
@@ -148,8 +148,7 @@ pub async fn onboard(
         )?)
         .with_errors(errors));
     }
-    let username = form.username.as_deref().unwrap_or_default().trim();
-    let username_error = username_problem(username);
+    let username = User::validated_username(form.username.as_deref());
     let terms_error = if form.terms.as_deref() != Some("on") {
         Some("Accept the contributor terms to continue.")
     } else if form.terms_version.as_deref() != Some(CURRENT_TERMS_VERSION) {
@@ -157,12 +156,12 @@ pub async fn onboard(
     } else {
         None
     };
-    match (username_error, terms_error) {
-        (Some(username), Some(terms)) => invalid!(username => username, terms => terms),
-        (Some(username), None) => invalid!(username => username),
-        (None, Some(terms)) => invalid!(terms => terms),
-        (None, None) => {}
-    }
+    let username = match (username, terms_error) {
+        (Err(username), Some(terms)) => invalid!(username => username, terms => terms),
+        (Err(username), None) => invalid!(username => username),
+        (Ok(_), Some(terms)) => invalid!(terms => terms),
+        (Ok(username), None) => username,
+    };
 
     // See ADR 0013 and ADR 0021.
     let outstanding = User::query()
@@ -172,51 +171,19 @@ pub async fn onboard(
         .filter(
             User::terms_accepted_at.is_null() | User::username.is_null() | User::password.is_null(),
         );
-    let joined = laravel::now().timestamp();
-    let changed = match update!(outstanding {
-        username: username,
-        password: &form.password,
-        terms_version: CURRENT_TERMS_VERSION,
-        terms_accepted_at: joined,
-        joined_at: joined,
-    })
-    .await
-    {
-        Err(error) if laravel::db::is_unique_violation(&error) => {
-            invalid!(username => "That username is taken. Choose another.");
-        }
-        result => result?,
-    };
-    laravel::abort_unless(changed == 1, 403)?;
+    User::set_username(outstanding, username, Some(&form.password)).await?;
     auth.login(&User::find(user.id).await?.or_abort(403)?)
         .await?;
     Ok(Redirect::to(safe_path(form.redirect.as_deref())))
 }
 
-pub(super) fn username_problem(username: &str) -> Option<&'static str> {
-    if !(3..=30).contains(&username.len()) {
-        return Some("Use 3 to 30 characters.");
-    }
-    if !username
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-    {
-        return Some("Use only letters, numbers, _ and -.");
-    }
-    let lower = username.to_ascii_lowercase();
-    if matches!(
-        lower.as_str(),
-        SYSTEM_USERNAME | "admin" | "moderator" | "padb"
-    ) || lower.starts_with(DELETED_USERNAME_PREFIX)
-    {
-        return Some("That username is reserved. Choose another.");
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::username_problem;
+    use super::User;
+
+    fn username_problem(username: &str) -> Option<&'static str> {
+        User::validated_username(Some(username)).err()
+    }
 
     #[test]
     fn usernames_follow_the_length_character_and_reserved_name_rules() {
