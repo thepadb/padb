@@ -1,6 +1,7 @@
+import { Form as BaseForm } from '@base-ui/react/form';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
-import { AccountAlert, AccountForm, AccountStatus, AccountSubmit } from '@/components/account-form';
+import { AccountAlert, AccountForm, AccountStatus, AccountSubmit, NewAccountPassword } from '@/components/account-form';
 import { DeleteAccount } from '@/components/delete-account';
 import { Passkeys } from '@/components/passkeys';
 import { RevisionList } from '@/components/revision-list';
@@ -14,6 +15,7 @@ import {
 } from '@/components/terms-gate';
 import { pageHeading, quietNote, textLink } from '@/components/text';
 import { Button } from '@/components/ui/button';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { show as showContributor } from '@/generated/routes/contributors';
 import {
@@ -67,36 +69,30 @@ export default function Settings({
             <Head title="Settings" />
             <h1 className={`${pageHeading} mb-6`}>Settings</h1>
             <Section title="Username">
-                <form
+                <BaseForm
                     aria-label="Change username"
                     className="grid max-w-sm gap-4"
                     noValidate
+                    errors={rename.errors}
                     onSubmit={event => {
                         event.preventDefault();
                         const value = rename.data.username;
                         whenAccepted(() => submitUsername(value, true));
                     }}
                 >
-                    <label htmlFor="settings-username" className="grid gap-1">
-                        Username
+                    <Field name="username">
+                        <FieldLabel>Username</FieldLabel>
                         <Input
-                            id="settings-username"
                             name="username"
                             autoComplete="nickname"
                             value={rename.data.username}
                             onChange={event => rename.setData('username', event.target.value)}
-                            aria-invalid={!!rename.errors.username}
-                            aria-describedby={rename.errors.username ? 'settings-username-error' : undefined}
                         />
-                    </label>
-                    {rename.errors.username && (
-                        <p id="settings-username-error" role="alert" className="text-destructive">
-                            {rename.errors.username}
-                        </p>
-                    )}
+                        <FieldError role="alert" />
+                    </Field>
                     <AccountSubmit processing={rename.processing}>Change username</AccountSubmit>
                     {rename.recentlySuccessful && <p role="status">Your username has changed.</p>}
-                </form>
+                </BaseForm>
             </Section>
             <Section title="Password">
                 <AccountForm
@@ -104,30 +100,16 @@ export default function Settings({
                     aria-label="Change password"
                     className="grid max-w-sm gap-4"
                     resetOnSuccess
+                    fieldErrors={({ password }) => ({ password })}
                 >
                     {({ errors, processing, recentlySuccessful }) => (
                         <>
-                            <label htmlFor="settings-current-password" className="grid gap-1">
-                                Current password
-                                <Input
-                                    id="settings-current-password"
-                                    name="current_password"
-                                    type="password"
-                                    autoComplete="current-password"
-                                />
-                            </label>
-                            <label htmlFor="settings-new-password" className="grid gap-1">
-                                New password
-                                <Input
-                                    id="settings-new-password"
-                                    name="password"
-                                    type="password"
-                                    autoComplete="new-password"
-                                />
-                            </label>
-                            {(errors.current_password || errors.password) && (
-                                <AccountAlert>{errors.current_password || errors.password}</AccountAlert>
-                            )}
+                            <Field name="current_password">
+                                <FieldLabel>Current password</FieldLabel>
+                                <Input name="current_password" type="password" autoComplete="current-password" />
+                            </Field>
+                            <NewAccountPassword />
+                            {errors.current_password && <AccountAlert>{errors.current_password}</AccountAlert>}
                             <AccountSubmit processing={processing}>Change password</AccountSubmit>
                             {recentlySuccessful && <p role="status">Your password has changed.</p>}
                         </>

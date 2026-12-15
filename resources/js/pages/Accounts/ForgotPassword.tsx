@@ -15,20 +15,9 @@ export default function ForgotPassword({ expired }: ForgotPasswordProps) {
                 </AccountAlert>
             )}
             <AccountForm action="/forgot-password" className="mt-5 grid max-w-sm gap-4">
-                {({ errors, processing }) => (
+                {({ processing }) => (
                     <>
-                        <label htmlFor="forgotpassword-email" className="grid gap-1">
-                            Email address
-                            <AccountEmail
-                                id="forgotpassword-email"
-                                required
-                                aria-invalid={!!errors.email}
-                                aria-describedby={errors.email ? 'forgotpassword-email-error' : undefined}
-                            />
-                            {errors.email && (
-                                <AccountAlert id="forgotpassword-email-error">{errors.email}</AccountAlert>
-                            )}
-                        </label>
+                        <AccountEmail id="forgotpassword-email" required />
                         <AccountSubmit processing={processing}>Send reset link</AccountSubmit>
                     </>
                 )}
