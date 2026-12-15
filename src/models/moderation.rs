@@ -67,23 +67,12 @@ impl User {
 
 /// The onboarded account with `username`, in any case; never the system Contributor or a deleted one.
 pub async fn find_account(username: &str) -> laravel::Result<Option<User>> {
-    let id = db::query!(
-        "SELECT id FROM users WHERE lower(username) = lower({username})
-           AND email IS NOT NULL AND terms_accepted_at IS NOT NULL"
-    )
-    .scalar::<i64>()
-    .await?;
-    Ok(match id {
-        Some(id) => User::find(id).await?,
-        None => None,
-    })
-}
-
-async fn system_id() -> laravel::Result<i64> {
-    db::query!("SELECT id FROM users WHERE username = 'system'")
-        .scalar::<i64>()
-        .await?
-        .ok_or_else(|| laravel::Error::msg("The system Contributor is missing"))
+    User::query()
+        // See ADR 0024.
+        .filter(db::raw!("lower(username) = lower({username})"))
+        .filter(User::email.is_not_null() & User::terms_accepted_at.is_not_null())
+        .first()
+        .await
 }
 
 /// Bans, unbans, changes the role of, promotes or Demotes `username`, holding both accounts until it is done so
@@ -97,7 +86,7 @@ pub async fn moderate(
     let username = username.to_owned();
     db::transaction(async move |_| {
         let actor_id = match moderator {
-            Moderator::System => system_id().await?,
+            Moderator::System => User::system().await?.id,
             Moderator::Contributor(id) => id,
         };
         // Refuses before looking the username up, so only a Moderator or Admin learns whether an account exists
