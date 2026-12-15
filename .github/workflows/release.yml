@@ -49,7 +49,8 @@ jobs:
                   for image in "${images[@]}"; do
                       docker buildx imagetools create --tag "$image:production" "$image:${{ github.sha }}"
                   done
+            # A tag has no branch, so Dokploy is told the default branch, the one production's service tracks
             - name: Trigger the Dokploy deploy
               env:
                   DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_PRODUCTION_WEBHOOK_URL }}
-              run: curl --fail --silent --show-error --request POST "$DOKPLOY_WEBHOOK_URL"
+              run: .github/scripts/dokploy-deploy.sh "${{ github.event.repository.default_branch }}"
