@@ -15,22 +15,9 @@ export default function SignUp({ signupsOpen }: SignUpProps) {
                         the Welcome page.
                     </p>
                     <AccountForm action="/sign-up" aria-label="Sign up" className="mt-5 grid max-w-sm gap-4">
-                        {({ errors, processing }) => (
+                        {({ processing }) => (
                             <>
-                                <div className="grid gap-1">
-                                    <label htmlFor="signup-email">Email address</label>
-                                    <AccountEmail
-                                        id="signup-email"
-                                        required
-                                        aria-invalid={!!errors.email}
-                                        aria-describedby={errors.email ? 'signup-email-error' : undefined}
-                                    />
-                                    {errors.email && (
-                                        <p id="signup-email-error" role="alert" className="text-destructive">
-                                            {errors.email}
-                                        </p>
-                                    )}
-                                </div>
+                                <AccountEmail id="signup-email" required />
                                 <AccountSubmit processing={processing}>Sign up</AccountSubmit>
                             </>
                         )}

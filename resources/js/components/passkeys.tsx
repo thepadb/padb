@@ -1,9 +1,11 @@
+import { Form as BaseForm } from '@base-ui/react/form';
 import { router } from '@inertiajs/react';
 import { usePasskeyRegister } from '@laravel/passkeys/react';
 import { useRef, useState } from 'react';
 import { AccountAlert } from '@/components/account-form';
 import { quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { SettingsProps } from '@/generated/types';
 import { addPasskeyFailure, passkeyAddedOn } from '@/lib/passkey-messages';
@@ -71,9 +73,10 @@ export function Passkeys({ passkeys }: Pick<SettingsProps, 'passkeys'>) {
             ) : (
                 <p className={`${quietNote} mt-4`}>No passkeys yet.</p>
             )}
-            <form
+            <BaseForm
                 aria-label="Add a passkey"
                 className="mt-4 grid max-w-sm gap-4"
+                noValidate
                 onSubmit={event => {
                     event.preventDefault();
                     setFailure('');
@@ -81,20 +84,17 @@ export function Passkeys({ passkeys }: Pick<SettingsProps, 'passkeys'>) {
                     void registration.register(name.trim() || 'Passkey');
                 }}
             >
-                <label htmlFor="passkey-name" className="grid gap-1">
-                    Name
+                <Field name="name">
+                    <FieldLabel>Name</FieldLabel>
                     <Input
-                        id="passkey-name"
+                        name="name"
                         value={name}
                         onChange={event => setName(event.target.value)}
                         maxLength={60}
                         autoComplete="off"
-                        aria-describedby="passkey-name-hint"
                     />
-                </label>
-                <p className={quietNote} id="passkey-name-hint">
-                    Optional, to tell your passkeys apart, e.g. Work laptop.
-                </p>
+                    <FieldDescription>Optional, to tell your passkeys apart, e.g. Work laptop.</FieldDescription>
+                </Field>
                 {failure && <AccountAlert>{failure}</AccountAlert>}
                 {hydrated && (
                     <Button
@@ -107,7 +107,7 @@ export function Passkeys({ passkeys }: Pick<SettingsProps, 'passkeys'>) {
                         Add a passkey
                     </Button>
                 )}
-            </form>
+            </BaseForm>
             {status && (
                 <p role="status" className="mt-4">
                     {status}
