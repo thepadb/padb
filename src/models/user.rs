@@ -57,6 +57,7 @@ impl FromStr for Role {
 /// The contributor terms version a Contributor must have accepted to edit. See ADR 0013
 pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
 pub const SYSTEM_USERNAME: &str = "system";
+pub const DELETED_USERNAME_PREFIX: &str = "deleted-";
 
 #[model]
 #[derive(Authenticatable)]

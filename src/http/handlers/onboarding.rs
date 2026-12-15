@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::accounts::{ReturnPath, safe_path, sign_in_page};
 use crate::models::moderation::BANNED;
-use crate::models::{CURRENT_TERMS_VERSION, User};
+use crate::models::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, SYSTEM_USERNAME, User};
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
 #[page("Accounts/Welcome")]
@@ -204,8 +204,10 @@ pub(super) fn username_problem(username: &str) -> Option<&'static str> {
         return Some("Use only letters, numbers, _ and -.");
     }
     let lower = username.to_ascii_lowercase();
-    if matches!(lower.as_str(), "system" | "admin" | "moderator" | "padb")
-        || lower.starts_with("deleted-")
+    if matches!(
+        lower.as_str(),
+        SYSTEM_USERNAME | "admin" | "moderator" | "padb"
+    ) || lower.starts_with(DELETED_USERNAME_PREFIX)
     {
         return Some("That username is reserved. Choose another.");
     }

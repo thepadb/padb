@@ -12,12 +12,14 @@ use laravel_passkey::PasskeyAuthenticatable;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::accounts::sign_in_page;
+use super::accounts::{sign_in_page, signed_in_recently};
 use super::onboarding::username_problem;
 use crate::http::resources::{DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions};
-use crate::models::CURRENT_TERMS_VERSION;
 use crate::models::User;
 use crate::models::moderation::BANNED;
+use crate::models::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX};
+
+const DELETED_USERNAME_UUID_SUFFIX_START: usize = 24;
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
 #[page("Accounts/Settings")]
@@ -121,16 +123,16 @@ pub async fn delete_account(
     request: Request,
 ) -> laravel::Result<Redirect> {
     let session = request.session()?;
-    if !signed_in_recently(
-        session.get("signed_in_at"),
-        laravel::now().timestamp().as_second(),
-    ) {
+    if !signed_in_recently(session) {
         invalid!(reauthenticate => "You signed in over a day ago. Sign in again, then delete your account.");
     }
 
     // See ADR 0013 and ADR 0021.
     let public_id = user.public_id.to_string();
-    let username = format!("deleted-{}", &public_id[24..]);
+    let username = format!(
+        "{DELETED_USERNAME_PREFIX}{}",
+        &public_id[DELETED_USERNAME_UUID_SUFFIX_START..]
+    );
     db::transaction(async |_| {
         let changed = User::query()
             .filter(User::id.eq(user.id))
@@ -160,10 +162,6 @@ pub async fn delete_account(
     .await?;
     session.invalidate()?;
     Ok(Redirect::to("/"))
-}
-
-pub(super) fn signed_in_recently(signed_in_at: Option<i64>, now: i64) -> bool {
-    signed_in_at.is_some_and(|signed_in_at| (0..86_400).contains(&now.saturating_sub(signed_in_at)))
 }
 
 pub async fn show(
@@ -265,15 +263,15 @@ pub async fn rename(
 
 #[cfg(test)]
 mod tests {
-    use super::signed_in_recently;
+    use crate::http::handlers::accounts::sign_in_is_recent;
 
     #[test]
     fn recent_sign_in_requires_a_timestamp_less_than_a_day_old() {
         let now = 100_000;
-        assert!(signed_in_recently(Some(now), now));
-        assert!(signed_in_recently(Some(now - 86_399), now));
-        assert!(!signed_in_recently(Some(now - 86_400), now));
-        assert!(!signed_in_recently(Some(now + 1), now));
-        assert!(!signed_in_recently(None, now));
+        assert!(sign_in_is_recent(Some(now), now));
+        assert!(sign_in_is_recent(Some(now - 86_399), now));
+        assert!(!sign_in_is_recent(Some(now - 86_400), now));
+        assert!(!sign_in_is_recent(Some(now + 1), now));
+        assert!(!sign_in_is_recent(None, now));
     }
 }
