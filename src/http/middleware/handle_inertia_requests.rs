@@ -32,7 +32,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         let viewer = request.user::<User>().await?.and_then(|user| {
             Some(Viewer {
                 needs_terms: user.needs_terms(),
-                can_review: user.is_contributor() && user.role.can_review(),
+                can_review: user.can_review(),
                 username: user
                     .has_completed_onboarding()
                     .then_some(user.username)

@@ -28,39 +28,12 @@ pub enum Moderated {
     Forbidden,
 }
 
-// See ADR 0013.
-impl User {
-    pub fn may_moderate(&self) -> bool {
-        self.is_contributor()
-            && !self.needs_terms()
-            && self.banned_at.is_none()
-            && self.role.can_accept()
-    }
-
-    pub fn may_ban(&self, target: &User) -> bool {
-        self.may_moderate()
-            && self.id != target.id
-            && (self.role == Role::Admin || target.role < Role::Moderator)
-    }
-
-    pub fn may_change_role(&self, target: &User, role: Role) -> bool {
-        self.may_moderate()
-            && self.id != target.id
-            && (self.role == Role::Admin
-                || (target.role < Role::Moderator && role < Role::Moderator))
-    }
-
-    pub fn may_change_standing(&self, target: &User) -> bool {
-        self.may_moderate() && self.id != target.id
-    }
-
-    fn may(&self, action: ModerationAction, target: &User) -> bool {
-        match action {
-            ModerationAction::Ban | ModerationAction::Unban => self.may_ban(target),
-            ModerationAction::ChangeRole(role) => self.may_change_role(target, role),
-            ModerationAction::Promote | ModerationAction::Demote => {
-                self.may_change_standing(target)
-            }
+impl ModerationAction {
+    fn allowed(self, actor: &User, target: &User) -> bool {
+        match self {
+            Self::Ban | Self::Unban => actor.may_ban(target),
+            Self::ChangeRole(role) => actor.may_change_role(target, role),
+            Self::Promote | Self::Demote => actor.may_change_standing(target),
         }
     }
 }
@@ -119,7 +92,7 @@ pub async fn moderate(
             let allowed = users
                 .iter()
                 .find(|user| user.id == actor_id)
-                .is_some_and(|actor| actor.may(action, &target));
+                .is_some_and(|actor| action.allowed(actor, &target));
             if !allowed {
                 return Ok(Moderated::Forbidden);
             }

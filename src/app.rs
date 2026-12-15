@@ -121,7 +121,13 @@ pub fn configure() -> ApplicationBuilder {
                 signups_open: env.get::<String>("SIGNUPS_OPEN").as_deref() == Some("true"),
             });
             config.set(ReviewConfig {
-                threshold: env.get("REVIEW_THRESHOLD").unwrap_or_else(|| "10".into()),
+                threshold: env
+                    .get::<String>("REVIEW_THRESHOLD")
+                    .as_deref()
+                    .unwrap_or("10")
+                    .parse()
+                    .ok()
+                    .filter(|value| *value > 0),
             });
             config
                 .section_mut::<laravel_openapi::OpenApiConfig>()
