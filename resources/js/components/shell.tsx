@@ -168,7 +168,7 @@ function Account({ viewer, path }: { viewer: SharedProps['viewer']; path: string
                                 {viewer.username}
                             </span>
                         )}
-                        <span className="block truncate">{viewer.email}</span>
+                        <span className="block truncate text-popover-foreground">{viewer.email}</span>
                     </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
