@@ -1,5 +1,7 @@
-use laravel::db;
+use laravel::db::{self, Json, col};
+use laravel::model::model;
 use laravel::str::Uuid;
+use laravel::time::{Dates, Timestamp};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -34,20 +36,39 @@ pub struct RevisionPage {
 }
 
 #[derive(db::FromRow)]
-struct PublicRevision {
+struct RevisionRow {
     id: Uuid,
     record_type: RecordType,
     record_id: Uuid,
     name: Option<String>,
     author: String,
-    created_at: String,
+    created_at: Timestamp,
     state: RevisionState,
     withdrawn: bool,
     rejected_reason: Option<String>,
     #[db(json)]
     superseded_fields: Vec<String>,
-    erased_at: Option<String>,
+    erased_at: Option<Timestamp>,
     erased_by: Option<String>,
+}
+
+#[model(table = "public_revisions")]
+struct PublicRevision {
+    id: Uuid,
+    record_type: RecordType,
+    record_id: Uuid,
+    created_at: Timestamp,
+    author: String,
+    author_public_id: Uuid,
+    state: RevisionState,
+    rejected_reason: Option<String>,
+    superseded_fields: Json<Vec<String>>,
+    erased_at: Option<Timestamp>,
+    erased_by: Option<String>,
+    withdrawn: bool,
+    was_accepted: bool,
+    rejected_at: Option<Timestamp>,
+    former_name: Option<String>,
 }
 
 pub enum RevisionScope {
@@ -65,53 +86,63 @@ pub async fn list_revisions(
     after: Option<Uuid>,
     limit: u64,
 ) -> laravel::Result<RevisionPage> {
-    let limit_plus_one = (limit + 1) as i64;
-    let mut rows: Vec<PublicRevision> = match scope {
+    let mut query = db::table("public_revisions as r")
+        .left_join("parks as p", col("p.id").eq(col("r.record_id")))
+        .select([
+            "r.id",
+            "r.record_type",
+            "r.record_id",
+            "r.author",
+            "r.created_at",
+            "r.state",
+            "r.withdrawn",
+            "r.rejected_reason",
+            "r.superseded_fields",
+            "r.erased_at",
+            "r.erased_by",
+        ])
+        .order_by(col("r.id").desc())
+        .limit(limit + 1);
+    if let Some(after) = after {
+        query = query.filter(col("r.id").lt(after));
+    }
+    query = match scope {
         RevisionScope::Mine {
             user,
             record,
             state,
         } => {
-            db::query!(
-                "SELECT r.id, r.record_type, r.record_id,
-                    coalesce(p.name, own.changes -> 'name' ->> 'to') AS name, r.author,
-                    to_char(r.created_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
-                    r.state, r.withdrawn, r.rejected_reason, r.superseded_fields,
-                    to_char(r.erased_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS erased_at, r.erased_by
-             FROM revisions own JOIN public_revisions r ON r.id = own.id
-             LEFT JOIN parks p ON r.record_id = p.id
-             WHERE own.contributor_id = {user}
-                AND ({record}::uuid IS NULL OR r.record_id = {record})
-                AND ({state}::text IS NULL OR r.state = {state})
-                AND ({after}::uuid IS NULL OR r.id < {after})
-             ORDER BY r.id DESC LIMIT {limit_plus_one}"
-            )
-            .select_as()
-            .await?
+            query = query
+                .join("revisions as own", col("own.id").eq(col("r.id")))
+                .filter(col("own.contributor_id").eq(user));
+            if let Some(record) = record {
+                query = query.filter(col("r.record_id").eq(record));
+            }
+            if let Some(state) = state {
+                query = query.filter(col("r.state").eq(state));
+            }
+            // See ADR 0024.
+            query.add_select([
+                db::raw!("coalesce(p.name, own.changes -> 'name' ->> 'to')").alias("name")
+            ])
         }
         scope => {
-            let (park, contributor) = match scope {
-                RevisionScope::Park(id) => (Some(id), None),
-                RevisionScope::Contributor(id) => (None, Some(id)),
-                RevisionScope::Mine { .. } => unreachable!(),
-            };
-            db::query!(
-                "SELECT r.id, r.record_type, r.record_id, coalesce(p.name, r.former_name) AS name, r.author,
-                        to_char(r.created_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
-                        r.state, r.withdrawn, r.rejected_reason, r.superseded_fields,
-                        to_char(r.erased_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS erased_at, r.erased_by
-                 FROM public_revisions r LEFT JOIN parks p ON r.record_id = p.id
-                 WHERE ({park}::uuid IS NULL OR r.record_id = {park})
-                   AND ({contributor}::uuid IS NULL OR r.author_public_id = {contributor})
-                   AND EXISTS (SELECT FROM public_revisions creation
-                       WHERE creation.record_id = r.record_id AND creation.was_accepted)
-                   AND ({after}::uuid IS NULL OR r.id < {after})
-                 ORDER BY r.id DESC LIMIT {limit_plus_one}"
-            )
-            .select_as()
-            .await?
+            query = query
+                .filter(match scope {
+                    RevisionScope::Park(id) => col("r.record_id").eq(id),
+                    RevisionScope::Contributor(id) => col("r.author_public_id").eq(id),
+                    RevisionScope::Mine { .. } => unreachable!(),
+                })
+                .filter(db::exists(
+                    db::table("public_revisions as creation")
+                        .filter(col("creation.record_id").eq(col("r.record_id")))
+                        .filter(col("creation.was_accepted").eq(true)),
+                ));
+            // See ADR 0024.
+            query.add_select([db::raw!("coalesce(p.name, r.former_name)").alias("name")])
         }
     };
+    let mut rows: Vec<RevisionRow> = query.get().await?;
     let has_more = rows.len() as u64 > limit;
     rows.truncate(limit as usize);
     let next = rows
@@ -128,12 +159,12 @@ pub async fn list_revisions(
                 name: row.name,
             },
             author: row.author,
-            created_at: row.created_at,
+            created_at: revision_time(row.created_at),
             state: row.state,
             withdrawn: row.withdrawn,
             rejected_reason: row.rejected_reason,
             superseded_fields: row.superseded_fields,
-            erased_at: row.erased_at,
+            erased_at: row.erased_at.map(revision_time),
             erased_by: row.erased_by,
         })
         .collect();
@@ -141,12 +172,18 @@ pub async fn list_revisions(
 }
 
 pub async fn park_removed_at(id: Uuid) -> laravel::Result<Option<String>> {
-    db::query!(
-        "SELECT to_char(rejected_at, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS removed_at
-         FROM public_revisions WHERE record_type = 'park' AND record_id = {id}
-             AND was_accepted AND rejected_at IS NOT NULL
-         ORDER BY id LIMIT 1"
-    )
-    .scalar()
-    .await
+    Ok(PublicRevision::query()
+        .filter(PublicRevision::record_type.eq(RecordType::Park))
+        .filter(PublicRevision::record_id.eq(id))
+        .filter(PublicRevision::was_accepted.eq(true))
+        .filter(PublicRevision::rejected_at.is_not_null())
+        .order_by(PublicRevision::id)
+        .first()
+        .await?
+        .and_then(|revision| revision.rejected_at)
+        .map(revision_time))
+}
+
+fn revision_time(at: Timestamp) -> String {
+    at.format("%Y-%m-%dT%H:%M:%SZ")
 }

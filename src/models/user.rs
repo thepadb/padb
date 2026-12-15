@@ -56,6 +56,7 @@ impl FromStr for Role {
 
 /// The contributor terms version a Contributor must have accepted to edit. See ADR 0013
 pub const CURRENT_TERMS_VERSION: &str = "2026-12-01";
+pub const SYSTEM_USERNAME: &str = "system";
 
 #[model]
 #[derive(Authenticatable)]
@@ -88,6 +89,14 @@ pub struct User {
 }
 
 impl User {
+    pub async fn system() -> laravel::Result<Self> {
+        Self::query()
+            .filter(Self::username.eq(SYSTEM_USERNAME))
+            .first()
+            .await?
+            .ok_or_else(|| laravel::Error::msg("The system Contributor is missing"))
+    }
+
     pub fn has_completed_onboarding(&self) -> bool {
         self.terms_accepted_at.is_some() && self.username.is_some() && self.password.is_some()
     }
