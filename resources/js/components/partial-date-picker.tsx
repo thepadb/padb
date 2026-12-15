@@ -143,7 +143,7 @@ function Picker({
             </p>
             {/* The date so far, as en-GB writes it; each part removes itself and anything finer */}
             <div className="mt-1 mb-3 flex h-12 items-center gap-1 overflow-hidden border-b pb-2 text-lg font-semibold">
-                {year === undefined && <span className="px-1.5 font-normal text-muted-foreground">No date yet</span>}
+                {year === undefined && <span className="px-1.5 font-normal text-popover-foreground">No date yet</span>}
                 {day !== undefined && (
                     <TrailPart label={`Remove day ${day}`} onClick={() => setDraft(remove(draft, 'day'))}>
                         {day}

@@ -131,8 +131,9 @@ test('passkeys can be added, listed, used for autofill and removed', async ({ br
     await expect(list.getByRole('listitem')).toHaveCount(1);
 
     await signOut(page, email);
+    const autofill = page.waitForResponse(response => new URL(response.url()).pathname === '/passkeys/login');
     await page.goto('/settings');
-    await page.getByLabel('Email address').focus();
+    expect((await autofill).status()).toBe(200);
     await expect(page).toHaveURL('/settings');
     await expect(list).toContainText('Work laptop');
     await list.getByRole('button', { name: 'Remove Work laptop' }).click();
@@ -168,7 +169,9 @@ test('settings returns a guest after sign-in and shows and changes their usernam
     await expect(field).toHaveAccessibleDescription('Use 3 to 30 characters.');
     await field.fill(username.toLowerCase());
     await page.getByRole('button', { name: 'Change username' }).click();
-    await expect(page.getByRole('main').getByRole('status')).toHaveText('Your username has changed.');
+    await expect(page.getByRole('form', { name: 'Change username' }).getByRole('status')).toHaveText(
+        'Your username has changed.',
+    );
     await page.reload();
     await expect(field).toHaveValue(username.toLowerCase());
 });
@@ -184,7 +187,9 @@ test('new password signs in and the old one no longer works', async ({ page }) =
     await page.getByLabel('Current password').fill(password);
     await page.getByLabel('New password').fill(newPassword);
     await page.getByRole('button', { name: 'Change password' }).click();
-    await expect(page.getByRole('main').getByRole('status')).toHaveText('Your password has changed.');
+    await expect(page.getByRole('form', { name: 'Change password' }).getByRole('status')).toHaveText(
+        'Your password has changed.',
+    );
     await signOut(page, email);
     await page.goto('/sign-in');
     await signIn(page, email);
