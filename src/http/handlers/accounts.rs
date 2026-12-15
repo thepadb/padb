@@ -5,6 +5,7 @@ use laravel::mail::{self, Message};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
+use laravel::session::Session;
 use laravel::validation::{ValidRequest, invalid};
 use laravel::{cache, db, str, url};
 use schemars::JsonSchema;
@@ -12,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::models::User;
+
+const SIGNED_IN_AT: &str = "signed_in_at";
 
 pub struct AccountsConfig {
     pub signups_open: bool,
@@ -595,11 +598,22 @@ async fn finish_sign_in(auth: &Auth<User>, user: &User, request: &Request) -> la
     Ok(())
 }
 
-pub(super) fn stamp_sign_in(user: &User, session: &laravel::session::Session) {
-    session.put("signed_in_at", laravel::now().timestamp().as_second());
+pub(super) fn stamp_sign_in(user: &User, session: &Session) {
+    session.put(SIGNED_IN_AT, laravel::now().timestamp().as_second());
     session.put("session_version", user.session_version);
     // Laravel Rust 0.2 reads this key when associating database sessions with their user.
     session.put("_auth.web.id", user.id);
+}
+
+pub(super) fn signed_in_recently(session: &Session) -> bool {
+    sign_in_is_recent(
+        session.get(SIGNED_IN_AT),
+        laravel::now().timestamp().as_second(),
+    )
+}
+
+pub(super) fn sign_in_is_recent(signed_in_at: Option<i64>, now: i64) -> bool {
+    signed_in_at.is_some_and(|signed_in_at| (0..86_400).contains(&now.saturating_sub(signed_in_at)))
 }
 
 pub(super) fn safe_path(path: Option<&str>) -> &str {

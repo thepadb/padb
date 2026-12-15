@@ -16,6 +16,6 @@ pub use partial_date::{DatePrecision, PartialDate};
 pub use revision::{
     Change, NameHistoryEntry, ParkChanges, RecordType, Revision, RevisionState, StatusHistoryEntry,
 };
-pub use user::{CURRENT_TERMS_VERSION, Role, SYSTEM_USERNAME, User};
+pub use user::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, Role, SYSTEM_USERNAME, User};
 
 typegen::models!(User, Park, Area, ParkStatusHistory, ParkNameHistory);
