@@ -1,3 +1,8 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
 use app::models::{Revision, RevisionState, Role, User};
 use laravel::hash::Password;
 use laravel::model::create;
@@ -276,6 +281,15 @@ async fn queue_tabs_page_in_their_own_order(app: Application) -> laravel::Result
         } else {
             (20, 1, 0)
         };
+        let revision_reads = Arc::new(AtomicUsize::new(0));
+        if tab == "pending" {
+            let revision_reads = Arc::clone(&revision_reads);
+            laravel::db::listen(move |query| {
+                if query.read && query.sql.contains("revisions") {
+                    revision_reads.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+        }
         app.get(&url)
             .acting_as(&trusted)
             .await
@@ -290,6 +304,9 @@ async fn queue_tabs_page_in_their_own_order(app: Application) -> laravel::Result
                 "revisions.0.rejected",
                 if tab == "rejected" { 21 } else { 0 },
             );
+        if tab == "pending" {
+            assert_eq!(revision_reads.load(Ordering::Relaxed), 3);
+        }
         app.get(format!("{url}&after={}", revisions[cursor].id))
             .acting_as(&trusted)
             .await

@@ -69,6 +69,74 @@ pub struct ParkNameHistory {
     pub first_used_precision: Option<DatePrecision>,
 }
 
+impl From<ParkNameHistory> for NameHistoryEntry {
+    fn from(entry: ParkNameHistory) -> Self {
+        Self {
+            name: entry.name,
+            first_used: PartialDate::read_stored(entry.first_used_date, entry.first_used_precision),
+        }
+    }
+}
+
+impl From<ParkStatusHistory> for StatusHistoryEntry {
+    fn from(entry: ParkStatusHistory) -> Self {
+        Self {
+            status: entry.status,
+            began: PartialDate::read_stored(entry.began_date, entry.began_precision),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ParkDetails {
+    pub areas: Vec<Area>,
+    pub names: Vec<NameHistoryEntry>,
+    pub statuses: Vec<StatusHistoryEntry>,
+}
+
+impl ParkDetails {
+    pub async fn load(ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Self>> {
+        let mut details: HashMap<Uuid, Self> = HashMap::new();
+        if ids.is_empty() {
+            return Ok(details);
+        }
+        for area in Area::query()
+            .filter(Area::park_id.is_in(ids.clone()))
+            .order_by(Area::name)
+            .order_by(Area::id)
+            .get()
+            .await?
+        {
+            details.entry(area.park_id).or_default().areas.push(area);
+        }
+        for entry in ParkNameHistory::query()
+            .filter(ParkNameHistory::park_id.is_in(ids.clone()))
+            .order_by(ParkNameHistory::position)
+            .get()
+            .await?
+        {
+            details
+                .entry(entry.park_id)
+                .or_default()
+                .names
+                .push(entry.into());
+        }
+        for entry in ParkStatusHistory::query()
+            .filter(ParkStatusHistory::park_id.is_in(ids))
+            .order_by(ParkStatusHistory::position)
+            .get()
+            .await?
+        {
+            details
+                .entry(entry.park_id)
+                .or_default()
+                .statuses
+                .push(entry.into());
+        }
+        Ok(details)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AreaSave {
@@ -422,10 +490,7 @@ pub(super) async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry
         .get()
         .await?
         .into_iter()
-        .map(|entry| NameHistoryEntry {
-            name: entry.name,
-            first_used: PartialDate::read_stored(entry.first_used_date, entry.first_used_precision),
-        })
+        .map(Into::into)
         .collect())
 }
 
@@ -436,10 +501,7 @@ pub(super) async fn read_statuses(id: Uuid) -> laravel::Result<Vec<StatusHistory
         .get()
         .await?
         .into_iter()
-        .map(|entry| StatusHistoryEntry {
-            status: entry.status,
-            began: PartialDate::read_stored(entry.began_date, entry.began_precision),
-        })
+        .map(Into::into)
         .collect())
 }
 

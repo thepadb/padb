@@ -9,7 +9,10 @@ use laravel::validation::invalid;
 
 use super::park::{read_names, read_statuses, record_change};
 use super::revision::{AreasChange, FieldChange};
-use super::{Area, Park, ParkChanges, RecordType, Revision, RevisionState, Role, User};
+use super::{
+    Area, NameHistoryEntry, Park, ParkChanges, ParkDetails, RecordType, Revision, RevisionState,
+    Role, StatusHistoryEntry, User,
+};
 
 pub const MAX_REASON_LENGTH: usize = 500;
 
@@ -74,7 +77,7 @@ pub async fn review_revision(
             ReviewAction::Accept => {
                 laravel::abort_unless(pending, 409)?;
                 laravel::abort_unless(creation == park.is_none(), 409)?;
-                let skipped = apply_revision(&revision, park, false, true).await?;
+                let skipped = apply_revision(&revision, park, Direction::Apply).await?;
                 let now = laravel::now();
                 Revision::query()
                     .filter(Revision::id.eq(id))
@@ -108,7 +111,7 @@ pub async fn review_revision(
                     Vec::new()
                 } else {
                     laravel::abort_unless(park.is_some(), 409)?;
-                    apply_revision(&revision, park, true, true).await?
+                    apply_revision(&revision, park, Direction::Undo).await?
                 };
                 mark_rejected(id, actor_id, reason, kept).await?;
             }
@@ -216,37 +219,46 @@ pub async fn delete_park(id: Uuid, username: &str, reason: Option<String>) -> la
     }).await
 }
 
-pub async fn fields_changed_since(revision: &Revision) -> laravel::Result<Vec<String>> {
+pub async fn fields_changed_since(ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<String>>> {
     #[derive(db::FromRow)]
     struct Changed {
+        id: Uuid,
         field: String,
     }
-    let record = revision.record_id;
-    let id = revision.id;
+    let mut changed: HashMap<Uuid, Vec<String>> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(changed);
+    }
+    let ids = Json(ids);
     // See ADR 0024.
-    let fields: Vec<Changed> = db::query!("SELECT DISTINCT field
+    let fields: Vec<Changed> = db::query!("SELECT DISTINCT made.id, field
                 FROM revisions made, revisions later, jsonb_object_keys(later.changes) AS field
-                WHERE made.id = {id} AND later.record_type = 'park' AND later.record_id = {record}
+                WHERE made.id IN (SELECT value::uuid FROM jsonb_array_elements_text({ids}::jsonb))
+                    AND later.record_type = 'park' AND later.record_id = made.record_id
                     AND later.id <> made.id AND later.accepted_at IS NOT NULL
                     AND NOT jsonb_exists(later.superseded_fields, field)
                     AND ((later.accepted_by IS NULL AND later.id > made.id)
                         OR (later.accepted_by IS NOT NULL AND later.accepted_at >= made.created_at)
                         OR (later.rejected_at >= made.created_at AND NOT jsonb_exists(later.kept_fields, field)))")
         .select_as().await?;
-    Ok(fields.into_iter().map(|row| row.field).collect())
+    for row in fields {
+        changed.entry(row.id).or_default().push(row.field);
+    }
+    Ok(changed)
 }
 
-pub async fn preview_skipped(
+pub(crate) fn preview_skipped(
     revision: &Revision,
-    park: Option<Park>,
+    park: Option<&Park>,
+    details: &ParkDetails,
+    since: &[String],
 ) -> laravel::Result<Vec<String>> {
-    apply_revision(
-        revision,
-        park,
-        revision.state == RevisionState::Accepted,
-        false,
-    )
-    .await
+    let direction = if revision.state == RevisionState::Accepted {
+        Direction::Undo
+    } else {
+        Direction::Apply
+    };
+    Ok(plan_revision(revision, park, details, since, direction)?.skipped)
 }
 
 fn field_value(
@@ -283,17 +295,77 @@ fn area_change(change: &AreasChange, current: &[Area], undo: bool) -> Option<Are
     .then_some(next)
 }
 
-// See ADR 0012 and ADR 0018.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Apply,
+    Undo,
+}
+
+struct RevisionPlan {
+    name: Option<String>,
+    country: Option<String>,
+    names: Option<Vec<NameHistoryEntry>>,
+    statuses: Option<Vec<StatusHistoryEntry>>,
+    areas: Option<AreasChange>,
+    skipped: Vec<String>,
+}
+
 async fn apply_revision(
     revision: &Revision,
     park: Option<Park>,
-    undo: bool,
-    write: bool,
+    direction: Direction,
 ) -> laravel::Result<Vec<String>> {
     laravel::abort_unless(revision.schema_version == ParkChanges::SCHEMA_VERSION, 409)?;
     let id = revision.record_id;
+    let mut changed = fields_changed_since(vec![revision.id]).await?;
+    let since = changed.remove(&revision.id).unwrap_or_default();
+    let mut details = ParkDetails::default();
     let changes = &revision.changes.0;
-    let since = fields_changed_since(revision).await?;
+    if changes.name_history.is_some() {
+        details.names = read_names(id).await?;
+    }
+    if changes.status_history.is_some() {
+        details.statuses = read_statuses(id).await?;
+    }
+    if changes.areas.is_some() {
+        details.areas = Area::query().filter(Area::park_id.eq(id)).get().await?;
+    }
+    let RevisionPlan {
+        name,
+        country,
+        names,
+        statuses,
+        areas,
+        skipped,
+    } = plan_revision(revision, park.as_ref(), &details, &since, direction)?;
+    if name.is_some()
+        || country.is_some()
+        || names.is_some()
+        || statuses.is_some()
+        || areas.is_some()
+    {
+        let name = name
+            .or_else(|| park.as_ref().map(|park| park.name.clone()))
+            .ok_or_else(|| laravel::Error::msg("A Park needs a name"))?;
+        let country = country
+            .or_else(|| park.as_ref().map(|park| park.country.clone()))
+            .ok_or_else(|| laravel::Error::msg("A Park needs a country"))?;
+        Park::write_revision(id, park, name, country, names, statuses, areas).await?;
+    }
+    Ok(skipped)
+}
+
+// See ADR 0012 and ADR 0018.
+fn plan_revision(
+    revision: &Revision,
+    park: Option<&Park>,
+    details: &ParkDetails,
+    since: &[String],
+    direction: Direction,
+) -> laravel::Result<RevisionPlan> {
+    laravel::abort_unless(revision.schema_version == ParkChanges::SCHEMA_VERSION, 409)?;
+    let changes = &revision.changes.0;
+    let undo = direction == Direction::Undo;
     let superseded = &revision.superseded_fields.0;
     let eligible = |field: &str| {
         !since.iter().any(|changed| changed == field)
@@ -303,22 +375,21 @@ async fn apply_revision(
         .name
         .as_ref()
         .filter(|_| eligible("name"))
-        .and_then(|change| field_value(change, park.as_ref().map(|park| &park.name), undo));
+        .and_then(|change| field_value(change, park.map(|park| &park.name), undo));
     let country = changes
         .country
         .as_ref()
         .filter(|_| eligible("country"))
-        .and_then(|change| field_value(change, park.as_ref().map(|park| &park.country), undo));
+        .and_then(|change| field_value(change, park.map(|park| &park.country), undo));
     let mut names = if let Some(change) = changes
         .name_history
         .as_ref()
         .filter(|_| eligible("name_history"))
     {
-        let current = read_names(id).await?;
         if undo {
-            change.reverted_from(&current)
+            change.reverted_from(&details.names)
         } else {
-            change.applied_to(&current)
+            change.applied_to(&details.names)
         }
     } else {
         None
@@ -328,18 +399,16 @@ async fn apply_revision(
         .as_ref()
         .filter(|_| eligible("status_history"))
     {
-        let current = read_statuses(id).await?;
         if undo {
-            change.reverted_from(&current)
+            change.reverted_from(&details.statuses)
         } else {
-            change.applied_to(&current)
+            change.applied_to(&details.statuses)
         }
     } else {
         None
     };
     let areas = if let Some(change) = changes.areas.as_ref().filter(|_| eligible("areas")) {
-        let current = Area::query().filter(Area::park_id.eq(id)).get().await?;
-        area_change(change, &current, undo)
+        area_change(change, &details.areas, undo)
     } else {
         None
     };
@@ -370,20 +439,12 @@ async fn apply_revision(
     })
     .map(|(field, _, _)| field.to_owned())
     .collect();
-    if write
-        && (name.is_some()
-            || country.is_some()
-            || names.is_some()
-            || statuses.is_some()
-            || areas.is_some())
-    {
-        let name = name
-            .or_else(|| park.as_ref().map(|park| park.name.clone()))
-            .ok_or_else(|| laravel::Error::msg("A Park needs a name"))?;
-        let country = country
-            .or_else(|| park.as_ref().map(|park| park.country.clone()))
-            .ok_or_else(|| laravel::Error::msg("A Park needs a country"))?;
-        Park::write_revision(id, park, name, country, names, statuses, areas).await?;
-    }
-    Ok(skipped)
+    Ok(RevisionPlan {
+        name,
+        country,
+        names,
+        statuses,
+        areas,
+        skipped,
+    })
 }
