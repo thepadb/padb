@@ -23,13 +23,13 @@ PADB is being ported to Laravel Rust. Decided 2026-12-07: port now, then build e
 
 ## Upstream PRs to Laravel Rust
 
-Parity with Laravel PHP, so there's precedent and a good chance of acceptance. Each fix sits on its own branch in our fork; the maintainer opens the PR by hand. Agents never post upstream (no issues, PRs or comments).
+Proposals follow Laravel PHP where possible. The app uses published framework releases and does not wait for upstream changes (ADR 0022). Only the maintainer posts upstream.
 
 * **SMTP mail transport:** Laravel PHP's default mailer is SMTP; Laravel Rust bundles only Resend, SES and log. Needed for Mailpit locally and plain SMTP providers. Upstream issue #500 already open.
 * **`migrate --isolated`:** Laravel PHP takes a lock so only one server migrates at a time; Laravel Rust's `migrate` takes none. Needed to keep ADR 0017's "migrate on start". Related: #464 (open) asks for a public `Migrator` API, which would let us lock and migrate at boot ourselves.
-* **Configurable SSR address (`INERTIA_SSR_URL`):** Laravel PHP has `inertia.ssr.url`; Laravel Rust hard-codes `http://127.0.0.1:13714` (`laravel-rust-http` 0.2.0 `src/inertia/mod.rs:981-986`) though the underlying `inertia-laravel-rust` already has `.url()`. Needed so the SSR service can be its own container.
-* **Truncation test mode:** Laravel PHP has `DatabaseTruncation` beside `RefreshDatabase`; Laravel Rust only wraps each test in one uncommitted transaction, so locking and concurrency can't be tested.
-* **`refresh_database` for every connection:** other connections to the same database (our `read_only`) aren't pointed at the test copy (`refresh.rs:74-80`).
+* **Configurable SSR address:** Laravel Rust uses `http://127.0.0.1:13714`, so the SSR container shares the app's network namespace (ADR 0026).
+* **Truncation test mode:** `with_truncated_database` in `src/testing.rs` is the app-local equivalent of Laravel PHP's `DatabaseTruncation` for tests that need committed transactions.
+* **`refresh_database` for every connection:** the framework doesn't point `read_only` at the test copy, so HTTP tests use the default test connection (ADR 0020).
 
 Other repos:
 
@@ -61,7 +61,7 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
   * `superseded_fields`: `Json<Vec<String>>` column.
   * Model vs schema check: a test in our repo now. Propose sqlx-style compile-checked queries upstream later (precedent in Rust, not Laravel PHP).
 * **When:** superseded by the Plan above: port now, from `a9e6cfc`. The parity checklist is generated from that commit.
-* **No surprise tickets:** a spike proves every unknown before the spec is written. Run it now against 0.2 (worktree `.claude/worktrees/laravel-rust-prototype`, local branch `prototype/laravel-rust`), re-run against the latest release at handoff. Checks: Inertia SSR page in Compose; Park model (enumeration, UUIDv7, JSON list, history `id` + unique, save with transaction + lock + Revision); passkey sign-in with autofill; magic link over SMTP (forked transport) to Mailpit; `/api/v1` on the read-only role with `laravel-openapi`; typegen forked to 0.2; locked migrate-on-start with two instances; model-vs-schema test.
+* **No surprise tickets:** a spike proves every unknown before the spec is written. Run it now against 0.2 (worktree `.claude/worktrees/laravel-rust-prototype`, local branch `prototype/laravel-rust`), re-run against the latest release at handoff. Checks: Inertia SSR page in Compose; Park model (enumeration, UUIDv7, JSON list, history `id` + unique, save with transaction + lock + Revision); passkey sign-in with autofill; magic link over the app's SMTP transport to Mailpit; `/api/v1` on the read-only role with `laravel-openapi`; typegen compatibility with 0.2; locked migrate-on-start with two instances; model-vs-schema test.
 * **Deploy:** one image, two Dokploy services: the app and the Inertia SSR process.
 * **Tests:** Laravel Rust HTTP tests replace the axum/sqlx tests; Vitest and Playwright + axe stay. Each ticket ports its existing test cases one for one.
 * **OpenAPI:** `laravel-openapi` (Scramble port), replacing utoipa. **Page types:** `laravel-rust-typegen`, after a PR adding 0.2 support (use our fork via `[patch]` until merged). Fallbacks: utoipa, hand-written types. See `docs/research/laravel-rust-openapi-typegen.md`.
@@ -76,7 +76,7 @@ Not upstream: checking models against the database. Eloquent doesn't do this eit
     * Postgres: all 27 tests pass on Postgres 17 with a one-line test-harness change (`TEST_DATABASE_URL`); see `docs/research/laravel-passkey-postgres.md`. PR candidate: that change plus a SQLite + Postgres CI matrix.
     * Code review (`docs/research/laravel-passkey-review.md`, key lines spot-checked): ceremony sound, checks delegated to `webauthn-rs-core`, no `unsafe`/TODOs/request-path unwraps. Session ID: `auth.login` regenerates it (`laravel-rust-http` 0.2.0 `src/auth/guard.rs:617,690`), so no fixation issue. Fix: user-handle secret falls back to `APP_KEY` then empty string (`config.rs:130-135`); options route throttled 6/min (`provider.rs:170`), too low for autofill page loads. Low: no server-side challenge expiry, login and confirm share a challenge key, delete unthrottled.
     * Autofill: already works end to end. Server returns empty `allowCredentials`; `@laravel/passkeys` 0.4.1 supports it via `usePasskeyVerify({ autofill: true })`. Our side: `autocomplete="username webauthn"` plus one option. Only gap is the throttle above. PR candidate (S): docs + test for autofill, and a separate throttle for the options route.
-    * Before shipping: pin with an exact `=x.y.z` (our convention for all deps), read `src/` (challenge storage, user handle, unwraps), run its tests against Postgres, try autofill. Fix it through our fork (Postgres tests, autofill docs and test, options throttle, any integer user key).
+    * The app pins the published crate exactly, uses its existing options throttle setting and keeps its `i64` user key.
   * Magic links: our own, `url::temporary_signed_route` + `auth.login`.
   * Sign out everywhere: our own `session_version` on the user, checked by middleware.
   * Recent sign-in check before account deletion: `signed_in_at` in the session; re-confirm by passkey, password or fresh magic link.
