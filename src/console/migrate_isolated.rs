@@ -7,6 +7,7 @@ async fn migrate_isolated(console: &mut Console) -> laravel::Result<()> {
     // Stand-in for Laravel PHP's migrate --isolated. See ADR 0017 and ADR 0022.
     db::transaction(async |_| {
         console.line("Waiting for the migration lock...");
+        // See ADR 0024.
         db::query!("SELECT pg_advisory_xact_lock(hashtext('padb:migrate'))")
             .statement()
             .await?;

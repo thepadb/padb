@@ -3,13 +3,13 @@
 
 use std::collections::HashMap;
 
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 
 use super::park::{read_names, read_statuses, record_change};
 use super::revision::{AreasChange, FieldChange};
-use super::{Area, Park, ParkChanges, Revision, RevisionState, Role, User};
+use super::{Area, Park, ParkChanges, RecordType, Revision, RevisionState, Role, User};
 
 pub const MAX_REASON_LENGTH: usize = 500;
 
@@ -49,6 +49,7 @@ pub async fn review_revision(
     db::transaction(async move |_| {
         let first = Revision::find(id).await?.ok_or_else(|| laravel::abort(404))?;
         let author_id = first.contributor_id;
+        // See ADR 0024.
         db::query!("SELECT id FROM users WHERE id IN ({actor_id}, {author_id}) ORDER BY id FOR NO KEY UPDATE")
             .select()
             .await?;
@@ -74,15 +75,18 @@ pub async fn review_revision(
                 laravel::abort_unless(pending, 409)?;
                 laravel::abort_unless(creation == park.is_none(), 409)?;
                 let skipped = apply_revision(&revision, park, false, true).await?;
-                let fields = serde_json::to_string(&skipped)?;
                 let now = laravel::now();
-                db::query!("UPDATE revisions SET accepted_by = {actor_id}, accepted_at = {now},
-                            superseded_fields = {fields}::jsonb WHERE id = {id}")
-                    .statement()
+                Revision::query()
+                    .filter(Revision::id.eq(id))
+                    .update()
+                    .accepted_by(actor_id)
+                    .accepted_at(now)
+                    .superseded_fields(Json(skipped))
                     .await?;
                 let author = revision.contributor_id;
                 let threshold = review_threshold()?;
                 let now = laravel::now();
+                // See ADR 0024.
                 db::query!("UPDATE users SET review_passed_at = {now}
                             WHERE id = {author} AND review_passed_at IS NULL
                             AND (SELECT count(*) FILTER (WHERE state = 'accepted') -
@@ -125,6 +129,7 @@ fn review_threshold() -> laravel::Result<i64> {
 
 async fn lock_record(id: Uuid) -> laravel::Result<Option<Park>> {
     let key = format!("padb:park:{id}");
+    // See ADR 0024.
     db::query!("SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))")
         .statement()
         .await?;
@@ -150,33 +155,35 @@ async fn mark_rejected(
     reason: Option<String>,
     kept: Vec<String>,
 ) -> laravel::Result<()> {
-    let kept = serde_json::to_string(&kept)?;
-    let now = laravel::now();
-    db::query!(
-        "UPDATE revisions SET rejected_by = {actor}, rejected_at = {now},
-                rejected_reason = {reason}, kept_fields = {kept}::jsonb WHERE id = {id}"
-    )
-    .statement()
-    .await?;
+    Revision::query()
+        .filter(Revision::id.eq(id))
+        .update()
+        .rejected_by(actor)
+        .rejected_at(laravel::now())
+        .rejected_reason(reason)
+        .kept_fields(Json(kept))
+        .await?;
     Ok(())
 }
 
 async fn remove_park(id: Uuid, actor: i64) -> laravel::Result<()> {
     Park::query().filter(Park::id.eq(id)).delete().await?;
-    let now = laravel::now();
-    db::query!(
-        "UPDATE revisions SET rejected_by = {actor}, rejected_at = {now},
-                rejected_with_record = true WHERE record_type = 'park' AND record_id = {id}
-                AND state = 'pending'"
-    )
-    .statement()
-    .await?;
+    Revision::query()
+        .filter(Revision::record_type.eq(RecordType::Park))
+        .filter(Revision::record_id.eq(id))
+        .filter(Revision::state.eq(RevisionState::Pending))
+        .update()
+        .rejected_by(actor)
+        .rejected_at(laravel::now())
+        .rejected_with_record(true)
+        .await?;
     record_change(id).await
 }
 
 pub async fn delete_park(id: Uuid, username: &str, reason: Option<String>) -> laravel::Result<()> {
     db::transaction(async move |_| {
         let username = username.to_lowercase();
+        // See ADR 0024.
         let actor_id = db::query!("SELECT id FROM users WHERE lower(username) = {username}")
             .scalar::<i64>().await?.ok_or_else(|| laravel::Error::msg("No such Contributor"))?;
         let actor = User::query().filter(User::id.eq(actor_id)).lock_for_update().first().await?
@@ -200,6 +207,7 @@ pub async fn delete_park(id: Uuid, username: &str, reason: Option<String>) -> la
         }
         let creation_id = creation.id;
         let now = laravel::now();
+        // See ADR 0024.
         db::query!("UPDATE revisions SET changes = jsonb_build_object(), erased_by = {actor_id}, erased_at = {now},
                     rejected_reason = CASE WHEN id = {creation_id} THEN {reason} END
                     WHERE record_type = 'park' AND record_id = {id}")
@@ -215,6 +223,7 @@ pub async fn fields_changed_since(revision: &Revision) -> laravel::Result<Vec<St
     }
     let record = revision.record_id;
     let id = revision.id;
+    // See ADR 0024.
     let fields: Vec<Changed> = db::query!("SELECT DISTINCT field
                 FROM revisions made, revisions later, jsonb_object_keys(later.changes) AS field
                 WHERE made.id = {id} AND later.record_type = 'park' AND later.record_id = {record}

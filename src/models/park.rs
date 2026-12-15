@@ -12,8 +12,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::models::revision::{
-    AreaChange, AreasChange, FieldChange, HistoryChange, NameHistoryEntry, ParkChanges, RecordType,
-    RevisedArea, Revision, StatusHistoryEntry,
+    AreaChange, AreasChange, Change, FieldChange, HistoryChange, NameHistoryEntry, ParkChanges,
+    RecordType, RevisedArea, Revision, StatusHistoryEntry,
 };
 use crate::models::{Country, DatePrecision, PartialDate, User};
 
@@ -320,7 +320,7 @@ impl Park {
             let areas = changes.areas.clone();
             let contributor_id = match contributor_id {
                 Some(id) => id,
-                None => system_contributor().await?,
+                None => User::system().await?.id,
             };
             create!(Revision {
                 record_type: RecordType::Park,
@@ -407,30 +407,12 @@ impl Park {
 }
 
 pub(super) async fn record_change(id: Uuid) -> laravel::Result<()> {
-    db::query!("INSERT INTO changes (record_type, record_id) VALUES ('park', {id})")
-        .statement()
-        .await?;
-    Ok(())
-}
-
-async fn system_contributor() -> laravel::Result<i64> {
-    db::query!("SELECT pg_advisory_xact_lock(hashtext('padb:system-contributor'))")
-        .statement()
-        .await?;
-    if let Some(system) = User::query()
-        .filter(User::username.eq("system"))
-        .first()
-        .await?
-    {
-        return Ok(system.id);
-    }
-    Ok(create!(User {
-        name: "",
-        username: "system",
-        public_id: laravel::str::uuid7()
+    create!(Change {
+        record_type: RecordType::Park,
+        record_id: id
     })
-    .await?
-    .id)
+    .await?;
+    Ok(())
 }
 
 pub(super) async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry>> {

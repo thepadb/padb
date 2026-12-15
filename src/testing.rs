@@ -51,10 +51,12 @@ pub async fn with_truncated_database<T>(
 
     admin.scope(async || {
         db::transaction(async |lock| {
+            // See ADR 0024.
             lock.query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(name).statement().await?;
             application.command("migrate --force").await.assert_successful();
             application.scope(async || {
                 let connection = db::default_connection()?.outside_transaction();
+                // See ADR 0024.
                 connection.query(
                     "DO $$ DECLARE tables text;
                      BEGIN

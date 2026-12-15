@@ -136,6 +136,7 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         laravel::abort_unless(valid, 400)?;
     }
     let limit = PAGE_SIZE + 1;
+    // See ADR 0024.
     let mut rows: Vec<ReviewRow> = db::query!(
         "SELECT r.id, r.erased_at IS NOT NULL AS erased,
                 author.username AS author, author.review_passed_at IS NULL AS author_in_review,
