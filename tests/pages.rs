@@ -1,3 +1,5 @@
+use app::models::Park;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -9,6 +11,28 @@ async fn home_is_an_inertia_page(app: Application) {
         .component("Home")
         .equals("name", "Parks & Attractions Database");
     response.assert_head().title("Parks & Attractions Database");
+}
+
+#[laravel::test]
+async fn browse_shares_only_park_names_and_ids_and_can_be_omitted_on_partial_reload(
+    app: Application,
+) -> laravel::Result<()> {
+    let park = create!(Park {
+        name: "Browse Park",
+        country: "GB"
+    })
+    .await?;
+    let response = app.get("/").await;
+    let page = response.assert_ok().assert_inertia();
+    page.has_count("tree.parks", 1).equals(
+        "tree.parks.0",
+        serde_json::json!({ "id": park.id, "name": "Browse Park" }),
+    );
+    page.reload_only(&["viewer"])
+        .await
+        .has("viewer")
+        .missing("tree");
+    Ok(())
 }
 
 #[laravel::test]

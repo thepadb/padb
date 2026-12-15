@@ -27,6 +27,13 @@ export const ReviewTab = {
   Rejected: 'rejected',
 } as const satisfies Record<string, ReviewTab>
 
+export type RevisionState = 'pending' | 'accepted' | 'rejected'
+export const RevisionState = {
+  Pending: 'pending',
+  Accepted: 'accepted',
+  Rejected: 'rejected',
+} as const satisfies Record<string, RevisionState>
+
 export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
 export const Role = {
   Contributor: 'contributor',

@@ -88,6 +88,11 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         );
     }
 
+    assert_eq!(
+        schemas["RevisionState"]["enum"],
+        serde_json::json!(["pending", "accepted", "rejected"])
+    );
+
     Ok(())
 }
 

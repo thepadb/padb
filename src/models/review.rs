@@ -9,7 +9,7 @@ use laravel::validation::invalid;
 
 use super::park::{read_names, read_statuses, record_change};
 use super::revision::{AreasChange, FieldChange};
-use super::{Area, Park, ParkChanges, Revision, Role, User};
+use super::{Area, Park, ParkChanges, Revision, RevisionState, Role, User};
 
 pub const MAX_REASON_LENGTH: usize = 500;
 
@@ -59,7 +59,7 @@ pub async fn review_revision(
         let revision = Revision::find(id).await?.ok_or_else(|| laravel::abort(404))?;
         let own = revision.contributor_id == actor_id;
         let creation = is_creation(&revision);
-        let pending = revision.state == "pending";
+        let pending = revision.state == RevisionState::Pending;
         match action {
             ReviewAction::Accept => laravel::abort_unless(actor.role.can_accept() && !own, 403)?,
             ReviewAction::Reject => laravel::abort_unless(actor.role.can_review(), 403)?,
@@ -68,7 +68,7 @@ pub async fn review_revision(
         if actor.needs_terms() {
             invalid!(terms_outdated => "Accept the current contributor terms before reviewing Revisions.");
         }
-        laravel::abort_unless(revision.erased_at.is_none() && revision.state != "rejected", 409)?;
+        laravel::abort_unless(revision.erased_at.is_none() && revision.state != RevisionState::Rejected, 409)?;
         match action {
             ReviewAction::Accept => {
                 laravel::abort_unless(pending, 409)?;
@@ -195,7 +195,7 @@ pub async fn delete_park(id: Uuid, username: &str, reason: Option<String>) -> la
         if park.is_some() {
             remove_park(id, actor.id).await?;
         }
-        if creation.state != "rejected" {
+        if creation.state != RevisionState::Rejected {
             mark_rejected(creation.id, actor.id, None, Vec::new()).await?;
         }
         let creation_id = creation.id;
@@ -231,7 +231,13 @@ pub async fn preview_skipped(
     revision: &Revision,
     park: Option<Park>,
 ) -> laravel::Result<Vec<String>> {
-    apply_revision(revision, park, revision.state == "accepted", false).await
+    apply_revision(
+        revision,
+        park,
+        revision.state == RevisionState::Accepted,
+        false,
+    )
+    .await
 }
 
 fn field_value(
