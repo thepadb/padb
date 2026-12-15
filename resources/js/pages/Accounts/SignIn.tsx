@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { AccountAlert, AccountEmail, AccountForm, AccountSubmit } from '@/components/account-form';
 import { pageHeading, quietNote, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { SignInProps } from '@/generated/types';
 import { passkeySignInFailure } from '@/lib/passkey-messages';
@@ -30,26 +31,23 @@ export default function SignIn({ redirect }: SignInProps) {
         <>
             <Head title="Sign in" />
             <h1 className={pageHeading}>Sign in</h1>
-            <AccountForm action="/sign-in" aria-label="Sign in" className="mt-5 grid max-w-sm gap-4">
+            <AccountForm
+                action="/sign-in"
+                aria-label="Sign in"
+                className="mt-5 grid max-w-sm gap-4"
+                fieldErrors={signInFieldErrors}
+            >
                 {({ errors, processing }) => (
                     <>
                         <input type="hidden" name="redirect" value={redirect} />
-                        <label htmlFor="signin-email" className="grid gap-1">
-                            Email address
-                            <AccountEmail id="signin-email" autoComplete="username webauthn" required />
-                        </label>
-                        <label htmlFor="signin-password" className="grid gap-1">
-                            Password
-                            <Input
-                                id="signin-password"
-                                name="password"
-                                type="password"
-                                autoComplete="current-password"
-                                required
-                            />
-                        </label>
-                        {(errors.email || errors.password) && (
-                            <AccountAlert>{errors.email || errors.password}</AccountAlert>
+                        <AccountEmail id="signin-email" autoComplete="username webauthn" required />
+                        <Field name="password">
+                            <FieldLabel>Password</FieldLabel>
+                            <Input name="password" type="password" autoComplete="current-password" required />
+                            <FieldError role="alert" />
+                        </Field>
+                        {errors.email && !signInFieldErrors(errors).email && (
+                            <AccountAlert>{errors.email}</AccountAlert>
                         )}
                         <AccountSubmit processing={processing}>Sign in</AccountSubmit>
                     </>
@@ -88,4 +86,14 @@ export default function SignIn({ redirect }: SignInProps) {
             </p>
         </>
     );
+}
+
+const signInFailures = new Set([
+    'The email or password is wrong.',
+    'Check your email to finish setting up your account.',
+    'Use a sign-in link to finish setting up your account.',
+]);
+
+function signInFieldErrors(errors: Record<string, string>) {
+    return signInFailures.has(errors.email) ? { password: errors.password } : errors;
 }
