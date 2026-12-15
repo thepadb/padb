@@ -354,7 +354,7 @@ test('a Moderator promotes a Contributor from their profile, whose next save goe
     await dialog.getByRole('button', { name: 'Demote', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(moderation(page).getByRole('status').filter({ hasText: 'Demoted' })).toHaveText(
-        `${author.username} is Demoted. Their next save will be Pending.`,
+        `${author.username} is demoted. Their next save will be Pending.`,
     );
     await expect(moderation(page)).toContainText('In review. Their saves are Pending until they pass.');
     await expect(moderation(page).getByRole('button', { name: `Promote ${author.username}` })).toBeVisible();
@@ -408,7 +408,7 @@ test('a Moderator promotes from Pending and Demotes from Recent, but never on th
     await dialog.getByRole('button', { name: 'Demote', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(recent.getByRole('status').filter({ hasText: 'Demoted' })).toHaveText(
-        `${author.username} is Demoted. Their next save will be Pending.`,
+        `${author.username} is demoted. Their next save will be Pending.`,
     );
     await expectAccessible(page);
 
@@ -447,7 +447,7 @@ test('a Moderator Rejects then Demotes a Contributor from Recent, so their next 
     await dialog.getByRole('button', { name: 'Demote', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(revision.getByRole('status').filter({ hasText: 'Demoted' })).toHaveText(
-        `${author.username} is Demoted. Their next save will be Pending.`,
+        `${author.username} is demoted. Their next save will be Pending.`,
     );
     await expect(demote).toHaveCount(0);
     await expectAccessible(page);

@@ -67,7 +67,7 @@ async fn promote(username: String, console: &mut Console) -> laravel::Result<()>
 #[command("demote")]
 async fn demote(username: String, console: &mut Console) -> laravel::Result<()> {
     let (username, _) = run(&username, ModerationAction::Demote).await?;
-    console.line(format!("{username} is Demoted"));
+    console.line(format!("{username} is demoted"));
     Ok(())
 }
 

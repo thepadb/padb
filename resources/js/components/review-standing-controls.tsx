@@ -49,7 +49,7 @@ export function ReviewStandingAction({
         onChanged?.();
         setDone(
             demoting
-                ? `${username} is Demoted. Their next save will be Pending.`
+                ? `${username} is demoted. Their next save will be Pending.`
                 : `${username} has passed review. Their next save goes live; any Pending Revisions stay Pending.`,
         );
         // The button pressed goes, so focus moves to the section, whose status says what happened
