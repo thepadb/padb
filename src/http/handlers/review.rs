@@ -33,6 +33,11 @@ pub struct ReviewQuery {
     pub after: Option<String>,
 }
 
+#[laravel::query]
+pub struct WithdrawQuery {
+    from: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub struct RevisionPath {
     pub revision: String,
@@ -348,18 +353,16 @@ pub async fn reject(
 pub async fn withdraw(
     laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
     Params(path): Params<RevisionPath>,
+    Query(query): Query<WithdrawQuery>,
 ) -> laravel::Result<Redirect> {
+    let destination = if query.from.as_deref() == Some("review") {
+        laravel::abort_unless(user.can_review(), 403)?;
+        "/review"
+    } else {
+        "/settings#your-revisions"
+    };
     review_revision(revision_id(path)?, user.id, ReviewAction::Withdraw, None).await?;
-    Ok(Redirect::to("/settings#your-revisions"))
-}
-
-pub async fn withdraw_from_review(
-    laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
-    Params(path): Params<RevisionPath>,
-) -> laravel::Result<Redirect> {
-    laravel::abort_unless(user.can_review(), 403)?;
-    review_revision(revision_id(path)?, user.id, ReviewAction::Withdraw, None).await?;
-    Ok(Redirect::to("/review"))
+    Ok(Redirect::to(destination))
 }
 
 fn revision_id(path: RevisionPath) -> laravel::Result<Uuid> {

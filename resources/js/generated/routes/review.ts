@@ -56,16 +56,3 @@ export const withdraw = Object.assign(
     post: (args: { revision: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: withdraw.url(args, options), method: 'post' }),
   },
 )
-
-/**
- * `POST /review/{revision}/withdraw`
- * @see app::http::handlers::review::withdraw_from_review
- */
-export const withdraw_from_review = Object.assign(
-  (args: { revision: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: withdraw_from_review.url(args, options), method: 'post' }),
-  {
-    definition: { methods: ['post'], url: '/review/{revision}/withdraw' } as const,
-    url: (args: { revision: RouteParameter }, options?: RouteOptions): string => buildUrl(withdraw_from_review.definition, args, options),
-    post: (args: { revision: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: withdraw_from_review.url(args, options), method: 'post' }),
-  },
-)

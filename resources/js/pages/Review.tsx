@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { accept, reject, show, withdraw_from_review } from '@/generated/routes/review';
+import { accept, reject, show, withdraw } from '@/generated/routes/review';
 import type { ReviewProps, ReviewTab } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import { MAX_REASON_LENGTH, reviewFieldNames, reviewFields, withRejected } from '@/lib/review';
@@ -211,7 +211,9 @@ function ReviewCard({
                         </Button>
                     )}
                     {revision.can_withdraw && (
-                        <RevisionActionForm action={withdraw_from_review.url({ revision: revision.id })}>
+                        <RevisionActionForm
+                            action={withdraw.url({ revision: revision.id }, { query: { from: 'review' } })}
+                        >
                             {({ processing }) => (
                                 <Button type="submit" variant="outline" disabled={processing}>
                                     Withdraw
