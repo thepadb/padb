@@ -76,14 +76,14 @@ A date known only to year, month or day precision (e.g. opened 1980; closed 2007
 _Avoid_: Approximate date.
 
 **Seasonal**:
-An Attraction that only runs during part of the year (e.g. a Halloween scare maze). Still its own kind (a seasonal Walk-through is a Walk-through) and listed with it; when it ran, and for what season, come from the Occurrences it is linked to.
+Anything placed at a Park, an Attraction, Restaurant or Shop, that only runs during part of the year (e.g. a Halloween scare maze, a Christmas market stall, a summer pop-up shop). Still its own kind (a seasonal Walk-through is a Walk-through, a seasonal Shop is a Shop) and listed with it; when it ran, and for what season, come from the Occurrences it is linked to.
 
 **Event**:
 A recurring happening at one Park (e.g. Fright Nights). Its name covers every Occurrence; renames go in Name History.
 _Avoid_: Season (that is the kind of time of year, e.g. Halloween).
 
 **Occurrence**:
-One dated running of an Event (e.g. 26 September to 2 November 2025), with the Seasonal Attractions that ran.
+One dated running of an Event (e.g. 26 September to 2 November 2025), with everything Seasonal that ran in it.
 _Avoid_: Edition, Instance, Year.
 
 **Name History**:
@@ -123,39 +123,51 @@ A field in an Accepted Revision that was not applied because a later Revision ha
 _Avoid_: Overridden, Stale.
 
 **Reject**:
-To cancel a Revision's effect. A Pending one is never applied; an Accepted one has its fields set back to their values before it, except fields a later Revision has since changed. Other Revisions stand. Counts against its Contributor.
+To cancel a Revision's effect. A Pending one is never applied; an Accepted one has its fields set back to their values before it, except fields a later Revision has since changed. Other Revisions stand. Counts against its Contributor, unless they Withdrew it or it was Pending when its record was Removed.
 _Avoid_: Revert, Restore, Rollback, Undo.
+
+**Withdraw**:
+To Reject your own Pending Revision. Any Contributor may, whatever their role, and it doesn't count against them.
+_Avoid_: Cancel, Retract, Delete.
 
 **Lock**:
 A protection on a field so only Trusted Contributors, Moderators and Admins can change it; anyone else's save that changes it is refused.
 _Avoid_: Freeze, Protect.
 
 **Contributor**:
-Any signed-in account that has been through Onboarding, known publicly by its username. Can create records and edit them, except Locked fields; edits go live, except that a new Contributor's Revisions are Pending until enough are Accepted or a Moderator promotes them; a Moderator can return them to review.
+Any signed-in account that has been through Onboarding, known publicly by its username. Can create records and edit them, except Locked fields; edits go live, except that a new Contributor's Revisions are Pending until they pass review: on the Accept that brings their Revisions Accepted, less those Rejected (one they Withdrew, or Pending when its record was Removed, counts for neither), to the threshold, or when a Moderator promotes them. Passing is recorded, so a later Rejection or a changed threshold doesn't undo it; only a Moderator Demoting them does.
 _Avoid_: User (when meaning an editor), Editor.
+
+**Demote**:
+To put a Contributor who has passed review back in review, so their saves are Pending from the next one on. Done by a Moderator; the opposite of promoting them.
+_Avoid_: Return to review, Unpromote.
 
 **Onboarding**:
 The step after a person's first sign-in where they choose a public username and accept the contributor terms, a versioned document, which creates their Contributor. Done once.
 _Avoid_: Registration, Sign-up (which is making the account).
 
 **Trusted Contributor**:
-A Contributor who may Lock fields and Reject Revisions. Granted only by a Moderator or Admin, never automatically.
+A Contributor who may Lock fields and Reject Revisions, except a record's Accepted creation, as that Removes it. Granted only by a Moderator or Admin, never automatically.
 _Avoid_: Power user.
 
 **Moderator**:
-Reviews edits, Merges duplicates and bans accounts.
+Reviews edits, Removes records, Merges duplicates and bans accounts: a Contributor's or Trusted Contributor's, never their own. Grants and takes away Trusted Contributor, never on their own account.
 _Avoid_: Mod (in docs and code).
 
 **Admin**:
-Can do everything a Moderator can, plus manage roles.
+Can do everything a Moderator can, plus manages every other role and can ban Moderators and other Admins, never on their own account.
 
 **Merge**:
 A Moderator or Admin folding a duplicate record into another of the same kind. The duplicate's ID keeps working forever, pointing at the survivor. The normal way to remove a duplicate.
 _Avoid_: Delete, Combine.
 
+**Removed**:
+A record whose Accepted creation a Moderator or Admin has Rejected, so it no longer exists; its Pending Revisions are Rejected with it. Its ID answers as gone, with when, rather than unknown; its Revisions stay. A Delete is a Removal that also erases them.
+_Avoid_: Deleted (unless it was a Delete), Hidden, Archived.
+
 **Delete**:
-An Admin permanently removing a record that should never have existed (spam, legal takedown, personal data). Its ID reports the record as gone, not unknown, and the content of its Revisions is erased. Rare and logged.
-_Avoid_: Merge (for duplicates), Remove.
+An Admin permanently removing a record that should never have existed (spam, legal takedown, personal data). Its ID reports the record as gone, not unknown, if it was ever public, and the content of its Revisions is erased, leaving who erased them and when, and an optional public reason. Rare and logged.
+_Avoid_: Merge (for duplicates), Remove (which keeps the Revisions).
 
 ## Integration
 
