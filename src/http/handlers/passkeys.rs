@@ -3,8 +3,7 @@ use laravel::http::{Next, StatusCode, middleware};
 use laravel::prelude::*;
 use laravel_passkey::{Passkeys, http};
 
-use super::accounts::{ReturnPath, safe_path, stamp_sign_in};
-use super::settings::signed_in_recently;
+use super::accounts::{ReturnPath, safe_path, signed_in_recently, stamp_sign_in};
 use crate::models::User;
 
 pub async fn login_options(
@@ -37,10 +36,7 @@ pub async fn manage(auth: Auth<User>, request: Request, next: Next) -> laravel::
     };
     if !user.has_completed_onboarding()
         || (request.method() != laravel::http::Method::DELETE
-            && !signed_in_recently(
-                request.session()?.get("signed_in_at"),
-                laravel::now().timestamp().as_second(),
-            ))
+            && !signed_in_recently(request.session()?))
     {
         return Ok(StatusCode::FORBIDDEN.into_response());
     }
