@@ -1,8 +1,7 @@
 mod handle_inertia_requests;
 
 use laravel::auth::Auth;
-use laravel::http::middleware::TrimStrings;
-use laravel::http::{Method, Middleware, Next, middleware};
+use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 use laravel::url;
 
@@ -11,36 +10,7 @@ use crate::models::User;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
 
-pub(crate) struct TrimRequestStrings {
-    default: TrimStrings,
-    park_names: TrimStrings,
-}
-
-impl Default for TrimRequestStrings {
-    fn default() -> Self {
-        Self {
-            default: TrimStrings::default(),
-            park_names: TrimStrings::except(["name"]),
-        }
-    }
-}
-
-impl Middleware for TrimRequestStrings {
-    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
-        let path = request.path();
-        let saves_park_name = request.method() == Method::POST
-            && (path == "/parks"
-                || path
-                    .strip_prefix("/parks/")
-                    .and_then(|path| path.split_once('/'))
-                    .is_some_and(|(_, suffix)| suffix == "name"));
-        if saves_park_name {
-            self.park_names.handle(request, next).await
-        } else {
-            self.default.handle(request, next).await
-        }
-    }
-}
+pub(crate) const SESSION_VERSION: &str = "session_version";
 
 // See ADR 0013.
 #[middleware]
@@ -53,7 +23,7 @@ pub async fn check_session_version(
         && (user.email.is_none()
             || request
                 .session()?
-                .get::<i64>("session_version")
+                .get::<i64>(SESSION_VERSION)
                 .unwrap_or_default()
                 != user.session_version)
     {
@@ -69,20 +39,7 @@ pub async fn require_onboarding(
     request: Request,
     next: Next,
 ) -> laravel::Result<Response> {
-    if !matches!(
-        request.path(),
-        "/welcome"
-            | "/terms"
-            | "/sign-out"
-            | "/sign-in"
-            | "/sign-in-link"
-            | "/account/delete"
-            | "/health"
-    ) && !request.resembles("/verify-email/*")
-        && !request.resembles("/sign-in-link/*")
-        && !request.path().starts_with("/passkeys/")
-        && !request.path().starts_with("/user/passkeys")
-        && let Some(user) = auth.user().await?
+    if let Some(user) = auth.user().await?
         && !user.has_completed_onboarding()
     {
         let path = request
