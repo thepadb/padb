@@ -14,6 +14,15 @@ pub enum RecordType {
     Park,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RevisionState {
+    #[default]
+    Pending,
+    Accepted,
+    Rejected,
+}
+
 #[model]
 pub struct Revision {
     pub id: Uuid,
@@ -37,7 +46,7 @@ pub struct Revision {
     #[default]
     pub rejected_with_record: bool,
     #[default]
-    pub state: String,
+    pub state: RevisionState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

@@ -1,4 +1,4 @@
-use app::models::{Revision, Role, User};
+use app::models::{Revision, RevisionState, Role, User};
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::str::{Uuid, uuid7};
@@ -186,7 +186,10 @@ async fn standing_changes_only_when_an_acceptance_reaches_the_default_threshold(
             .assert_redirect_to("/review");
         let author = User::find(author.id).await?.unwrap();
         assert_eq!(author.review_passed_at.is_some(), index == 10);
-        assert_eq!(Revision::find(waiting.id).await?.unwrap().state, "pending");
+        assert_eq!(
+            Revision::find(waiting.id).await?.unwrap().state,
+            RevisionState::Pending
+        );
     }
     app.get("/review")
         .acting_as(&moderator)
@@ -200,7 +203,10 @@ async fn standing_changes_only_when_an_acceptance_reaches_the_default_threshold(
         .assert_redirect_to("/review?tab=recent");
     let author = User::find(author.id).await?.unwrap();
     assert!(author.review_passed_at.is_some());
-    assert_eq!(create_park(&app, &author, "Live").await?.state, "accepted");
+    assert_eq!(
+        create_park(&app, &author, "Live").await?.state,
+        RevisionState::Accepted
+    );
     Ok(())
 }
 
@@ -211,14 +217,14 @@ async fn a_lower_threshold_does_not_pass_a_contributor_until_the_next_acceptance
     let mut author = passed("Author", Role::Contributor).await?;
     assert_eq!(
         create_park(&app, &author, "Already Live").await?.state,
-        "accepted"
+        RevisionState::Accepted
     );
     laravel::model::update!(author {
         review_passed_at: None
     })
     .await?;
     let waiting = create_park(&app, &author, "Waiting").await?;
-    assert_eq!(waiting.state, "pending");
+    assert_eq!(waiting.state, RevisionState::Pending);
     let moderator = passed("Moderator", Role::Moderator).await?;
     app.post(format!("/revisions/{}/accept", waiting.id))
         .acting_as(&moderator)
@@ -446,7 +452,7 @@ async fn deleting_a_pending_creation_erases_payload_without_making_it_public(
         .equals("revisions.0.rejected_reason", "Legal");
     assert_eq!(
         Revision::find(creation.id).await?.unwrap().state,
-        "rejected"
+        RevisionState::Rejected
     );
     Ok(())
 }
@@ -506,8 +512,14 @@ async fn revision_state_is_generated_and_invalid_metadata_is_refused(
         .expect_err(constraint);
         assert!(error.to_string().contains(constraint), "{error}");
     }
-    assert_eq!(Revision::find(id).await?.unwrap().state, "pending");
-    for (action, state) in [("accept", "accepted"), ("reject", "rejected")] {
+    assert_eq!(
+        Revision::find(id).await?.unwrap().state,
+        RevisionState::Pending
+    );
+    for (action, state) in [
+        ("accept", RevisionState::Accepted),
+        ("reject", RevisionState::Rejected),
+    ] {
         app.post(format!("/revisions/{id}/{action}"))
             .acting_as(&reviewer)
             .form([("reason", "")])

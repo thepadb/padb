@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use laravel::db;
 use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -73,6 +74,41 @@ pub struct ParkPageResource {
     pub parks: Vec<ParkResource>,
     /// Cursor to pass as `after` for the next page, or null when there are no more Parks.
     pub next: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BrowsePark {
+    id: String,
+    name: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BrowseParkPage {
+    parks: Vec<BrowsePark>,
+    next: Option<String>,
+}
+
+pub async fn browse_parks() -> laravel::Result<BrowseParkPage> {
+    let mut rows: Vec<(Uuid, String)> = db::table("parks")
+        .select(["id", "name"])
+        .order_by("id")
+        .limit(DEFAULT_LIMIT + 1)
+        .get()
+        .await?;
+    let has_more = rows.len() > DEFAULT_LIMIT as usize;
+    rows.truncate(DEFAULT_LIMIT as usize);
+    let parks: Vec<_> = rows
+        .into_iter()
+        .map(|(id, name)| BrowsePark {
+            id: id.to_string(),
+            name,
+        })
+        .collect();
+    let next = parks
+        .last()
+        .filter(|_| has_more)
+        .map(|park| park.id.clone());
+    Ok(BrowseParkPage { parks, next })
 }
 
 /// Loads a single Park with its Areas, Status History and Name History.

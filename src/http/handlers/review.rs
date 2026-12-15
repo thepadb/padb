@@ -14,7 +14,7 @@ use crate::http::resources::{ParkResource, load_park_resources};
 use crate::models::review::{
     MAX_REASON_LENGTH, ReviewAction, is_creation, preview_skipped, review_revision,
 };
-use crate::models::{Park, Revision, User};
+use crate::models::{Park, Revision, RevisionState, User};
 
 #[derive(Clone, Copy, Deserialize, Serialize, Enum, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -107,9 +107,9 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         Some(_) => return Err(laravel::abort(400)),
     };
     let state = match tab {
-        ReviewTab::Pending => "pending",
-        ReviewTab::Recent => "accepted",
-        ReviewTab::Rejected => "rejected",
+        ReviewTab::Pending => RevisionState::Pending,
+        ReviewTab::Recent => RevisionState::Accepted,
+        ReviewTab::Rejected => RevisionState::Rejected,
     };
     let after = query
         .after
@@ -125,7 +125,7 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
             ReviewTab::Pending => true,
             ReviewTab::Recent => cursor.accepted_at.is_some(),
             ReviewTab::Rejected => {
-                cursor.state == "rejected"
+                cursor.state == RevisionState::Rejected
                     && ((!cursor.rejected_with_record
                         && (cursor.accepted_at.is_some()
                             || cursor.rejected_by != Some(cursor.contributor_id)))
@@ -260,12 +260,11 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
 }
 
 async fn is_first_revision(record: Uuid, revision: Uuid) -> laravel::Result<bool> {
-    Ok(db::query!(
-        "SELECT NOT EXISTS (SELECT FROM revisions WHERE record_id = {record} AND id < {revision})"
-    )
-    .scalar::<bool>()
-    .await?
-    .unwrap_or_default())
+    Ok(!Revision::query()
+        .filter(Revision::record_id.eq(record))
+        .filter(Revision::id.lt(revision))
+        .exists()
+        .await?)
 }
 
 pub async fn accept(

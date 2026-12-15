@@ -3,7 +3,7 @@ use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::models::RecordType;
+use crate::models::{RecordType, RevisionState};
 
 #[derive(Serialize, JsonSchema)]
 pub struct RevisionRecord {
@@ -19,7 +19,7 @@ pub struct RevisionResource {
     record: RevisionRecord,
     author: String,
     created_at: String,
-    state: String,
+    state: RevisionState,
     withdrawn: bool,
     rejected_reason: Option<String>,
     superseded_fields: Vec<String>,
@@ -41,7 +41,7 @@ struct PublicRevision {
     name: Option<String>,
     author: String,
     created_at: String,
-    state: String,
+    state: RevisionState,
     withdrawn: bool,
     rejected_reason: Option<String>,
     #[db(json)]

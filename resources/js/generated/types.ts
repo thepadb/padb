@@ -16,6 +16,16 @@ export type AreaResource = {
   name: string
 }
 
+export type BrowsePark = {
+  id: string
+  name: string
+}
+
+export type BrowseParkPage = {
+  parks: BrowsePark[]
+  next: string | null
+}
+
 export type CheckYourEmailProps = Record<string, unknown>
 
 export type ComponentsProps = Record<string, unknown>
@@ -70,14 +80,6 @@ export type NotFoundProps = {
 }
 
 export type ParkNewProps = Record<string, unknown>
-
-/** One page of Parks from `/api/v1/parks`. */
-export type ParkPageResource = {
-  /** Parks on this page, oldest first. */
-  parks: ParkResource[]
-  /** Cursor to pass as `after` for the next page, or null when there are no more Parks. */
-  next: string | null
-}
 
 export type ParkRemovedProps = {
   id: string
@@ -186,13 +188,15 @@ export type RevisionResource = {
   record: RevisionRecord
   author: string
   created_at: string
-  state: string
+  state: RevisionState
   withdrawn: boolean
   rejected_reason: string | null
   superseded_fields: string[]
   erased_at: string | null
   erased_by: string | null
 }
+
+export type RevisionState = 'pending' | 'accepted' | 'rejected'
 
 export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
 
@@ -207,7 +211,7 @@ export type SettingsProps = {
 
 export type SharedProps = {
   name: string
-  tree: ParkPageResource | null
+  tree: BrowseParkPage | null
   viewer: Viewer | null
   termsVersion: string
 }
