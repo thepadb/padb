@@ -578,8 +578,11 @@ fn saved(result: ParkSaveResult) -> laravel::Result<Option<Park>> {
             invalid!(terms_outdated => "Accept the current contributor terms before saving.", save => "Accept the current contributor terms before saving.")
         }
         ParkSaveResult::Banned => invalid!(save => BANNED),
-        ParkSaveResult::Refused => {
-            invalid!(save => "Accept the current contributor terms before saving.")
+        ParkSaveResult::NotOnboarded => {
+            invalid!(save => "Finish setting up your account before saving.")
+        }
+        ParkSaveResult::UnsupportedEdit => {
+            invalid!(save => "This edit cannot be applied to the Park.")
         }
         ParkSaveResult::Invalid(error) => {
             let message = error.to_string();
