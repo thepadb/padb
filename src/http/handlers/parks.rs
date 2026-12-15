@@ -256,7 +256,7 @@ pub async fn store(
     let began = raw
         .remove("began")
         .or(form.began)
-        .filter(|value| value.as_str() != Some(""));
+        .filter(|value| !value.is_null() && value.as_str() != Some(""));
     let name = name_field(form.name);
     let country = match (
         name.is_some() || !form.name_history.is_missing(),
@@ -278,6 +278,9 @@ pub async fn store(
     let status_history = match (status, sent("status_history", form.status_history)) {
         (Some(_), Some(_)) => invalid!(status => "Send either a Status or a Status History."),
         (Some(status), None) => Some(json!([{ "status": status, "began": began }])),
+        (None, _) if began.is_some() => {
+            invalid!(status => "Choose the Status that began then, or clear the date.")
+        }
         (None, history) => history,
     };
     let edit = match (

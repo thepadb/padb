@@ -161,7 +161,7 @@ async fn the_first_status_is_public_and_recorded_in_the_creation_revision(
             json!([{ "status": "sbno", "began": null }]),
             json!({ "added": [{ "position": 0, "status": "sbno", "began": null }] }),
         ),
-        (json!({ "began": "1980" }), json!([]), Value::Null),
+        (json!({ "began": null }), json!([]), Value::Null),
         (json!({}), json!([]), Value::Null),
     ] {
         let mut body = json!({ "name": "First Park", "country": "GB" });
@@ -191,6 +191,23 @@ async fn the_first_status_is_public_and_recorded_in_the_creation_revision(
             changes
         );
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_first_status_date_requires_a_status(app: Application) -> laravel::Result<()> {
+    let author = contributor().await?;
+    app.post("/parks")
+        .acting_as(&author)
+        .json(json!({"name": "First Park", "country": "GB", "began": "1980"}))
+        .await
+        .assert_unprocessable()
+        .assert_json_path(
+            "errors.status.0",
+            "Choose the Status that began then, or clear the date.",
+        );
+    app.assert_database_count("parks", 0).await;
+    app.assert_database_count("revisions", 0).await;
     Ok(())
 }
 
