@@ -3,7 +3,6 @@ use laravel::db;
 use laravel::hash::Password;
 use laravel::http::Json;
 use laravel::inertia::Page;
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::url;
@@ -13,7 +12,6 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::accounts::{sign_in_page, signed_in_recently};
-use super::onboarding::username_problem;
 use crate::http::resources::{DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions};
 use crate::models::User;
 use crate::models::moderation::BANNED;
@@ -242,22 +240,16 @@ pub async fn rename(
     if user.banned_at.is_some() {
         invalid!(username => BANNED);
     }
-    let username = form.username.as_deref().unwrap_or_default().trim();
-    if let Some(problem) = username_problem(username) {
-        invalid!(username => problem);
-    }
+    let username = match User::validated_username(form.username.as_deref()) {
+        Ok(username) => username,
+        Err(problem) => invalid!(username => problem),
+    };
     let account = User::query()
         .filter(User::id.eq(user.id))
         .filter(User::email.is_not_null())
         .filter(User::banned_at.is_null())
         .filter(User::terms_version.eq(CURRENT_TERMS_VERSION));
-    let changed = match update!(account { username: username }).await {
-        Err(error) if laravel::db::is_unique_violation(&error) => {
-            invalid!(username => "That username is taken. Choose another.");
-        }
-        result => result?,
-    };
-    laravel::abort_unless(changed == 1, 403)?;
+    User::set_username(account, username, None).await?;
     Ok(Redirect::to("/settings"))
 }
 

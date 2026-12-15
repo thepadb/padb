@@ -1,9 +1,11 @@
 use laravel::auth::{Authenticatable, RememberToken};
-use laravel::hash::PasswordHash;
-use laravel::model::model;
+use laravel::db::{self, Builder};
+use laravel::hash::{Password, PasswordHash};
+use laravel::model::{model, update};
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
@@ -90,6 +92,54 @@ pub struct User {
 }
 
 impl User {
+    pub fn validated_username(username: Option<&str>) -> Result<&str, &'static str> {
+        let username = username.unwrap_or_default().trim();
+        if !(3..=30).contains(&username.len()) {
+            return Err("Use 3 to 30 characters.");
+        }
+        if !username
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        {
+            return Err("Use only letters, numbers, _ and -.");
+        }
+        let lower = username.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            SYSTEM_USERNAME | "admin" | "moderator" | "padb"
+        ) || lower.starts_with(DELETED_USERNAME_PREFIX)
+        {
+            return Err("That username is reserved. Choose another.");
+        }
+        Ok(username)
+    }
+
+    pub async fn set_username(
+        account: Builder<Self>,
+        username: &str,
+        onboarding_password: Option<&Password>,
+    ) -> laravel::Result<()> {
+        let result = if let Some(password) = onboarding_password {
+            let joined = laravel::now().timestamp();
+            update!(account {
+                username: username,
+                password: password,
+                terms_version: CURRENT_TERMS_VERSION,
+                terms_accepted_at: joined,
+                joined_at: joined,
+            })
+            .await
+        } else {
+            update!(account { username: username }).await
+        };
+        let changed = match result {
+            Err(error) if db::is_unique_violation(&error) => {
+                invalid!(username => "That username is taken. Choose another.");
+            }
+            result => result?,
+        };
+        laravel::abort_unless(changed == 1, 403)
+    }
     pub async fn system() -> laravel::Result<Self> {
         Self::query()
             .filter(Self::username.eq(SYSTEM_USERNAME))
