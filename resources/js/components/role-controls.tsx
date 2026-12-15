@@ -1,5 +1,5 @@
 // An account's role on its profile, in the Moderation section: who last changed it and when, for Moderators and
-// Admins, and for Admins a role select, which asks first in an alert dialog before lowering it. See ADR 0013 and
+// Admins, with a select for permitted roles that asks first before lowering it. See ADR 0013 and
 // docs/agents/design.md
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { cn } from 'cn';
@@ -12,11 +12,9 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { ModerationResource, Role } from '@/generated/types';
-import { aRole, lowers, roleChangedOn, roleLosses, roleName, roles } from '@/lib/contributors';
+import { aRole, lowers, roleChangedOn, roleLosses, roleName } from '@/lib/contributors';
 import { type ModerationSend, postModeration } from '@/lib/moderation';
 import { useHydrated } from '@/lib/use-hydrated';
-
-const roleItems = roles.map(role => ({ value: role, label: roleName(role) }));
 
 export function RoleControls({
     username,
@@ -36,7 +34,8 @@ export function RoleControls({
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState('');
     const [done, setDone] = useState('');
-    const { role_changed_at: changedAt, role_changed_by: changedBy } = moderation;
+    const { role_changed_at: changedAt, role_changed_by: changedBy, role_options: options } = moderation;
+    const roleItems = options.map(value => ({ value, label: roleName(value) }));
     const change = async (next: Role) => {
         setBusy(true);
         setFailure('');
@@ -57,7 +56,7 @@ export function RoleControls({
         return change(next);
     };
     // Nothing to say to a Moderator about a role never changed since it was recorded
-    if (changedAt === null && !moderation.can_change_role) return null;
+    if (changedAt === null && !roleItems.length) return null;
     return (
         <div className="grid justify-items-start gap-3">
             {changedAt !== null && (
@@ -73,7 +72,7 @@ export function RoleControls({
                 </p>
             )}
             {/* Only once hydrated: chosen before then, it would do nothing */}
-            {hydrated && moderation.can_change_role && (
+            {hydrated && roleItems.length > 0 && (
                 <>
                     <Field className="w-full max-w-xs">
                         <FieldLabel>Role</FieldLabel>

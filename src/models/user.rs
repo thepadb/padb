@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::str::FromStr;
 
 #[derive(
     Debug,
@@ -28,6 +29,29 @@ pub enum Role {
     TrustedContributor,
     Moderator,
     Admin,
+}
+
+impl Role {
+    pub const ALL: [Self; 4] = [
+        Self::Contributor,
+        Self::TrustedContributor,
+        Self::Moderator,
+        Self::Admin,
+    ];
+}
+
+impl FromStr for Role {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "contributor" => Ok(Self::Contributor),
+            "trusted_contributor" => Ok(Self::TrustedContributor),
+            "moderator" => Ok(Self::Moderator),
+            "admin" => Ok(Self::Admin),
+            _ => Err(()),
+        }
+    }
 }
 
 /// The contributor terms version a Contributor must have accepted to edit. See ADR 0013
