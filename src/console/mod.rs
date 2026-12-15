@@ -6,20 +6,21 @@ use laravel::console::{clap, commands};
 mod migrate_isolated;
 mod moderation;
 mod parks;
-mod seed_park;
+mod seed_parks;
 
 pub fn run(app: Application) -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().collect();
-    if let Some(error) = unknown_command(&app, arguments) {
-        eprintln!(
-            "{error}\nPark commands:\n  create-park < parks.json\n  update-park <id> < update.json\n  delete-park <id> --as <username> [--reason <reason>]\nModeration commands:\n  set-role <username> <role>\n  promote <username>\n  demote <username>\n  ban <username>\n  unban <username>"
-        );
+    if let Some((error, help)) = unknown_command(&app, arguments) {
+        eprintln!("{error}\n{help}");
         return ExitCode::from(2);
     }
     app.run()
 }
 
-fn unknown_command(app: &Application, arguments: Vec<std::ffi::OsString>) -> Option<clap::Error> {
+fn unknown_command(
+    app: &Application,
+    arguments: Vec<std::ffi::OsString>,
+) -> Option<(clap::Error, clap::builder::StyledStr)> {
     if !arguments
         .iter()
         .skip(1)
@@ -34,10 +35,12 @@ fn unknown_command(app: &Application, arguments: Vec<std::ffi::OsString>) -> Opt
     runtime.block_on(async {
         app.boot().await.ok()?;
         app.scope(async || {
-            commands()
-                .try_get_matches_from(arguments)
+            let mut command = commands();
+            command
+                .try_get_matches_from_mut(arguments)
                 .err()
                 .filter(|error| error.kind() == clap::error::ErrorKind::InvalidSubcommand)
+                .map(|error| (error, command.render_help()))
         })
         .await
     })

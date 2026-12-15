@@ -10,20 +10,17 @@ use serde::Deserialize;
 
 use crate::http::resources::{DEFAULT_LIMIT, ErrorBody, MAX_LIMIT};
 
-#[derive(Deserialize)]
-pub struct RevisionParams {
-    pub after: Option<String>,
-    pub limit: Option<String>,
-}
-
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct RevisionQuery {
     /// Cursor from the previous page's `next` field.
     pub after: Option<String>,
     /// Maximum number of Revisions to return (1 to 100, default 50).
-    #[schemars(range(min = 1, max = 100))]
-    #[serde(default = "default_limit")]
-    pub limit: Option<u64>,
+    #[schemars(
+        with = "Option<u64>",
+        range(min = 1, max = 100),
+        default = "default_limit"
+    )]
+    pub limit: Option<String>,
 }
 
 const fn default_limit() -> Option<u64> {
@@ -52,16 +49,19 @@ fn not_found(message: impl Into<String>) -> ApiError {
 }
 
 fn revision_paging(
-    query: Result<RawQuery<RevisionParams>, QueryRejection>,
+    query: Result<RawQuery<RevisionQuery>, QueryRejection>,
 ) -> Result<(Option<Uuid>, u64), ApiError> {
     let RawQuery(query) = query.map_err(|error| bad_request(error.body_text()))?;
-    let after = query
-        .after
+    paging(query.after, query.limit)
+}
+
+fn paging(after: Option<String>, limit: Option<String>) -> Result<(Option<Uuid>, u64), ApiError> {
+    let after = after
         .map(|raw| {
             Uuid::parse_str(&raw).map_err(|_| bad_request(format!("{raw:?} is not a cursor")))
         })
         .transpose()?;
-    let limit = match query.limit {
+    let limit = match limit {
         None => DEFAULT_LIMIT,
         Some(raw) => raw
             .parse::<u64>()
