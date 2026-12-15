@@ -542,7 +542,12 @@ async fn revision_state_is_generated_and_invalid_metadata_is_refused(
             .form([("reason", "")])
             .await
             .assert_status(302);
-        assert_eq!(Revision::find(id).await?.unwrap().state, state);
+        let revision = Revision::find(id).await?.unwrap();
+        assert_eq!(revision.state, state);
+        assert_eq!(
+            revision.counts_as_rejection,
+            state == RevisionState::Rejected
+        );
     }
     Ok(())
 }
