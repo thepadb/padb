@@ -105,6 +105,24 @@ export function useTermsPost() {
     };
 }
 
+export function useTermsSubmission(action: string) {
+    const post = useTermsPost();
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [processing, setProcessing] = useState(false);
+    const submit = (data: DraftData, options: Pick<VisitOptions, 'preserveScroll' | 'preserveState' | 'onSuccess'>) =>
+        post(action, data, {
+            ...options,
+            onStart: () => setProcessing(true),
+            onFinish: () => setProcessing(false),
+            onError: setErrors,
+            onSuccess: page => {
+                setErrors({});
+                return options.onSuccess?.(page);
+            },
+        });
+    return { submit, errors, setErrors, processing };
+}
+
 export function useTermsDraftTracking() {
     const { url, props } = usePage<SharedProps>();
     const stop = useRef<Resume | undefined>(undefined);

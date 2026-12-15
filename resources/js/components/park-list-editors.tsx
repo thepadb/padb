@@ -10,7 +10,13 @@ import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
 import { StatusSelect } from '@/components/status-select';
 import { EmptyNote, HistoryTable, Section, StatusName } from '@/components/sheet';
-import { draftText, useResumeTermsDraft, useTermsDraft, useTermsGate, useTermsPost } from '@/components/terms-gate';
+import {
+    draftText,
+    useResumeTermsDraft,
+    useTermsDraft,
+    useTermsGate,
+    useTermsSubmission,
+} from '@/components/terms-gate';
 import { compactText, quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -275,14 +281,12 @@ function ListSection<T extends Record<string, string | null>>({
 >) {
     const hydrated = useHydrated();
     const { whenAccepted } = useTermsGate();
-    const post = useTermsPost();
     const routes = { areas: change_areas, name_history: change_name_history, status_history: change_status_history };
     const action = routes[editing.list].url({ park: parkParam });
+    const { submit, errors, setErrors, processing: busy } = useTermsSubmission(action);
     const { data, discard } = useTermsDraft(action);
     const pencil = useRef<HTMLButtonElement>(null);
     const [baseVersion, setBaseVersion] = useState<string | null>(null);
-    const [errors, setErrors] = useState<ParkErrors>({});
-    const [busy, setBusy] = useState(false);
     const draft = data?.[editing.list];
     const wasEditing = useRef(false);
     useEffect(() => {
@@ -294,12 +298,9 @@ function ListSection<T extends Record<string, string | null>>({
         setErrors({});
         setBaseVersion(null);
     };
-    const save = (payload: Parameters<typeof post>[1]) =>
-        post(action, payload, {
+    const save = (payload: Parameters<typeof submit>[0]) =>
+        submit(payload, {
             preserveScroll: true,
-            onStart: () => setBusy(true),
-            onFinish: () => setBusy(false),
-            onError: setErrors,
             onSuccess: stop,
         });
     useEffect(() => {
