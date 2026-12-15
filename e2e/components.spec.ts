@@ -160,6 +160,8 @@ test('tabs move with the arrows, each showing its own panel', async ({ page }) =
     await expect(tabs.getByRole('tab', { name: 'Recent' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(tabs.getByRole('tab', { name: 'Recent', selected: true })).toBeVisible();
+    // The Pending panel stays in the DOM until its exit transition ends.
+    await expect(sheet(page).getByRole('tabpanel')).toHaveCount(1);
     await expect(sheet(page).getByRole('tabpanel')).toHaveText('Revisions Accepted lately.');
 });
 
