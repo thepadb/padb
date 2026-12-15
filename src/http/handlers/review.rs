@@ -134,9 +134,7 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
             ReviewTab::Recent => cursor.accepted_at.is_some(),
             ReviewTab::Rejected => {
                 cursor.state == RevisionState::Rejected
-                    && ((!cursor.rejected_with_record
-                        && (cursor.accepted_at.is_some()
-                            || cursor.rejected_by != Some(cursor.contributor_id)))
+                    && (cursor.counts_as_rejection
                         || (cursor.erased_at.is_some()
                             && is_first_revision(cursor.record_id, cursor.id).await?))
             }
@@ -157,13 +155,12 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
                 (SELECT count(*) FROM revisions mine WHERE mine.contributor_id = author.id
                     AND mine.state = 'accepted') AS accepted,
                 (SELECT count(*) FROM revisions mine WHERE mine.contributor_id = author.id
-                    AND mine.state = 'rejected' AND NOT mine.rejected_with_record
-                    AND (mine.accepted_at IS NOT NULL OR mine.rejected_by <> mine.contributor_id)) AS rejected
+                    AND mine.counts_as_rejection) AS rejected
          FROM revisions r JOIN users author ON author.id = r.contributor_id
          LEFT JOIN users rejector ON rejector.id = r.rejected_by
          WHERE r.state = {state} AND (r.erased_at IS NULL OR {state} = 'rejected')
            AND ({state} <> 'rejected'
-                OR (NOT r.rejected_with_record AND (r.accepted_at IS NOT NULL OR r.rejected_by <> r.contributor_id))
+                OR r.counts_as_rejection
                 OR (r.erased_at IS NOT NULL AND NOT EXISTS (
                     SELECT FROM revisions earlier WHERE earlier.record_id = r.record_id AND earlier.id < r.id
                 )))
