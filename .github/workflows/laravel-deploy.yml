@@ -51,7 +51,9 @@ jobs:
             name: staging
             url: https://staging.thepadb.org
         steps:
+            - uses: actions/checkout@v7
+            # Staging's Dokploy service deploys the branch this workflow runs on
             - name: Trigger the Dokploy deploy
               env:
                   DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
-              run: curl --fail --silent --show-error --request POST "$DOKPLOY_WEBHOOK_URL"
+              run: .github/scripts/dokploy-deploy.sh "${{ github.ref_name }}"
