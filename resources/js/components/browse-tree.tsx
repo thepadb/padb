@@ -7,12 +7,10 @@ import { Button } from '@/components/ui/button';
 import type * as React from 'react';
 import { createContext, useContext, useRef } from 'react';
 import { touchHeight } from '@/components/text';
-import type { ParkPageResource, ParkResource, SharedProps } from '@/generated/types';
+import type { BrowsePark as TreePark, BrowseParkPage, ParkResource, SharedProps } from '@/generated/types';
 import { fetchParksPage, parkUrl } from '@/lib/park';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usePages } from '@/lib/use-pages';
-
-type TreePark = Pick<ParkResource, 'id' | 'name'>;
 
 const treeRow = cn(
     touchHeight,
@@ -25,7 +23,7 @@ function useViewedPark(): TreePark | undefined {
     return props.park ? { id: props.park.id, name: props.park.name } : undefined;
 }
 
-function useTreePages(firstPage: ParkPageResource | null) {
+function useTreePages(firstPage: BrowseParkPage | null) {
     return usePages<TreePark>({
         firstPage: firstPage && { items: firstPage.parks, next: firstPage.next },
         fetchPage: async after => {
@@ -46,7 +44,7 @@ export function BrowseTreePages({
     firstPage,
     children,
 }: {
-    firstPage: ParkPageResource | null;
+    firstPage: BrowseParkPage | null;
     children: React.ReactNode;
 }) {
     return <TreePages.Provider value={useTreePages(firstPage)}>{children}</TreePages.Provider>;
