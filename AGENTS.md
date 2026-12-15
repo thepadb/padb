@@ -24,7 +24,7 @@ One Laravel Rust app (ADR 0001), serving pages, the public API and console comma
 * **Accounts:** Laravel Rust's own session auth, passkeys through `laravel-passkey` (`=0.2.0`) with the `@laravel/passkeys` client (`0.4.1`), and our own magic links (ADR 0013). A Contributor is a row in `users`; the public API sees only its public columns (ADR 0021).
 * **Public API:** Laravel's API route group at `/api/v1`, read-only (ADR 0014), described by `laravel-openapi` (`=0.2.0`), with docs at `/docs/api` (ADR 0025).
 * **Types:** page props and API responses are view structs, never models; `laravel-rust-typegen` (`=0.2.0`, through our fork) generates their TypeScript (ADR 0025). Both generators share `schemars` (`=1.2.1`).
-* **Mail:** SMTP, through the app's own transport (a stand-in until Laravel Rust has one, ADR 0022) (built on `lettre`, `=0.11.21`); Mailpit catches it locally.
+* **Mail:** SMTP, through the app's own transport (a stand-in until Laravel Rust has one, ADR 0022) (built on `lettre`, `=0.11.21`); Mailpit catches it locally and on staging, until real mail (#80).
 * **Frontend tooling:** Vite Plus (`vite-plus`, `1.8.0`) for the dev server, building (`vp build`) and Vitest (`vp test`); Biome (`@biomejs/biome`, `2.6.8`) for lint and format, not `vp check` (ADR 0023); pnpm, at the version pinned in `package.json`.
 * **Tests:** Laravel Rust HTTP tests in `tests/` for pages, forms, auth and `/api/v1`; Vitest for pure TypeScript; Playwright with axe for pages in a browser.
 * **Deploys:** GitHub Actions builds one image and pushes it to GHCR; Dokploy runs it as two services, the app and SSR (ADR 0026). See [Deploys](#deploys).
@@ -85,7 +85,7 @@ pnpm exec vp build && pnpm exec vp build --ssr   # client assets and the SSR bun
 node bootstrap/ssr/app.js                # the SSR server, on port 13714
 ```
 
-For a local deployment check, export `APP_KEY`, then run `docker build -t padb:local .` and `docker compose --env-file /dev/null -f compose.deploy.yml up -d`. The file has no `build:`, since Dokploy deploys with `--build` and would otherwise compile the image on the server. This skips the development `.env`, whose database addresses point at the host rather than the Compose database. The SSR container shares the app's network namespace (ADR 0026). The bundled database and its credentials are for local verification; configure the database credentials and public app URL separately in Dokploy.
+For a local deployment check, export `APP_KEY` and `MAILPIT_UI_AUTH` (`user:password`), then run `docker build -t padb:local .` and `docker compose --env-file /dev/null -f compose.deploy.yml up -d`. The file has no `build:`, since Dokploy deploys with `--build` and would otherwise compile the image on the server. This skips the development `.env`, whose database addresses point at the host rather than the Compose database. The SSR container shares the app's network namespace (ADR 0026). Mailpit catches its mail at http://localhost:58025 (`DEPLOY_MAILPIT_PORT` moves it). The bundled database's default credentials are for local verification only.
 
 Never run `vp check` (ADR 0023). If the `laravel` CLI is installed, `laravel <command>` is the same as `cargo run -- <command>`.
 
