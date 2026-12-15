@@ -27,7 +27,7 @@ One Laravel Rust app (ADR 0001), serving pages, the public API and console comma
 * **Mail:** SMTP, through the app's own transport (a stand-in until Laravel Rust has one, ADR 0022) (built on `lettre`, `=0.11.21`); Mailpit catches it locally and on staging, until real mail (#80).
 * **Frontend tooling:** Vite Plus (`vite-plus`, `1.8.0`) for the dev server, building (`vp build`) and Vitest (`vp test`); Biome (`@biomejs/biome`, `2.6.8`) for lint and format, not `vp check` (ADR 0023); pnpm, at the version pinned in `package.json`.
 * **Tests:** Laravel Rust HTTP tests in `tests/` for pages, forms, auth and `/api/v1`; Vitest for pure TypeScript; Playwright with axe for pages in a browser.
-* **Deploys:** GitHub Actions builds one image and pushes it to GHCR; Dokploy runs it as two services, the app and SSR (ADR 0026). See [Deploys](#deploys).
+* **Deploys:** GitHub Actions builds one image and pushes it to GHCR; Dokploy runs it as two Compose services, the app and SSR (ADR 0026), beside Postgres and Mailpit. See [Deploys](#deploys).
 
 **Exact pins:** every Rust and npm dependency is pinned exactly: `=x.y.z` in `Cargo.toml`, a bare `x.y.z` in `package.json`, never `^`, `~` or a bare major. Forks are pinned to a commit. Every dependency, not only those named above, is pinned to the exact version the spike's lockfiles resolved (branch `prototype/laravel-rust`, `spike/Cargo.lock` and `spike/package-lock.json`), unless a newer release is deliberately chosen; Biome is the exception, at the repo's current pin. The spike's own `^` ranges in `spike/Cargo.toml` and `spike/package.json` are not to be copied.
 
@@ -92,6 +92,14 @@ Never run `vp check` (ADR 0023). If the `laravel` CLI is installed, `laravel <co
 ## Deploys
 
 * **Staging:** each push to the default branch runs CI, pushes the image to GHCR tagged `staging` and with the commit SHA, then calls the Dokploy deploy webhook in the `DOKPLOY_WEBHOOK_URL` repository secret to deploy https://staging.thepadb.org. Sign-ups stay closed there (`SIGNUPS_OPEN` unset) until review of Revisions exists (#29).
+* **Staging setup:** once, in Dokploy, make a Compose service with the Git provider, `https://github.com/thepadb/padb.git` on the default branch, compose path `./compose.deploy.yml`:
+  1. Set `PADB_IMAGE=ghcr.io/thepadb/padb:staging`, `PADB_PULL_POLICY=always`, `APP_URL=https://staging.thepadb.org`, `PASSKEY_RP_ID=staging.thepadb.org`, a new `APP_KEY` (`openssl rand -base64 32`, prefixed `base64:`), `POSTGRES_PASSWORD`, `MAILPIT_UI_AUTH` (`user:password`), which guards Mailpit's inbox and the sign-in links in it, and `TRUSTED_PROXIES=10.0.1.0/24`, the `dokploy-network` subnet Traefik reaches the app from, so rate limits count each client's address rather than Traefik's, and emailed links use `https`.
+  2. Deploy once, then give the two roles `db/laravel-roles.sql` creates (ADR 0020) real passwords in the `db` container: `ALTER ROLE padb_app PASSWORD '…'` and `ALTER ROLE padb_read PASSWORD '…'`. Only then set `DATABASE_URL` (`padb_app`) and `DB_READ_ONLY_URL` (`padb_read`), both at host `db`, and redeploy.
+  3. Give the `app` service the domain `staging.thepadb.org` on port 8000, with HTTPS. Mailpit's inbox has no domain: set `DEPLOY_MAILPIT_PORT=8025` and reach it over an SSH tunnel (`ssh -L 8025:127.0.0.1:8025 <server>`).
+  4. Point `thepadb.org`'s DNS at Dokploy with no domain attached to any service, so Traefik answers 404.
+  5. Put the service's deploy webhook in the `DOKPLOY_WEBHOOK_URL` repository secret.
+
+  To check sign-up mail there, set `SIGNUPS_OPEN=true` briefly, then unset it. A second app instance needs its own SSR container (ADR 0026); `migrate:isolated` keeps their migrations to one run (ADR 0017).
 * **Each environment's settings** are its own: `PASSKEY_RP_ID` is its exact host (`staging.thepadb.org`, `thepadb.org`), set once, since changing it strands every passkey already made (ADR 0013).
 * **Releasing** to https://thepadb.org:
   1. Tag a commit that is already on staging and push the tag: `git tag v1.2.0 <sha> && git push origin v1.2.0`. The release workflow stops if the commit has no image, i.e. it never reached staging.
