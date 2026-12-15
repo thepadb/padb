@@ -1,4 +1,6 @@
-use laravel::http::middleware::{PreventRequestForgery, Throttle, ValidateSignature};
+use laravel::http::middleware::{
+    ConvertEmptyStringsToNull, PreventRequestForgery, Throttle, TrimStrings, ValidateSignature,
+};
 use laravel::prelude::*;
 use laravel::time::ToSpan;
 
@@ -6,20 +8,42 @@ use crate::http::handlers::{
     accounts, api::health, contributors, dev_components, home, moderation, not_found, onboarding,
     parks, passkeys, review, settings,
 };
+use crate::http::middleware::require_onboarding;
 use crate::models::User;
 
 pub fn routes(route: &mut Router, development: bool) {
+    route.middleware(require_onboarding).group(onboarded_routes);
+    account_access_routes(route);
+    route.get("/health", || async { health::show().await });
+    route.middleware(require_onboarding).group(|route| {
+        // See ADR 0025.
+        route.get("/docs/api", laravel_openapi::docs_ui);
+        route.get("/docs/api.json", laravel_openapi::docs_json);
+        if development {
+            route.get("/dev/components", || async { dev_components::show().await });
+        }
+        route
+            .fallback(not_found::show)
+            .without_middleware::<PreventRequestForgery>();
+    });
+}
+
+fn onboarded_routes(route: &mut Router) {
     route.get("/", home::show);
     route.get("/parks", parks::index);
     route
         .get("/parks/new", parks::new_park)
         .middleware(parks::require_park_contributor);
     route
-        .post("/parks", parks::store)
-        .middleware(parks::require_park_contributor);
-    route
-        .post("/parks/{park}/name", parks::change_name)
-        .middleware(parks::require_park_contributor);
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(parks::require_park_contributor)
+        .group(|route| {
+            route.post("/parks", parks::store);
+            route.post("/parks/{park}/name", parks::change_name);
+        });
     route
         .post("/parks/{park}/country", parks::change_country)
         .middleware(parks::require_park_contributor);
@@ -44,19 +68,10 @@ pub fn routes(route: &mut Router, development: bool) {
     route.post("/contributors/{username}/demote", moderation::demote);
     route.get("/sign-up", accounts::sign_up_page);
     route.post("/sign-up", accounts::sign_up);
-    route.get("/sign-in", accounts::sign_in_page);
-    route.post("/sign-in", accounts::sign_in);
-    route.get("/sign-in-link", accounts::sign_in_link_page);
-    route.post("/sign-in-link", accounts::request_sign_in_link);
-    route.get("/sign-in-link/{token}", accounts::consume_sign_in_link);
-    route.post("/sign-in-link/{token}", accounts::confirm_sign_in_link);
-    route.post("/sign-out", accounts::sign_out);
     route.get("/forgot-password", accounts::forgot_password_page);
     route.post("/forgot-password", accounts::request_password_reset);
     route.get("/reset-password/{token}", accounts::reset_password_page);
     route.post("/reset-password", accounts::reset_password);
-    route.get("/welcome", onboarding::welcome_page);
-    route.post("/welcome", onboarding::onboard);
     route.get("/settings", settings::show);
     route.get("/settings/revisions", settings::revisions);
     route.get("/review", review::show);
@@ -69,6 +84,21 @@ pub fn routes(route: &mut Router, development: bool) {
         "/settings/sign-out-everywhere",
         settings::sign_out_everywhere,
     );
+    route.get("/accept-terms", onboarding::accept_terms_page);
+    route.post("/accept-terms", onboarding::accept_terms);
+    route.get("/check-your-email", accounts::check_your_email);
+}
+
+fn account_access_routes(route: &mut Router) {
+    route.get("/sign-in", accounts::sign_in_page);
+    route.post("/sign-in", accounts::sign_in);
+    route.get("/sign-in-link", accounts::sign_in_link_page);
+    route.post("/sign-in-link", accounts::request_sign_in_link);
+    route.get("/sign-in-link/{token}", accounts::consume_sign_in_link);
+    route.post("/sign-in-link/{token}", accounts::confirm_sign_in_link);
+    route.post("/sign-out", accounts::sign_out);
+    route.get("/welcome", onboarding::welcome_page);
+    route.post("/welcome", onboarding::onboard);
     route.post("/account/delete", settings::delete_account);
     let throttle = || Throttle::per(crate::app::PASSKEY_ATTEMPTS_PER_MINUTE, 1.minutes());
     route
@@ -92,23 +122,10 @@ pub fn routes(route: &mut Router, development: bool) {
         .delete("/user/passkeys/{passkey}", passkeys::remove)
         .middleware(passkeys::manage);
     route.get("/terms", onboarding::terms_page);
-    route.get("/accept-terms", onboarding::accept_terms_page);
-    route.post("/accept-terms", onboarding::accept_terms);
-    route.get("/check-your-email", accounts::check_your_email);
     route
         .get("/verify-email/{token}", accounts::verify_email)
         .middleware(ValidateSignature);
     route
         .post("/verify-email/{token}", accounts::confirm_verify_email)
         .middleware(ValidateSignature);
-    route.get("/health", || async { health::show().await });
-    // See ADR 0025.
-    route.get("/docs/api", laravel_openapi::docs_ui);
-    route.get("/docs/api.json", laravel_openapi::docs_json);
-    if development {
-        route.get("/dev/components", || async { dev_components::show().await });
-    }
-    route
-        .fallback(not_found::show)
-        .without_middleware::<PreventRequestForgery>();
 }

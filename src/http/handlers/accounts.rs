@@ -600,7 +600,10 @@ async fn finish_sign_in(auth: &Auth<User>, user: &User, request: &Request) -> la
 
 pub(super) fn stamp_sign_in(user: &User, session: &Session) {
     session.put(SIGNED_IN_AT, laravel::now().timestamp().as_second());
-    session.put("session_version", user.session_version);
+    session.put(
+        crate::http::middleware::SESSION_VERSION,
+        user.session_version,
+    );
     // Laravel Rust 0.2 reads this key when associating database sessions with their user.
     session.put("_auth.web.id", user.id);
 }
