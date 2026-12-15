@@ -396,14 +396,10 @@ pub async fn sign_in(auth: Auth<User>, form: ValidRequest<Login>) -> laravel::Re
     };
     if user.email_verified_at.is_none() {
         send_verification(&user, safe_path(form.redirect.as_deref())).await?;
-    }
-    if !user.has_completed_onboarding() || user.email_verified_at.is_none() {
-        rate_limit::hit(&key, limit).await?;
+        invalid!(email => "Check your email to finish setting up your account.");
     }
     if !user.has_completed_onboarding() {
-        invalid!(email => "The email or password is wrong.");
-    } else if user.email_verified_at.is_none() {
-        invalid!(email => "Verify your email address before signing in.");
+        invalid!(email => "Use a sign-in link to finish setting up your account.");
     }
     rate_limit::clear(&key).await?;
     finish_sign_in(&auth, &user, form.request()).await?;

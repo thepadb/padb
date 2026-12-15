@@ -17,6 +17,12 @@ fn disabled_sign_ups() -> Application {
         .create()
 }
 
+fn closed_sign_ups() -> Application {
+    app::testing::configure()
+        .with_env("SIGNUPS_OPEN", "false")
+        .create()
+}
+
 #[laravel::test]
 async fn contributor_constraints_refuse_partial_terms_and_duplicate_names(
     _app: Application,
@@ -60,7 +66,7 @@ async fn contributor_constraints_refuse_partial_terms_and_duplicate_names(
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = closed_sign_ups)]
 async fn closed_sign_ups_have_no_form_and_refuse_registration(app: Application) {
     let mail = mail::fake();
     app.get("/sign-up")
@@ -735,13 +741,20 @@ async fn an_unverified_user_can_reset_their_password_but_still_needs_verificatio
         ])
         .await
         .assert_redirect_to("/sign-in");
-    app.post("/sign-in")
-        .json(serde_json::json!({ "email": email, "password": "the new password" }))
-        .await
-        .assert_unprocessable()
-        .assert_json_path("errors.email.0", "The email or password is wrong.");
+    for _ in 0..6 {
+        app.post("/sign-in")
+            .json(serde_json::json!({ "email": email, "password": "the new password" }))
+            .await
+            .assert_unprocessable()
+            .assert_json_path(
+                "errors.email.0",
+                "Check your email to finish setting up your account.",
+            );
+    }
     let messages = mail.sent::<Message>();
-    let verification = link_in_email(messages.last().unwrap().text().unwrap());
+    let verification_message = messages.last().unwrap();
+    assert_eq!(verification_message.subject(), "Verify your email for PADB");
+    let verification = link_in_email(verification_message.text().unwrap());
     let verified = app.get(verification).await;
     verified.assert_redirect_to("/");
     app.get("/")
@@ -752,7 +765,10 @@ async fn an_unverified_user_can_reset_their_password_but_still_needs_verificatio
         .json(serde_json::json!({ "email": email, "password": "the new password" }))
         .await
         .assert_unprocessable()
-        .assert_json_path("errors.email.0", "The email or password is wrong.");
+        .assert_json_path(
+            "errors.email.0",
+            "Use a sign-in link to finish setting up your account.",
+        );
 }
 
 #[laravel::test(app = open_sign_ups)]
