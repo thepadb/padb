@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Asks Dokploy to deploy the checked-out commit of <branch>, through the webhook in DOKPLOY_WEBHOOK_URL.
+# Asks Dokploy to deploy the checked-out commit of <branch>, through the webhook in WEBHOOK_URL,
+# which the calling job sets from its environment's DOKPLOY_STAGING_WEBHOOK_URL or DOKPLOY_PRODUCTION_WEBHOOK_URL.
 # Dokploy deploys a Git-sourced service only when a push payload names the branch it is set to deploy,
 # and answers anything else with a 301, so the step fails unless Dokploy answers 2xx.
 set -euo pipefail
 
 branch=${1:?Usage: dokploy-deploy.sh <branch>}
-: "${DOKPLOY_WEBHOOK_URL:?Set DOKPLOY_WEBHOOK_URL}"
+: "${WEBHOOK_URL:?Set WEBHOOK_URL}"
 
 body=$(jq --null-input \
     --arg ref "refs/heads/$branch" \
@@ -22,7 +23,7 @@ status=$(curl --silent --output "$response" --write-out '%{http_code}' \
     --header 'Content-Type: application/json' \
     --header 'X-GitHub-Event: push' \
     --data "$body" \
-    "$DOKPLOY_WEBHOOK_URL") || {
+    "$WEBHOOK_URL") || {
     echo "::error::Couldn't reach Dokploy (curl exit $?), so nothing was deployed" >&2
     exit 1
 }
