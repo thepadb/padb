@@ -21,7 +21,9 @@ Laravel Rust is young, and lacks some of what Laravel PHP has. When the app need
 
 Some things never go upstream: checking models against the database is a test in our repo (ADR 0024), as Laravel PHP leaves it to a separate package.
 
-Use released community packages where compatible. A temporary, commit-pinned compatibility patch remains for `laravel-rust-typegen` while its released version targets Laravel Rust 0.1. Remove it once a compatible upstream release is available (see `docs/port/upstream.md`).
+Use released community packages where compatible. A temporary, commit-pinned compatibility patch remains for `laravel-rust-typegen` while its released version targets Laravel Rust 0.1, pending [upstream PR #11](https://github.com/ivanfuhr/laravel-rust-typegen/pull/11), which targets Laravel Rust 0.3, so removing the patch also means upgrading. Remove it once a compatible upstream release is available (see [#162](https://github.com/thepadb/padb/issues/162)). Upgrade Laravel Rust, OpenAPI, Passkey and typegen as a compatible set: framework providers and Inertia types from different framework versions are not interchangeable. Today that holds the app on Laravel Rust 0.2: `laravel-openapi` 0.3 and `laravel-passkey` 0.4 need Laravel Rust 0.3, which the typegen patch doesn't support.
+
+Upgrade by following the [framework upgrade skill](../../.agents/skills/upgrading-laravel-rust/SKILL.md).
 
 Every fix is written to be easy to merge: the smallest change that does the job, touching nothing it doesn't need to, in the style of the code around it (naming, error handling, tests, comments), with no reformatting or drive-by refactors. Its PR description follows the repo's `CONTRIBUTING.md` or pull request template where it has one, and our usual PR style otherwise.
 

@@ -1,10 +1,8 @@
 FROM node:26-slim AS assets
 WORKDIR /app
 RUN npm install --global corepack && corepack enable
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/website/package.json apps/website/
-COPY packages/api-client/package.json packages/api-client/
-RUN pnpm install --frozen-lockfile --filter padb
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY resources resources
 COPY vite.config.ts tsconfig.json ./
 # See ADR 0011.
@@ -16,11 +14,9 @@ WORKDIR /app
 ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*
 COPY Cargo.toml Cargo.lock ./
-COPY apps/api/Cargo.toml apps/api/Cargo.toml
-COPY apps/api/src apps/api/src
 COPY src src
 COPY database database
-RUN cargo build --release --locked -p padb
+RUN cargo build --release --locked
 
 FROM node:26-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
