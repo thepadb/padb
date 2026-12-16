@@ -256,7 +256,7 @@ const NAMES: Readonly<Record<string, string>> = {
     ZW: 'Zimbabwe',
 };
 
-/** Officially assigned ISO 3166-1 alpha-2 codes, matching `ALPHA_2` in `apps/api/src/country.rs`. */
+/** Officially assigned ISO 3166-1 alpha-2 codes, matching `ALPHA_2` in `src/models/country.rs`. */
 const ALPHA_2 = new Set(Object.keys(NAMES));
 
 /** True for a code the API accepts as a Park's country. */

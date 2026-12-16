@@ -6,7 +6,7 @@ Guidance for AI agents working in this repo.
 
 Parks & Attractions Database (PADB): an open, community-edited database of parks, rides and attractions with a public API. See [README](README.md).
 
-PADB is one Laravel Rust app (ADR 0001). It is being built on the `laravel-rust` branch, the default branch until the port is finished; start with the [port guide](docs/port/README.md), which says how the port works and is deleted with the old stack at Finalise.
+PADB is one Laravel Rust app (ADR 0001). The default branch is `main`.
 
 ## Domain
 
@@ -29,9 +29,7 @@ One Laravel Rust app (ADR 0001), serving pages, the public API and console comma
 * **Tests:** Laravel Rust HTTP tests in `tests/` for pages, forms, auth and `/api/v1`; Vitest for pure TypeScript; Playwright with axe for pages in a browser.
 * **Deploys:** GitHub Actions builds one image and pushes it to GHCR; Dokploy runs it as two Compose services, the app and SSR (ADR 0026), beside Postgres and Mailpit. See [Deploys](#deploys).
 
-**Exact pins:** every Rust and npm dependency is pinned exactly: `=x.y.z` in `Cargo.toml`, a bare `x.y.z` in `package.json`, never `^`, `~` or a bare major. Forks are pinned to a commit. Every dependency, not only those named above, is pinned to the exact version the spike's lockfiles resolved (branch `prototype/laravel-rust`, `spike/Cargo.lock` and `spike/package-lock.json`), unless a newer release is deliberately chosen; Biome is the exception, at the repo's current pin. The spike's own `^` ranges in `spike/Cargo.toml` and `spike/package.json` are not to be copied.
-
-**Being removed:** the old stack (a separate Rust API in `apps/api`, a website in `apps/website`, a generated client in `packages/`, their CI and their `just` recipes) stays in the repo only until Finalise deletes it. Don't build on it or change it; read it, and the old app at the freeze commit, only to port behaviour (see the [port guide](docs/port/README.md)).
+**Exact pins:** every Rust and npm dependency is pinned exactly: `=x.y.z` in `Cargo.toml`, a bare `x.y.z` in `package.json`, never `^`, `~` or a bare major. Forks are pinned to a commit.
 
 Do not introduce other major dependencies without an issue agreeing the choice.
 
@@ -58,8 +56,6 @@ e2e/                    Playwright and axe specs
 db/laravel-roles.sql    Database roles, run as the superuser (ADR 0020)
 docs/adr/               Decisions
 docs/agents/            Docs for agents
-docs/port/              The port guide, deleted at Finalise
-apps/, packages/        The old stack, being removed
 ```
 
 ## Commands
@@ -113,28 +109,21 @@ Follow the [design guide](docs/agents/design.md) for any UI work: tokens, the sh
 
 ## Laravel Rust
 
-* Read the installed framework's docs before using an API; never guess Laravel Rust from Laravel PHP or from other Rust frameworks. The scaffold's agent skills (`.agents/skills/`, which arrive with the app in #163) say where they are, and the spike has a copy (`spike/.agents/skills/` on branch `prototype/laravel-rust`).
+* Read the installed framework's docs before using an API; never guess Laravel Rust from Laravel PHP or from other Rust frameworks. The scaffold's agent skills in `.agents/skills/` say where they are.
+* Upgrading Laravel Rust or a package built on it: follow `.agents/skills/upgrading-laravel-rust/`, upgrading the framework, `laravel-openapi`, `laravel-passkey` and typegen as one compatible set (ADR 0022). Then run every build and test suite, and recheck that Docker serves an SSR page, two app instances can run `migrate:isolated` at once, and passkey autofill and magic-link mail work.
 * Do it the Laravel way. Where Laravel Rust lacks something, fill it in through its public API or change the app's approach rather than forking the framework. Never block on upstream, and never post upstream yourself: no issues, PRs or comments (ADR 0022).
 
 ## Git workflow
 
 * Every change starts from a GitHub issue.
 * Branch name: `<issue>-<short-slug>`, e.g. `12-park-schema`.
-* Work on every issue in its own worktree; never branch in the main checkout, which stays on the default branch (`just cleanup` cannot delete a branch checked out there). During the port that is `laravel-rust`; it returns to `main` at Finalise.
+* Work on every issue in its own worktree, branching from `origin/main` and targeting `main` with PRs. Keep the main checkout on `main`; `just cleanup` checks for commits missing from `origin/main` before removing an issue's worktree.
 * Worktree name: `<issue>` only, e.g. `.claude/worktrees/12`, or `<issue>-prototype` for a prototype. Never put the slug in the worktree name; `just cleanup` relies on this.
 * Commit messages: `<issue>: <summary under 80 chars>`, then a normal body.
 * PR title: `<issue>: <title>`. Body must include `Closes #<issue>`.
 * Merge by **rebase only**. Squash and merge commits are disabled. Keep history linear.
-* Never commit directly to `main` or `laravel-rust`; a ruleset on both requires PRs and linear history and forbids force pushes and deletion.
-
-### During the port
-
-* `main` is frozen at `a9e6cfc` until Finalise fast-forwards it. Nothing targets `main`.
-* The main checkout stays on `laravel-rust`, the default branch, not `main`; switch it back to `main` at Finalise.
-* Branch from `origin/laravel-rust`, and open every PR against `laravel-rust`.
-* `laravel-rust` is the default branch, so `Closes #<issue>` in a PR's body closes the issue when the PR merges. Link each PR to its issue that way, and once it merges, check the issue closed; only if it didn't, close it by hand with a comment naming the PR.
-* `just cleanup` checks for commits missing from `origin/main`, so it refuses slice branches; see the [port guide](docs/port/README.md) for removing a merged slice's worktree.
-* `staging.thepadb.org` deploys `laravel-rust`; `thepadb.org` stays undeployed until Finalise.
+* Never commit directly to `main`; a ruleset requires PRs and linear history and forbids force pushes and deletion.
+* After merging, check that the linked issue closed. Only close it by hand if needed, with a comment naming the PR.
 
 ## Agent skills
 

@@ -6,7 +6,7 @@ Read-only review of `rivervo/laravel-passkey` v0.2.0 (commit cloned 2026-12-04, 
 
 * Core ceremony is sound: `webauthn-rs-core` does the heavy checks (UV, origin, RP ID hash, counter regression), the crate keeps challenges single-use, scopes verification to the owner, and has no `unsafe`, `TODO` or request-path `unwrap`. Usable for a Laravel Rust app with the caveats below.
 * Not ready to adopt blind: uses the `new_unsafe_experts_only` constructor, does not explicitly regenerate the session on login (PHP does), and falls back to an empty user-handle secret. Verify the session point before any production use.
-* Scope: padb's website is TanStack Start with Better Auth (ADR 0013), so this crate only matters if padb adopts Laravel Rust (`LARAVEL-RUST.md`). For autofill on padb's stack, Better Auth already ships it (`autoFill: true`), so the crate question does not block it.
+* Scope at the time: PADB used TanStack Start with Better Auth, which already shipped autofill (`autoFill: true`). This review evaluated the passkey crate for adopting Laravel Rust; see [ADR 0013](../adr/0013-laravel-rust-auth-for-identity.md) for the decision.
 
 ## Part A - review of `src/`
 
