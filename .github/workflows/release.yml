@@ -1,6 +1,6 @@
 name: Release
 
-# Promotes the images staging already ran, without rebuilding. See ADR 0011.
+# Promotes the image staging already ran, without rebuilding. See ADR 0027
 on:
     push:
         tags: ["v*"]
@@ -31,26 +31,17 @@ jobs:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
-            # Checks every image before tagging any, so production never gets a half-release
-            - name: Promote the tagged commit's staging images
+            - name: Promote the tagged commit's staging image
               run: |
-                  repository="ghcr.io/${{ github.repository_owner }}"
-                  if [[ -f compose.deploy.yml ]]; then
-                      images=("$repository/padb")
-                  else
-                      images=("$repository/padb-api" "$repository/padb-website")
+                  image="ghcr.io/${{ github.repository_owner }}/padb"
+                  if ! docker buildx imagetools inspect "$image:${{ github.sha }}" > /dev/null; then
+                      echo "::error::$image:${{ github.sha }} doesn't exist. Only commits deployed to staging can be released."
+                      exit 1
                   fi
-                  for image in "${images[@]}"; do
-                      if ! docker buildx imagetools inspect "$image:${{ github.sha }}" > /dev/null; then
-                          echo "::error::$image:${{ github.sha }} doesn't exist. Only commits deployed to staging can be released."
-                          exit 1
-                      fi
-                  done
-                  for image in "${images[@]}"; do
-                      docker buildx imagetools create --tag "$image:production" "$image:${{ github.sha }}"
-                  done
+                  docker buildx imagetools create --tag "$image:production" "$image:${{ github.sha }}"
             # A tag has no branch, so Dokploy is told the default branch, the one production's service tracks
+            # Its own name: staging's service also tracks the default branch, so a fallback to its webhook would deploy staging
             - name: Trigger the Dokploy deploy
               env:
-                  DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_PRODUCTION_WEBHOOK_URL }}
+                  WEBHOOK_URL: ${{ secrets.DOKPLOY_PRODUCTION_WEBHOOK_URL }}
               run: .github/scripts/dokploy-deploy.sh "${{ github.event.repository.default_branch }}"

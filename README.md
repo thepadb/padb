@@ -51,6 +51,8 @@ e2e/            Playwright and axe tests
 docs/           Project and agent docs
 ```
 
+`main` deploys [staging](https://staging.thepadb.org); a `v*` tag releases that build to [production](https://thepadb.org) after approval. See [deployment setup](AGENTS.md#deploys).
+
 ## Running locally
 
 Install Docker with Compose, [Rust via rustup](https://rustup.rs/), Node.js (the version in `.node-version`), [Corepack](https://github.com/nodejs/corepack) and [just](https://just.systems/). If your Node.js installation does not include Corepack, install it with `npm install --global corepack`. Corepack uses the pnpm version pinned in `package.json`.

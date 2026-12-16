@@ -2,7 +2,7 @@ name: Laravel Rust CI
 
 on:
     pull_request:
-        branches: [laravel-rust]
+        branches: [laravel-rust, main]
     workflow_call:
 
 permissions:
