@@ -10,12 +10,9 @@
 .env.*
 !.env.example
 
-# Node / TanStack Start
+# Node
 node_modules/
 dist/
-.output/
-.vinxi/
-.tanstack/
 *.log
 /public/build/
 /public/hot

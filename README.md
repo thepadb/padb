@@ -2,7 +2,7 @@
 
 An open, community-edited database of parks, rides and attractions, with a public API.
 
-> **Status:** early planning. Nothing is usable yet.
+> **Status:** early development. Parks, Contributor accounts and Revision review are available; other record types are planned.
 
 ## Goals
 
