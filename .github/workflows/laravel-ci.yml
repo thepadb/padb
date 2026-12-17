@@ -31,10 +31,10 @@ jobs:
             - uses: extractions/setup-just@v4
             - run: pnpm install --frozen-lockfile
             - run: pnpm exec playwright install --with-deps chromium
-            - run: just laravel-up
-            - run: just laravel-migrate
-            - run: just laravel-lint
-            - run: just laravel-test
+            - run: just up
+            - run: cargo run --locked -- migrate
+            - run: just lint
+            - run: just test
             - run: pnpm exec playwright test
 
     image:

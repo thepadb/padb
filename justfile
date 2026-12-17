@@ -54,75 +54,81 @@ docker-scan *images="padb:local":
             image --quiet --scanners secret --exit-code 1 --image-src docker "$image" || exit 1; \
     done
 
-[group("Laravel Rust")]
-laravel-install:
+# Install the JavaScript dependencies and the Chromium Playwright tests run in
+[group("Setup")]
+install:
     pnpm install
     pnpm exec playwright install chromium
 
-[group("Laravel Rust")]
-laravel-up:
+# Start local Postgres and Mailpit in the background
+[group("Development")]
+up:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # A host Postgres on the same port answers first, silently, so stop before it can.
+    if command -v lsof >/dev/null && lsof -nP -iTCP:"$DB_PORT" -sTCP:LISTEN -Fc 2>/dev/null | grep -qx 'cpostgres'; then
+        echo "A Postgres on this machine is already listening on port $DB_PORT."
+        echo "Stop it, or pick a free port with DB_PORT, e.g. \`DB_PORT=55433 just up\`, and update both database URLs in .env."
+        exit 1
+    fi
     docker compose -f compose.yml up -d --wait
 
-[group("Laravel Rust")]
-laravel-key:
-    just laravel-env cargo run -- key:generate
+# Stop local Postgres and Mailpit, keeping their data
+[group("Development")]
+down:
+    docker compose -f compose.yml down
 
-[group("Laravel Rust")]
-laravel-dev: laravel-up laravel-migrate
-    just laravel-env pnpm run dev
+# Run everything for local development: Postgres and Mailpit, migrations, then the app, its queue worker and Vite
+[group("Development")]
+dev: up
+    laravel migrate
+    just env pnpm run dev
 
-[group("Laravel Rust")]
-laravel-migrate:
-    just laravel-env cargo run -- migrate
+# Format Rust and fix what Biome can
+[group("Checks")]
+format:
+    cargo fmt
+    pnpm exec biome check --write .
 
-[group("Laravel Rust")]
-laravel-list:
-    just laravel-env cargo run -- list
-
-[group("Laravel Rust")]
-laravel-routes:
-    just laravel-env cargo run -- route:list
-
-[group("Laravel Rust")]
-laravel-typegen:
-    just laravel-env cargo run -- typegen:generate
-
-[group("Laravel Rust")]
-laravel-openapi:
-    just laravel-env cargo run -- openapi:export
-
-[group("Laravel Rust")]
-laravel-lint:
+# Check formatting and lints, and that the generated TypeScript is current and type-checks
+[group("Checks")]
+lint:
     cargo fmt --check
     cargo clippy --all-targets --locked -- -D warnings
     pnpm exec biome check .
-    just laravel-env pnpm run typecheck
+    just env pnpm run typecheck
 
-[group("Laravel Rust")]
-laravel-test:
-    just laravel-env cargo test --locked
+# Run the Rust tests and Vitest; needs Postgres, so run `just up` first
+[group("Checks")]
+test:
+    just env cargo test --locked
     pnpm exec vp test
 
-[group("Laravel Rust")]
-laravel-e2e *args: laravel-up
+# Run Playwright with axe against the built app and SSR, e.g. `just e2e e2e/parks.spec.ts`
+[group("Checks")]
+e2e *args: up
     pnpm exec playwright test {{ args }}
 
-[group("Laravel Rust")]
-laravel-build:
+# Build the client assets and the SSR bundle
+[group("Build")]
+build:
     pnpm exec vp build
     pnpm exec vp build --ssr
 
-[group("Laravel Rust")]
-laravel-ssr:
+# Run the built SSR server on port 13714
+[group("Build")]
+ssr:
     node bootstrap/ssr/app.js
 
-[group("Laravel Rust")]
-laravel-image:
+# Build the deploy image as padb:local
+[group("Docker")]
+image:
     docker build -t padb:local .
 
+# Run a command with .env loaded and the local database URLs as defaults
 [private]
 [positional-arguments]
-laravel-env *command:
+env *command:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -f .env ]]; then
@@ -130,6 +136,6 @@ laravel-env *command:
         source .env
         set +a
     fi
-    export DATABASE_URL="${LARAVEL_DATABASE_URL:-${DATABASE_URL:-postgres://padb_app:padb@127.0.0.1:$DB_PORT/padb}}"
+    export DATABASE_URL="${DATABASE_URL:-postgres://padb_app:padb@127.0.0.1:$DB_PORT/padb}"
     export DB_READ_ONLY_URL="${DB_READ_ONLY_URL:-postgres://padb_read:padb@127.0.0.1:$DB_PORT/padb}"
     exec "$@"
