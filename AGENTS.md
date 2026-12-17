@@ -53,7 +53,7 @@ resources/css/app.css   Design tokens and Tailwind
 resources/views/        The root view and mail templates
 tests/                  Rust HTTP and unit tests
 e2e/                    Playwright and axe specs
-db/laravel-roles.sql    Database roles, run as the superuser (ADR 0020)
+db/roles.sql            Database roles, run as the superuser (ADR 0020)
 docs/adr/               Decisions
 docs/agents/            Docs for agents
 ```
@@ -90,7 +90,7 @@ Never run `vp check` (ADR 0023). Without the Laravel CLI, `cargo run -- <command
 * **Staging:** each push to `main` runs CI, builds and scans the image, publishes it to GHCR as `staging` and as the commit's SHA, then calls the Dokploy deploy webhook in `DOKPLOY_STAGING_WEBHOOK_URL` (ADR 0027). Dokploy must track `main` for https://staging.thepadb.org. The webhook names the branch and must return 2xx.
 * **Staging setup:** once, in Dokploy, make a Compose service with the Git provider, `https://github.com/thepadb/padb.git` on `main`, compose path `./compose.deploy.yml`:
   1. Set `PADB_IMAGE=ghcr.io/thepadb/padb:staging`, `PADB_PULL_POLICY=always`, `APP_URL=https://staging.thepadb.org`, `PASSKEY_RP_ID=staging.thepadb.org`, a new `APP_KEY` (`openssl rand -base64 32`, prefixed `base64:`), `POSTGRES_PASSWORD`, `MAILPIT_UI_AUTH` (`user:password`), which guards Mailpit's inbox and the sign-in links in it, and `TRUSTED_PROXIES=10.0.1.0/24`, the `dokploy-network` subnet Traefik reaches the app from, so rate limits count each client's address rather than Traefik's, and emailed links use `https`.
-  2. Deploy once, then give the two roles `db/laravel-roles.sql` creates (ADR 0020) real passwords in the `db` container: `ALTER ROLE padb_app PASSWORD '…'` and `ALTER ROLE padb_read PASSWORD '…'`. Only then set `DATABASE_URL` (`padb_app`) and `DB_READ_ONLY_URL` (`padb_read`), both at host `db`, and redeploy.
+  2. Deploy once, then give the two roles `db/roles.sql` creates (ADR 0020) real passwords in the `db` container: `ALTER ROLE padb_app PASSWORD '…'` and `ALTER ROLE padb_read PASSWORD '…'`. Only then set `DATABASE_URL` (`padb_app`) and `DB_READ_ONLY_URL` (`padb_read`), both at host `db`, and redeploy.
   3. Give the `app` service the domain `staging.thepadb.org` on port 8000, with HTTPS. Mailpit's inbox has no domain: set `DEPLOY_MAILPIT_PORT=8025` and reach it over an SSH tunnel (`ssh -L 8025:127.0.0.1:8025 <server>`).
   4. Put the service's deploy webhook in GitHub's `staging` environment as the secret `DOKPLOY_STAGING_WEBHOOK_URL`.
 
