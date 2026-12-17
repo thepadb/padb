@@ -1,4 +1,4 @@
-name: Laravel Rust CI
+name: CI
 
 on:
     pull_request:
@@ -9,7 +9,7 @@ permissions:
     contents: read
 
 concurrency:
-    group: laravel-ci-${{ github.ref }}
+    group: ci-${{ github.ref }}
     cancel-in-progress: true
 
 jobs:

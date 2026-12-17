@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
     check:
-        uses: ./.github/workflows/laravel-ci.yml
+        uses: ./.github/workflows/ci.yml
 
     image:
         needs: check
