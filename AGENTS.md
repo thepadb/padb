@@ -60,16 +60,16 @@ docs/agents/            Docs for agents
 
 ## Commands
 
-The `laravel-*` recipes in `just --list` wrap these commands. For local development, copy `.env.example` to `.env`, run `just laravel-key` once, then use `just laravel-dev`. Make sure the configured Postgres and Mailpit ports are free.
+Run the app's console commands with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli): `laravel <command>` builds the app, then runs the command with `.env` loaded, from any folder in the repo. `just --list` lists the recipes for everything else, each with a description. For local development, copy `.env.example` to `.env`, run `laravel key:generate` once, then use `just dev`. Make sure the configured Postgres and Mailpit ports are free.
 
 ```sh
 docker compose -f compose.yml up -d --wait # local Postgres (PostGIS image) and Mailpit
 pnpm install                             # JS dependencies
 pnpm run dev                             # the app (rebuilt on change), its queue worker and Vite together
-cargo run -- migrate                     # apply migrations; `cargo run -- list` lists every console command
-cargo run -- route:list                  # list routes
-cargo run -- typegen:generate            # regenerate resources/js/generated; add --check to fail when out of date
-cargo run -- openapi:export              # write the public API's OpenAPI document
+laravel migrate                          # apply migrations; `laravel list` lists every console command
+laravel route:list                       # list routes
+laravel typegen:generate                 # regenerate resources/js/generated; add --check to fail when out of date
+laravel openapi:export                   # write the public API's OpenAPI document
 cargo test                               # Rust HTTP and unit tests; each test gets its own database copy
 pnpm exec vp test                        # Vitest
 pnpm exec playwright test                # Playwright with axe, against the built app with SSR
@@ -83,7 +83,7 @@ node bootstrap/ssr/app.js                # the SSR server, on port 13714
 
 For a local deployment check, export `APP_KEY` and `MAILPIT_UI_AUTH` (`user:password`), then run `docker build -t padb:local .` and `docker compose --env-file /dev/null -f compose.deploy.yml up -d`. The file has no `build:`, since Dokploy deploys with `--build` and would otherwise compile the image on the server. This skips the development `.env`, whose database addresses point at the host rather than the Compose database. The SSR container shares the app's network namespace (ADR 0026). Mailpit catches its mail at http://localhost:58025 (`DEPLOY_MAILPIT_PORT` moves it). The bundled database's default credentials are for local verification only.
 
-Never run `vp check` (ADR 0023). If the `laravel` CLI is installed, `laravel <command>` is the same as `cargo run -- <command>`.
+Never run `vp check` (ADR 0023). Without the Laravel CLI, `cargo run -- <command>` runs the same commands.
 
 ## Deploys
 

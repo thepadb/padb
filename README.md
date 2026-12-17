@@ -26,7 +26,7 @@ One [Laravel Rust](https://laravel.com/rust/docs) app serves the website, the pu
 
 Onboarded Contributors can create Parks from **New Park**. On the Park sheet they can edit the Name, Country, Status, Areas, Name History and Status History. For historical dates, the picker saves just the year, month or day known. Saves from Contributors in Review stay Pending and do not change public data. Other saves take effect immediately and show up in the sheet's Revisions section and at `GET /api/v1/parks/{park}/revisions`. If someone else saves first, reload the Park before trying again.
 
-For imports, pipe JSON into `cargo run -- create-park` (one object or an array, each with `country` and `name_history`, and optionally `status_history` and `areas`) or `cargo run -- update-park <id>` (only the fields to replace). Histories are saved in the order sent. When sending Areas, include the ID of each existing Area to keep; entries without IDs are added and existing Areas left out are removed. These commands save as the system Contributor and write the same Revisions as page saves. A batch is decoded before it writes anything; if an individual save is then refused, earlier successful saves stand.
+For imports, pipe JSON into `laravel create-park` (one object or an array, each with `country` and `name_history`, and optionally `status_history` and `areas`) or `laravel update-park <id>` (only the fields to replace). Histories are saved in the order sent. When sending Areas, include the ID of each existing Area to keep; entries without IDs are added and existing Areas left out are removed. These commands save as the system Contributor and write the same Revisions as page saves. A batch is decoded before it writes anything; if an individual save is then refused, earlier successful saves stand.
 
 ## Review
 
@@ -55,31 +55,31 @@ docs/           Project and agent docs
 
 ## Running locally
 
-Install Docker with Compose, [Rust via rustup](https://rustup.rs/), Node.js (the version in `.node-version`), [Corepack](https://github.com/nodejs/corepack) and [just](https://just.systems/). If your Node.js installation does not include Corepack, install it with `npm install --global corepack`. Corepack uses the pnpm version pinned in `package.json`.
+Install Docker with Compose, [Rust via rustup](https://rustup.rs/), Node.js (the version in `.node-version`), [Corepack](https://github.com/nodejs/corepack), [just](https://just.systems/) and the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), which runs the app's console commands (`laravel --version` should start with `Laravel CLI`). If your Node.js installation does not include Corepack, install it with `npm install --global corepack`. Corepack uses the pnpm version pinned in `package.json`.
 
 From the repository root:
 
 ```sh
 corepack enable
-just laravel-install
+just install
 cp .env.example .env
-just laravel-key
-just laravel-dev
+laravel key:generate
+just dev
 ```
 
-Copy `.env.example` and generate the app key only on first setup. Keep the key private. `just laravel-install` installs the JavaScript dependencies and Chromium. `just laravel-dev` starts Postgres and Mailpit, applies migrations, then runs the app, queue worker and Vite. Run `just laravel-env cargo run -- db:seed` to load demo Parks. Open [PADB](http://localhost:8000), the [API docs](http://localhost:8000/docs/api), [Mailpit](http://localhost:8025) or the [component playground](http://localhost:8000/dev/components).
+Copy `.env.example` and generate the app key only on first setup. Keep the key private. `just install` installs the JavaScript dependencies and Chromium. `just dev` starts Postgres and Mailpit, applies migrations, then runs the app, queue worker and Vite. Run `laravel db:seed` to load demo Parks, and `laravel list` for every other console command. Open [PADB](http://localhost:8000), the [API docs](http://localhost:8000/docs/api), [Mailpit](http://localhost:8025) or the [component playground](http://localhost:8000/dev/components).
 
 Keep both database URLs in `.env`: the app uses `DATABASE_URL`, while the public API uses the separate `DB_READ_ONLY_URL`. If you change the Postgres port, set `DB_PORT` and update both URLs.
 
 Sign-ups are closed by default. Set `SIGNUPS_OPEN=true` in a development environment to try account creation and email verification. Sign up with just an email address, open the verification link in Mailpit, then set a username and password and accept the terms on the Welcome page. Password sign-in is available once Onboarding is complete. If already signed in to another account, verification and sign-in links ask before switching. The app sends verification, sign-in and password reset links through the SMTP mailer without a queue worker. For a real SMTP server, set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION` (`tls` or `starttls`) and, when required, `MAIL_USERNAME` and `MAIL_PASSWORD`.
 
 ```sh
-just laravel-lint   # Rust and frontend checks, including generated TypeScript
-just laravel-test   # Rust tests and Vitest; start Postgres with just laravel-up first
-just laravel-e2e    # Playwright and axe against the built app and SSR service
+just lint   # Rust and frontend checks, including generated TypeScript
+just test   # Rust tests and Vitest; start Postgres with just up first
+just e2e    # Playwright and axe against the built app and SSR service
 ```
 
-Stop the development processes with Ctrl+C, then run `docker compose -f compose.yml down` to stop Postgres and Mailpit without deleting their data. See [AGENTS.md](AGENTS.md#commands) for build and deployment commands.
+Stop the development processes with Ctrl+C, then run `just down` to stop Postgres and Mailpit without deleting their data. See [AGENTS.md](AGENTS.md#commands) for build and deployment commands.
 
 ## Licensing
 
