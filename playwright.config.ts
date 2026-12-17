@@ -28,7 +28,7 @@ export default defineConfig({
                 APP_URL: baseURL,
                 SERVER_HOST: '127.0.0.1',
                 SERVER_PORT: new URL(baseURL).port,
-                DATABASE_URL: process.env.LARAVEL_DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`,
+                DATABASE_URL: process.env.DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`,
                 DB_READ_ONLY_URL: process.env.DB_READ_ONLY_URL ?? `postgres://padb_read:padb@127.0.0.1:${dbPort}/padb`,
                 INERTIA_SSR: 'true',
                 SIGNUPS_OPEN: 'true',

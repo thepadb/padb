@@ -9,7 +9,7 @@ import type {
 
 const appBinary = fileURLToPath(new URL('../target/debug/padb', import.meta.url));
 const dbPort = process.env.DB_PORT ?? '55432';
-const databaseUrl = process.env.LARAVEL_DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`;
+const databaseUrl = process.env.DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`;
 
 export function deletePark(record: string, username: string, reason: string) {
     execFileSync(appBinary, ['delete-park', record, '--as', username, '--reason', reason], {

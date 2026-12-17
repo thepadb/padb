@@ -151,7 +151,7 @@ test('authors in a Park’s history link to their profiles', async ({ page }) =>
             env: {
                 ...process.env,
                 APP_ENV: 'testing',
-                DATABASE_URL: process.env.LARAVEL_DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`,
+                DATABASE_URL: process.env.DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`,
             },
             input: JSON.stringify({
                 country: 'GB',
