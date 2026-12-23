@@ -2,7 +2,7 @@
 
 Recheck, 4 December 2026. Against crates.io `laravel-rust` 0.2.0 (local registry source, read only, nothing built or run) and upstream `laravel/rust-framework` tag `v0.2.0` (commit `9d3d535`, "Release 0.2.0", 4 Dec 2026). Follows on from [laravel-rust-rewrite.md](laravel-rust-rewrite.md), which was written against 0.1.6.
 
-Path base: `laravel-rust-0.2.0/` is the crate root (`docs/`, `src/`, `Cargo.toml`). `laravel-rust-<name>-0.2.0/` is a sibling crate in `/Users/harryc/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`. Upstream paths are at tag `v0.2.0`.
+Path base: `laravel-rust-0.2.0/` is the crate root (`docs/`, `src/`, `Cargo.toml`). `laravel-rust-<name>-0.2.0/` is a sibling crate in `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`. Upstream paths are at tag `v0.2.0`.
 
 ## Table
 

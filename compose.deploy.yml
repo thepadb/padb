@@ -15,7 +15,10 @@ services:
             SIGNUPS_OPEN:
             TRUSTED_PROXIES:
             MAIL_MAILER: smtp
-            MAIL_HOST: mailpit
+            MAIL_HOST: ${MAIL_HOST:-mailpit}
+            MAIL_PORT: ${MAIL_PORT:-1025}
+            MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@thepadb.org}
+            MAIL_FROM_NAME: PADB
         ports:
             - "127.0.0.1:${APP_PORT:-58000}:8000"
         depends_on:
@@ -60,7 +63,7 @@ services:
             retries: 15
         restart: unless-stopped
 
-    # Catches all mail until real mail (#80).
+    # Catches all mail unless MAIL_HOST names a real mail server.
     mailpit:
         image: axllent/mailpit:v1.34.0
         environment:
