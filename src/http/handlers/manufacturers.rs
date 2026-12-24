@@ -16,6 +16,7 @@ use crate::http::resources::manufacturer::{
     ManufacturerResource, current_manufacturer, list_manufacturers,
 };
 use crate::http::resources::ride::{BrowseRide, list_manufacturer_rides};
+use crate::http::resources::ride_model::{RideModelRefResource, list_manufacturer_ride_models};
 use crate::http::resources::{
     DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions, record_removed_at,
 };
@@ -47,6 +48,7 @@ pub struct ManufacturersIndexProps {
 pub struct ManufacturerShowProps {
     manufacturer: ManufacturerResource,
     rides: Vec<BrowseRide>,
+    ride_models: Vec<RideModelRefResource>,
     version: String,
     revisions: RevisionPage,
     pending_revisions: u64,
@@ -157,6 +159,7 @@ pub async fn show(
     Ok(typegen::render(ManufacturerShowProps {
         manufacturer,
         rides: list_manufacturer_rides(id).await?,
+        ride_models: list_manufacturer_ride_models(id).await?,
         version: version.to_string(),
         revisions,
         pending_revisions,

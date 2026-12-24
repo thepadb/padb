@@ -11,9 +11,10 @@ import { textLink, touchTarget } from '@/components/text';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { AreaResource, Category, ManufacturerRefResource, RideResource } from '@/generated/types';
+import type { AreaResource, Category, ManufacturerRefResource, RideModelOption, RideResource } from '@/generated/types';
 import { manufacturerUrl } from '@/lib/manufacturer';
-import { categories, categoryNames, formatHeightCm } from '@/lib/ride';
+import { categories, categoryName, categoryNames, copyRideModelStats, formatHeightCm } from '@/lib/ride';
+import { rideModelUrl } from '@/lib/ride-model';
 
 const categoryItems = categories.map(value => ({ value, label: categoryNames[value] }));
 
@@ -83,24 +84,52 @@ export function OptionalRecordSelect({
     );
 }
 
+export function RideModelField({
+    models,
+    manufacturerId,
+    value,
+    onValueChange,
+}: {
+    models: ReadonlyArray<RideModelOption>;
+    manufacturerId: string | null;
+    value: string | null;
+    onValueChange: (value: string | null) => void;
+}) {
+    const records = manufacturerId
+        ? models.filter(model => model.manufacturer.id === manufacturerId)
+        : models.map(model => ({ id: model.id, name: `${model.name} (${model.manufacturer.name})` }));
+    return (
+        <Field name="ride_model">
+            <FieldLabel>Ride Model</FieldLabel>
+            <OptionalRecordSelect
+                records={records}
+                emptyLabel="No Ride Model"
+                value={value}
+                onValueChange={onValueChange}
+            />
+            <FieldError />
+        </Field>
+    );
+}
+
 export function RideDetailsEditor({
     action,
     ride,
     areas,
     manufacturers,
+    rideModels,
     version,
     canEdit,
     parkLink,
-    categoryLabel,
 }: {
     action: string;
     ride: RideResource;
     areas: ReadonlyArray<AreaResource>;
     manufacturers: ReadonlyArray<ManufacturerRefResource>;
+    rideModels: ReadonlyArray<RideModelOption>;
     version: string;
     canEdit: boolean;
     parkLink: React.ReactNode;
-    categoryLabel: string;
 }) {
     const { whenAccepted } = useTermsGate();
     const { data, discard } = useTermsDraft(action);
@@ -108,6 +137,7 @@ export function RideDetailsEditor({
     const [editing, setEditing] = useState(false);
     const [areaId, setAreaId] = useState<string | null>(ride.area?.id ?? null);
     const [manufacturerId, setManufacturerId] = useState<string | null>(ride.manufacturer?.id ?? null);
+    const [modelId, setModelId] = useState<string | null>(ride.ride_model?.id ?? null);
     const [minHeight, setMinHeight] = useState(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
     const [maxHeight, setMaxHeight] = useState(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
     const [baseVersion, setBaseVersion] = useState(version);
@@ -120,6 +150,7 @@ export function RideDetailsEditor({
         if (!data) return;
         setAreaId(draftText(data, 'area') || null);
         setManufacturerId(draftText(data, 'manufacturer') || null);
+        setModelId(draftText(data, 'ride_model') || null);
         setMinHeight(draftText(data, 'min_height_cm') ?? '');
         setMaxHeight(draftText(data, 'max_height_cm') ?? '');
         setBaseVersion(draftText(data, 'version') ?? version);
@@ -130,11 +161,20 @@ export function RideDetailsEditor({
         if (!editing) {
             setAreaId(ride.area?.id ?? null);
             setManufacturerId(ride.manufacturer?.id ?? null);
+            setModelId(ride.ride_model?.id ?? null);
             setMinHeight(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
             setMaxHeight(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
             setBaseVersion(version);
         }
-    }, [editing, ride.area?.id, ride.manufacturer?.id, ride.min_height_cm, ride.max_height_cm, version]);
+    }, [
+        editing,
+        ride.area?.id,
+        ride.manufacturer?.id,
+        ride.ride_model?.id,
+        ride.min_height_cm,
+        ride.max_height_cm,
+        version,
+    ]);
 
     const close = () => {
         discard();
@@ -150,6 +190,7 @@ export function RideDetailsEditor({
                 setErrors({});
                 setAreaId(ride.area?.id ?? null);
                 setManufacturerId(ride.manufacturer?.id ?? null);
+                setModelId(ride.ride_model?.id ?? null);
                 setMinHeight(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
                 setMaxHeight(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
                 setBaseVersion(version);
@@ -160,9 +201,20 @@ export function RideDetailsEditor({
             });
     };
 
+    const selectModel = (id: string | null) => {
+        setModelId(id);
+        const model = rideModels.find(option => option.id === id);
+        if (!model) return;
+        setManufacturerId(manufacturerId || model.manufacturer.id);
+        // See ADR 0004: the Category of an existing Ride cannot change.
+        const stats = copyRideModelStats({ category: ride.category, minHeight, maxHeight }, model);
+        setMinHeight(stats.minHeight);
+        setMaxHeight(stats.maxHeight);
+    };
+
     const facts = [
         { label: 'Park', value: parkLink },
-        { label: 'Category', value: categoryLabel },
+        { label: 'Category', value: categoryName(ride.category) },
         {
             label: 'Area',
             value: ride.area ? ride.area.name : <EmptyNote>Not assigned to an Area</EmptyNote>,
@@ -172,6 +224,16 @@ export function RideDetailsEditor({
             value: ride.manufacturer ? (
                 <Link href={manufacturerUrl(ride.manufacturer)} className={cn(textLink, touchTarget)}>
                     {ride.manufacturer.name}
+                </Link>
+            ) : (
+                <EmptyNote>None recorded</EmptyNote>
+            ),
+        },
+        {
+            label: 'Ride Model',
+            value: ride.ride_model ? (
+                <Link href={rideModelUrl(ride.ride_model)} className={cn(textLink, touchTarget)}>
+                    {ride.ride_model.name}
                 </Link>
             ) : (
                 <EmptyNote>None recorded</EmptyNote>
@@ -212,6 +274,7 @@ export function RideDetailsEditor({
                             {
                                 area: areaId ?? '',
                                 manufacturer: manufacturerId ?? '',
+                                ride_model: modelId ?? '',
                                 min_height_cm: minHeight.trim(),
                                 max_height_cm: maxHeight.trim(),
                                 version: baseVersion,
@@ -251,11 +314,20 @@ export function RideDetailsEditor({
                         records={manufacturers}
                         emptyLabel="No Manufacturer"
                         value={manufacturerId}
-                        onValueChange={setManufacturerId}
+                        onValueChange={id => {
+                            setManufacturerId(id);
+                            if (id !== manufacturerId) setModelId(null);
+                        }}
                         triggerRef={manufacturerTrigger}
                     />
                     <FieldError />
                 </Field>
+                <RideModelField
+                    models={rideModels}
+                    manufacturerId={manufacturerId}
+                    value={modelId}
+                    onValueChange={selectModel}
+                />
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field name="min_height_cm">
                         <FieldLabel>Minimum height (cm)</FieldLabel>

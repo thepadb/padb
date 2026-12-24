@@ -1,6 +1,6 @@
 use app::models::{
     Area, Change, Manufacturer, ManufacturerNameHistory, Park, ParkNameHistory, ParkStatusHistory,
-    Revision, Ride, RideNameHistory, RideStatusHistory, User,
+    Revision, Ride, RideModel, RideModelNameHistory, RideNameHistory, RideStatusHistory, User,
 };
 use laravel::db;
 use laravel::model::Model;
@@ -72,6 +72,8 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<Ride>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<RideNameHistory>(&["id"]).await?);
     problems.extend(check::<RideStatusHistory>(&["id"]).await?);
+    problems.extend(check::<RideModel>(&["id", "created_at", "updated_at", "version"]).await?);
+    problems.extend(check::<RideModelNameHistory>(&["id"]).await?);
     problems.extend(
         check::<Revision>(&[
             "id",

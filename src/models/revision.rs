@@ -15,6 +15,7 @@ use super::PartialDate;
 use super::manufacturer::ManufacturerRevisionRecord;
 use super::park::ParkRevisionRecord;
 use super::ride::RideRevisionRecord;
+use super::ride_model::RideModelRevisionRecord;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -22,6 +23,7 @@ pub enum RecordType {
     Park,
     Manufacturer,
     Ride,
+    RideModel,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -124,6 +126,7 @@ impl RecordType {
             Self::Park => &ParkRevisionRecord,
             Self::Manufacturer => &ManufacturerRevisionRecord,
             Self::Ride => &RideRevisionRecord,
+            Self::RideModel => &RideModelRevisionRecord,
         }
     }
 

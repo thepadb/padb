@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::http::resources::manufacturer::manufacturer_names;
 use crate::http::resources::ride::RideResource;
+use crate::http::resources::ride_model::ride_model_names;
 use crate::models::{
     Area, DatePrecision, Manufacturer, Park, ParkStatus, PartialDate, StatusHistoryEntry, User,
 };
@@ -22,6 +23,7 @@ use super::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
     NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
 };
+use super::ride_model::lock_reference;
 
 /// The broad kind of Ride. See ADR 0005 and ADR 0024.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, JsonSchema)]
@@ -46,6 +48,7 @@ pub struct Ride {
     pub park_id: Uuid,
     pub area_id: Option<Uuid>,
     pub manufacturer_id: Option<Uuid>,
+    pub ride_model_id: Option<Uuid>,
     pub name: String,
     pub category: Category,
     pub min_height_cm: Option<i32>,
@@ -160,6 +163,8 @@ struct RideChanges {
     #[serde(skip_serializing_if = "Option::is_none")]
     manufacturer: Option<FieldChange<NamedRef>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    ride_model: Option<FieldChange<NamedRef>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     min_height_cm: Option<FieldChange<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_height_cm: Option<FieldChange<i32>>,
@@ -199,6 +204,7 @@ impl RideChanges {
             && self.category.is_none()
             && self.area.is_none()
             && self.manufacturer.is_none()
+            && self.ride_model.is_none()
             && self.min_height_cm.is_none()
             && self.max_height_cm.is_none()
             && self.name_history.is_none()
@@ -211,6 +217,7 @@ pub enum RideSave {
         park_id: Uuid,
         area_id: Option<Uuid>,
         manufacturer_id: Option<Uuid>,
+        ride_model_id: Option<Uuid>,
         category: Category,
         names: Vec<NameHistoryEntry>,
         statuses: Vec<StatusHistoryEntry>,
@@ -228,6 +235,7 @@ pub enum RideSave {
         category: Option<Category>,
         area_id: Option<Option<Uuid>>,
         manufacturer_id: Option<Option<Uuid>>,
+        ride_model_id: Option<Option<Uuid>>,
         min_height_cm: Option<Option<i32>>,
         max_height_cm: Option<Option<i32>>,
     },
@@ -249,6 +257,8 @@ pub enum RideSaveResult {
     UnknownPark,
     InvalidArea,
     UnknownManufacturer,
+    UnknownRideModel,
+    RideModelManufacturerMismatch,
     ParkImmutable,
     CategoryImmutable,
     InvalidMinHeight,
@@ -266,6 +276,7 @@ struct WriteRide {
     park_id: Uuid,
     area_id: Option<Uuid>,
     manufacturer_id: Option<Uuid>,
+    ride_model_id: Option<Uuid>,
     name: String,
     category: Category,
     min_height_cm: Option<i32>,
@@ -324,10 +335,11 @@ impl Ride {
             let before_category = ride.as_ref().map(|record| record.category);
             let before_area = ride.as_ref().and_then(|record| record.area_id);
             let before_manufacturer = ride.as_ref().and_then(|record| record.manufacturer_id);
+            let before_ride_model = ride.as_ref().and_then(|record| record.ride_model_id);
             let before_min_height = ride.as_ref().and_then(|record| record.min_height_cm);
             let before_max_height = ride.as_ref().and_then(|record| record.max_height_cm);
 
-            let manufacturer_id = match &edit {
+            let mut manufacturer_id = match &edit {
                 RideSave::Create {
                     manufacturer_id, ..
                 } => *manufacturer_id,
@@ -335,6 +347,13 @@ impl Ride {
                     manufacturer_id, ..
                 } => manufacturer_id.unwrap_or(before_manufacturer),
                 _ => before_manufacturer,
+            };
+            let ride_model_id = match &edit {
+                RideSave::Create { ride_model_id, .. } => *ride_model_id,
+                RideSave::Details { ride_model_id, .. } => {
+                    ride_model_id.unwrap_or(before_ride_model)
+                }
+                _ => before_ride_model,
             };
             let (park_id, area_id, category, names, statuses, min_height_cm, max_height_cm) =
                 match (edit, ride.as_ref()) {
@@ -531,6 +550,36 @@ impl Ride {
             };
 
             let name = last.name.clone();
+            // See ADR 0006.
+            let ride_model_record = if let Some(id) = ride_model_id {
+                let Some(record) = lock_reference(id).await? else {
+                    return Ok(UnknownRideModel);
+                };
+                if manufacturer_id.is_some_and(|id| id != record.manufacturer_id) {
+                    return Ok(RideModelManufacturerMismatch);
+                }
+                manufacturer_id = Some(record.manufacturer_id);
+                Some(record)
+            } else {
+                None
+            };
+            let ride_model = if before_ride_model != ride_model_id {
+                let from = if let Some(id) = before_ride_model {
+                    super::RideModel::find(id).await?.map(|record| NamedRef {
+                        id,
+                        name: record.name,
+                    })
+                } else {
+                    None
+                };
+                let to = ride_model_record.map(|record| NamedRef {
+                    id: record.id,
+                    name: record.name,
+                });
+                Some(FieldChange { from, to })
+            } else {
+                None
+            };
             let manufacturer = if before_manufacturer != manufacturer_id {
                 let to = if let Some(id) = manufacturer_id {
                     let Some(record) = lock_manufacturer(id).await? else {
@@ -571,6 +620,7 @@ impl Ride {
                     })
                 },
                 manufacturer,
+                ride_model,
                 min_height_cm: optional_change(before_min_height, min_height_cm),
                 max_height_cm: optional_change(before_max_height, max_height_cm),
                 name_history: HistoryChange::between(&before.names, &names),
@@ -601,6 +651,7 @@ impl Ride {
                     park_id,
                     area_id,
                     manufacturer_id,
+                    ride_model_id,
                     name,
                     category,
                     min_height_cm,
@@ -621,6 +672,7 @@ impl Ride {
             park_id,
             area_id,
             manufacturer_id,
+            ride_model_id,
             name,
             category,
             min_height_cm,
@@ -633,6 +685,7 @@ impl Ride {
             update!(ride {
                 area_id,
                 manufacturer_id,
+                ride_model_id,
                 name,
                 min_height_cm,
                 max_height_cm,
@@ -646,6 +699,7 @@ impl Ride {
                 park_id,
                 area_id,
                 manufacturer_id,
+                ride_model_id,
                 name,
                 category,
                 min_height_cm,
@@ -718,6 +772,7 @@ struct CurrentRide {
     park_name: String,
     area_name: Option<String>,
     manufacturer_name: Option<String>,
+    ride_model_name: Option<String>,
     details: RideDetails,
 }
 
@@ -780,6 +835,9 @@ impl RevisionRecord for RideRevisionRecord {
                     .collect(),
             )
             .await?;
+            let ride_models =
+                ride_model_names(rides.iter().filter_map(|ride| ride.ride_model_id).collect())
+                    .await?;
             let mut details = RideDetails::load(ride_ids).await?;
             let parks: HashMap<_, _> = Park::query()
                 .find_many(park_ids)
@@ -805,6 +863,9 @@ impl RevisionRecord for RideRevisionRecord {
                     let manufacturer_name = ride
                         .manufacturer_id
                         .and_then(|id| manufacturers.get(&id).cloned());
+                    let ride_model_name = ride
+                        .ride_model_id
+                        .and_then(|id| ride_models.get(&id).cloned());
                     (
                         id,
                         Box::new(CurrentRide {
@@ -812,6 +873,7 @@ impl RevisionRecord for RideRevisionRecord {
                             park_name,
                             area_name,
                             manufacturer_name,
+                            ride_model_name,
                             details,
                         }) as Box<dyn CurrentRecord>,
                     )
@@ -847,6 +909,7 @@ impl CurrentRecord for CurrentRide {
             &self.park_name,
             self.area_name.as_deref(),
             self.manufacturer_name.as_deref(),
+            self.ride_model_name.as_deref(),
             &self.details,
         ))?)
     }
@@ -903,6 +966,26 @@ impl LockedRecord for LockedRide {
                     }
                 }
             }
+            let before_manufacturer = self.0.as_ref().and_then(|record| record.manufacturer_id);
+            let before_ride_model = self.0.as_ref().and_then(|record| record.ride_model_id);
+            if let Some(id) = plan.ride_model.unwrap_or(before_ride_model) {
+                let model = lock_reference(id).await?;
+                let manufacturer = plan.manufacturer.unwrap_or(before_manufacturer);
+                let valid =
+                    model.is_some_and(|record| manufacturer == Some(record.manufacturer_id));
+                if !valid {
+                    if direction == Direction::Undo {
+                        if plan.ride_model.take().is_some() {
+                            plan.skipped.push("ride_model".to_owned());
+                        }
+                        if plan.manufacturer.take().is_some() {
+                            plan.skipped.push("manufacturer".to_owned());
+                        }
+                    } else {
+                        invalid!(ride_model => "Choose an existing Ride Model belonging to this Ride’s Manufacturer.");
+                    }
+                }
+            }
             if let Some(Some(manufacturer)) = plan.manufacturer
                 && lock_manufacturer(manufacturer).await?.is_none()
             {
@@ -929,9 +1012,8 @@ impl LockedRecord for LockedRide {
                 let area_id = plan
                     .area
                     .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.area_id));
-                let manufacturer_id = plan
-                    .manufacturer
-                    .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.manufacturer_id));
+                let manufacturer_id = plan.manufacturer.unwrap_or(before_manufacturer);
+                let ride_model_id = plan.ride_model.unwrap_or(before_ride_model);
                 let min_height_cm = plan
                     .min_height_cm
                     .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.min_height_cm));
@@ -956,6 +1038,7 @@ impl LockedRecord for LockedRide {
                     park_id,
                     area_id,
                     manufacturer_id,
+                    ride_model_id,
                     name,
                     category,
                     min_height_cm,
@@ -976,6 +1059,7 @@ struct RevisionPlan {
     category: Option<Category>,
     area: Option<Option<Uuid>>,
     manufacturer: Option<Option<Uuid>>,
+    ride_model: Option<Option<Uuid>>,
     min_height_cm: Option<Option<i32>>,
     max_height_cm: Option<Option<i32>>,
     names: Option<Vec<NameHistoryEntry>>,
@@ -990,6 +1074,7 @@ impl RevisionPlan {
             || self.category.is_some()
             || self.area.is_some()
             || self.manufacturer.is_some()
+            || self.ride_model.is_some()
             || self.min_height_cm.is_some()
             || self.max_height_cm.is_some()
             || self.names.is_some()
@@ -1094,6 +1179,18 @@ fn plan_revision(
             ride.and_then(|record| record.manufacturer_id.as_ref()),
         )
     });
+    let ride_model = changes.ride_model.as_ref().and_then(|change| {
+        let id_change = FieldChange {
+            from: change.from.as_ref().map(|entry| entry.id),
+            to: change.to.as_ref().map(|entry| entry.id),
+        };
+        value(
+            eligible("ride_model"),
+            undo,
+            &id_change,
+            ride.and_then(|record| record.ride_model_id.as_ref()),
+        )
+    });
     let mut min_height_cm = changes.min_height_cm.as_ref().and_then(|change| {
         value(
             eligible("min_height_cm"),
@@ -1161,6 +1258,11 @@ fn plan_revision(
             manufacturer.is_some(),
         ),
         (
+            "ride_model",
+            changes.ride_model.is_some(),
+            ride_model.is_some(),
+        ),
+        (
             "min_height_cm",
             changes.min_height_cm.is_some(),
             min_height_cm.is_some(),
@@ -1192,6 +1294,7 @@ fn plan_revision(
         category,
         area,
         manufacturer,
+        ride_model,
         min_height_cm,
         max_height_cm,
         names,

@@ -8,14 +8,17 @@ import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section } from 
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
 import { change_country, change_name, change_name_history, index } from '@/generated/routes/manufacturers';
+import { new_ride_model } from '@/generated/routes/ride_models';
 import type { ManufacturerShowProps, SharedProps } from '@/generated/types';
 import { rideUrl } from '@/lib/ride';
+import { rideModelUrl } from '@/lib/ride-model';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
 const firstColumn = 'xl:col-start-1';
 
 export default function ManufacturerShow({
     manufacturer,
+    ride_models,
     rides,
     version,
     revisions,
@@ -106,6 +109,29 @@ export default function ManufacturerShow({
                         },
                     ]}
                 />
+            </Section>
+            <Section title="Ride Models" className={firstColumn}>
+                {ride_models.length === 0 ? (
+                    <EmptyNote>No Ride Models yet.</EmptyNote>
+                ) : (
+                    <ul className="divide-y divide-border border-y border-border">
+                        {ride_models.map(model => (
+                            <li key={model.id}>
+                                <Link href={rideModelUrl(model)} className={cn(textLink, touchTarget)}>
+                                    {model.name}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {canEdit && (
+                    <Link
+                        href={new_ride_model.url({ query: { manufacturer: manufacturer.id } })}
+                        className={cn(textLink, touchTarget)}
+                    >
+                        Add Ride Model
+                    </Link>
+                )}
             </Section>
             <Section title="Rides" className={firstColumn}>
                 {rides.length === 0 ? (

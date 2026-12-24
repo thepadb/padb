@@ -276,6 +276,109 @@ async fn ride_refuses_unknown_pending_and_removed_manufacturers(
 }
 
 #[laravel::test]
+async fn ride_model_sets_manufacturer_is_filterable_and_does_not_supply_server_side_stats(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("catalogue_author", Role::Contributor, true).await?;
+    let (park, _) = create_park(&app, &author, "Test Park", &[]).await?;
+    let maker = create_manufacturer(&app, &author, "First Foundry").await?;
+    let other = create_manufacturer(&app, &author, "Another Foundry").await?;
+    app.post("/ride-models")
+        .acting_as(&author)
+        .json(json!({
+            "name": "Compact Coaster",
+            "manufacturer": maker.record_id,
+            "category": "coaster",
+            "min_height_cm": 100,
+            "max_height_cm": 190,
+        }))
+        .await
+        .assert_status(302);
+    let model = latest_revision(RecordType::RideModel, &author).await?;
+    let invalid = app
+        .post("/rides")
+        .acting_as(&author)
+        .json(json!({
+            "park": park.record_id, "name": "Wrong Foundry", "category": "coaster",
+            "manufacturer": other.record_id, "ride_model": model.record_id,
+        }))
+        .await;
+    assert_field_error(
+        invalid.session("errors"),
+        Some(invalid.json()),
+        "ride_model",
+    );
+    let unlinked = create_ride(
+        &app,
+        &author,
+        json!({
+            "park": park.record_id, "name": "Other Ride", "category": "coaster",
+        }),
+    )
+    .await?;
+    let linked = create_ride(
+        &app,
+        &author,
+        json!({
+            "park": park.record_id, "name": "Actual Installation", "category": "coaster",
+            "ride_model": model.record_id, "min_height_cm": 115,
+        }),
+    )
+    .await?;
+    let id = linked.record_id;
+    let ride = Ride::find_or_fail(id).await?;
+    assert_eq!(ride.manufacturer_id, Some(maker.record_id));
+    assert_eq!(ride.ride_model_id, Some(model.record_id));
+    assert_eq!(ride.min_height_cm, Some(115));
+    assert_eq!(ride.max_height_cm, None);
+    assert_eq!(
+        linked.changes.0["manufacturer"]["to"]["id"],
+        maker.record_id.to_string()
+    );
+    assert_eq!(
+        linked.changes.0["ride_model"]["to"]["id"],
+        model.record_id.to_string()
+    );
+
+    app.get(format!("/api/v1/rides?ride_model={}", model.record_id))
+        .await
+        .assert_ok()
+        .assert_json_count_at("rides", 1)
+        .assert_json_path("rides.0.id", id.to_string())
+        .assert_json_path("rides.0.ride_model.name", "Compact Coaster");
+    app.get("/api/v1/rides?ride_model=bogus")
+        .await
+        .assert_status(400);
+
+    let response = app
+        .post(format!("/rides/{id}/details"))
+        .acting_as(&author)
+        .json(json!({ "version": "0", "manufacturer": other.record_id }))
+        .await;
+    assert_field_error(
+        response.session("errors"),
+        Some(response.json()),
+        "ride_model",
+    );
+    app.post(format!("/ride-models/{}/details", model.record_id))
+        .acting_as(&author)
+        .json(json!({ "version": "0", "category": "coaster", "min_height_cm": 140, "max_height_cm": 195 }))
+        .await
+        .assert_status(302);
+    let ride = Ride::find_or_fail(id).await?;
+    assert_eq!(
+        (ride.min_height_cm, ride.max_height_cm, ride.version),
+        (Some(115), None, 0)
+    );
+    let ride = Ride::find_or_fail(unlinked.record_id).await?;
+    assert_eq!(
+        (ride.min_height_cm, ride.max_height_cm, ride.version),
+        (None, None, 0)
+    );
+    Ok(())
+}
+
+#[laravel::test]
 async fn rejecting_a_manufacturer_creation_with_rides_is_refused(
     app: Application,
 ) -> laravel::Result<()> {
