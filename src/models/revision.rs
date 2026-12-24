@@ -1,14 +1,20 @@
-use laravel::db::Json;
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
+
+use laravel::db::{self, Json};
 use laravel::model::model;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
-use crate::models::{ParkStatus, PartialDate};
+use super::PartialDate;
+use super::park::ParkRevisionRecord;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RecordType {
     Park,
@@ -36,7 +42,8 @@ pub struct Revision {
     pub record_type: RecordType,
     pub record_id: Uuid,
     pub contributor_id: i64,
-    pub changes: Json<ParkChanges>,
+    // See ADR 0012.
+    pub changes: Json<Map<String, Value>>,
     pub schema_version: i32,
     pub created_at: Timestamp,
     pub accepted_at: Option<Timestamp>,
@@ -56,6 +63,142 @@ pub struct Revision {
     pub counts_as_rejection: bool,
     #[default]
     pub state: RevisionState,
+}
+
+pub(crate) type RecordKey = (RecordType, Uuid);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Direction {
+    Apply,
+    Undo,
+}
+
+pub(super) type RecordQuery<'a, T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send + 'a>>;
+
+// See ADR 0012.
+pub(super) trait RevisionRecord: Sync {
+    fn label(&self) -> &'static str;
+    fn key(&self) -> &'static str;
+    fn describe(&self, revision: &Revision) -> laravel::Result<RevisionDescription>;
+    fn lock(&self, id: Uuid) -> RecordQuery<'_, Box<dyn LockedRecord>>;
+    fn remove(&self, id: Uuid) -> RecordQuery<'_, ()>;
+    fn names(&self, ids: HashSet<Uuid>) -> RecordQuery<'_, HashMap<Uuid, String>>;
+    fn current(&self, ids: HashSet<Uuid>)
+    -> RecordQuery<'_, HashMap<Uuid, Box<dyn CurrentRecord>>>;
+    fn preview_creation(
+        &self,
+        revision: &Revision,
+        since: &[String],
+    ) -> laravel::Result<Vec<String>>;
+}
+
+pub(crate) struct RevisionDescription {
+    pub creation: bool,
+    pub proposed_name: Option<String>,
+    pub changes: Value,
+}
+
+pub(crate) trait CurrentRecord: Send + Sync {
+    fn name(&self) -> &str;
+    fn resource(&self) -> laravel::Result<Value>;
+    fn preview(&self, revision: &Revision, since: &[String]) -> laravel::Result<Vec<String>>;
+}
+
+pub(super) trait LockedRecord: Send {
+    fn exists(&self) -> bool;
+    fn apply<'a>(
+        self: Box<Self>,
+        revision: &'a Revision,
+        since: &'a [String],
+        direction: Direction,
+    ) -> RecordQuery<'a, Vec<String>>;
+}
+
+impl RecordType {
+    fn handler(self) -> &'static dyn RevisionRecord {
+        match self {
+            Self::Park => &ParkRevisionRecord,
+        }
+    }
+
+    pub(super) fn label(self) -> &'static str {
+        self.handler().label()
+    }
+
+    // See ADR 0012 and ADR 0024.
+    pub(super) async fn lock(self, id: Uuid) -> laravel::Result<Box<dyn LockedRecord>> {
+        let key = format!("padb:{}:{id}", self.handler().key());
+        db::query!("SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))")
+            .statement()
+            .await?;
+        self.handler().lock(id).await
+    }
+
+    pub(super) async fn remove(self, id: Uuid) -> laravel::Result<()> {
+        self.handler().remove(id).await
+    }
+
+    pub(super) async fn record_change(self, id: Uuid) -> laravel::Result<()> {
+        laravel::model::create!(Change {
+            record_type: self,
+            record_id: id
+        })
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn current_names(
+        keys: impl IntoIterator<Item = RecordKey>,
+    ) -> laravel::Result<HashMap<RecordKey, String>> {
+        let mut names = HashMap::new();
+        for (record_type, ids) in group_records(keys) {
+            for (id, name) in record_type.handler().names(ids).await? {
+                names.insert((record_type, id), name);
+            }
+        }
+        Ok(names)
+    }
+
+    pub(crate) async fn current_records(
+        keys: impl IntoIterator<Item = RecordKey>,
+    ) -> laravel::Result<HashMap<RecordKey, Box<dyn CurrentRecord>>> {
+        let mut records = HashMap::new();
+        for (record_type, ids) in group_records(keys) {
+            for (id, record) in record_type.handler().current(ids).await? {
+                records.insert((record_type, id), record);
+            }
+        }
+        Ok(records)
+    }
+}
+
+fn group_records(keys: impl IntoIterator<Item = RecordKey>) -> HashMap<RecordType, HashSet<Uuid>> {
+    let mut groups = HashMap::<RecordType, HashSet<Uuid>>::new();
+    for (record_type, id) in keys {
+        groups.entry(record_type).or_default().insert(id);
+    }
+    groups
+}
+
+impl Revision {
+    pub(crate) fn record_key(&self) -> RecordKey {
+        (self.record_type, self.record_id)
+    }
+
+    pub(crate) fn describe(&self) -> laravel::Result<RevisionDescription> {
+        self.record_type.handler().describe(self)
+    }
+
+    pub(crate) fn preview_skipped(
+        &self,
+        current: Option<&dyn CurrentRecord>,
+        since: &[String],
+    ) -> laravel::Result<Vec<String>> {
+        match current {
+            Some(record) => record.preview(self, since),
+            None => self.record_type.handler().preview_creation(self, since),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -78,41 +221,6 @@ impl<T: Eq + Clone> FieldChange<T> {
 pub struct NameHistoryEntry {
     pub name: String,
     pub first_used: Option<PartialDate>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct StatusHistoryEntry {
-    pub status: ParkStatus,
-    pub began: Option<PartialDate>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct RevisedArea {
-    pub id: Uuid,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct AreaChange {
-    pub id: Uuid,
-    pub name: FieldChange<String>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-pub struct AreasChange {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub added: Vec<RevisedArea>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub removed: Vec<RevisedArea>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub changed: Vec<AreaChange>,
-}
-
-impl AreasChange {
-    pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
-    }
 }
 
 /// A history entry at its position, as added or removed.
@@ -334,32 +442,6 @@ impl<E: Clone + PartialEq> HistoryChange<E> {
 
 fn position(index: usize) -> i32 {
     i32::try_from(index).expect("histories fit in i32 positions")
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct ParkChanges {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<FieldChange<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub country: Option<FieldChange<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name_history: Option<NameHistoryChange>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status_history: Option<HistoryChange<StatusHistoryEntry>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub areas: Option<AreasChange>,
-}
-
-impl ParkChanges {
-    pub const SCHEMA_VERSION: i32 = 1;
-
-    pub fn is_empty(&self) -> bool {
-        self.name.is_none()
-            && self.country.is_none()
-            && self.name_history.is_none()
-            && self.status_history.is_none()
-            && self.areas.is_none()
-    }
 }
 
 #[cfg(test)]

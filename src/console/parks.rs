@@ -5,10 +5,10 @@ use laravel::str::Uuid;
 use serde::Deserialize;
 
 use crate::http::resources::load_park_resources;
-use crate::models::review::{MAX_REASON_LENGTH, delete_park as erase_park};
+use crate::models::review::{MAX_REASON_LENGTH, delete_record};
 use crate::models::{
     AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkFields, ParkSave,
-    ParkSaveResult, StatusHistoryEntry,
+    ParkSaveResult, RecordType, StatusHistoryEntry,
 };
 
 #[derive(Deserialize)]
@@ -55,7 +55,7 @@ async fn delete_park(
             "Use at most 500 characters for the reason",
         ));
     }
-    erase_park(id, &username, reason).await?;
+    delete_record(RecordType::Park, id, &username, reason).await?;
     println!("Park {id} is Deleted");
     Ok(())
 }
