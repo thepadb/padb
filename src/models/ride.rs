@@ -641,7 +641,7 @@ impl Ride {
             };
             let relocation = if before_relocated_from != relocated_from {
                 let to = if let Some(source) = relocated_from {
-                    let Some(record) = lock_relocation_source(id, source).await? else {
+                    let Some(record) = lock_relocation_source(id, park_id, source).await? else {
                         invalid!(relocated_from => RELOCATION_SOURCE_ERROR);
                     };
                     Some(record)
@@ -830,17 +830,23 @@ async fn lock_manufacturer(id: Uuid) -> laravel::Result<Option<Manufacturer>> {
         .await
 }
 
-const RELOCATION_SOURCE_ERROR: &str =
-    "Choose an existing Ride other than this one that has not already relocated.";
+const RELOCATION_SOURCE_ERROR: &str = "Choose an existing Ride at another Park that has not already relocated and is not a later Relocation of this Ride.";
 
 // See ADR 0004.
-async fn lock_relocation_source(ride: Uuid, source: Uuid) -> laravel::Result<Option<NamedRef>> {
+async fn lock_relocation_source(
+    ride: Uuid,
+    park: Uuid,
+    source: Uuid,
+) -> laravel::Result<Option<NamedRef>> {
     if ride == source {
         return Ok(None);
     }
     let Some(record) = lock_row(source).await? else {
         return Ok(None);
     };
+    if record.park_id == park {
+        return Ok(None);
+    }
     let mut visited = HashSet::from([ride, source]);
     let mut previous = record.relocated_from;
     while let Some(id) = previous {
@@ -1062,10 +1068,10 @@ impl LockedRecord for LockedRide {
                 RideDetails::default()
             };
             let mut plan = plan_revision(revision, self.0.as_ref(), &details, since, direction)?;
+            let target_park = plan
+                .park
+                .or_else(|| self.0.as_ref().map(|record| record.park_id));
             if let Some(Some(area)) = plan.area {
-                let target_park = plan
-                    .park
-                    .or_else(|| self.0.as_ref().map(|record| record.park_id));
                 let belongs = match target_park {
                     Some(park_id) => Area::query()
                         .filter(Area::id.eq(area))
@@ -1128,14 +1134,16 @@ impl LockedRecord for LockedRide {
                     invalid!(manufacturer => "Choose an existing Manufacturer.");
                 }
             }
-            if let Some(Some(source)) = plan.relocated_from
-                && lock_relocation_source(id, source).await?.is_none()
-            {
-                if direction == Direction::Undo {
-                    plan.relocated_from = None;
-                    plan.skipped.push("relocated_from".to_owned());
-                } else {
-                    invalid!(relocated_from => RELOCATION_SOURCE_ERROR);
+            if let Some(Some(source)) = plan.relocated_from {
+                let park_id =
+                    target_park.ok_or_else(|| laravel::Error::msg("A Ride needs a Park"))?;
+                if lock_relocation_source(id, park_id, source).await?.is_none() {
+                    if direction == Direction::Undo {
+                        plan.relocated_from = None;
+                        plan.skipped.push("relocated_from".to_owned());
+                    } else {
+                        invalid!(relocated_from => RELOCATION_SOURCE_ERROR);
+                    }
                 }
             }
             if plan.has_writes() {
@@ -1143,10 +1151,8 @@ impl LockedRecord for LockedRide {
                     .name
                     .or_else(|| self.0.as_ref().map(|record| record.name.clone()))
                     .ok_or_else(|| laravel::Error::msg("A Ride needs a name"))?;
-                let park_id = plan
-                    .park
-                    .or_else(|| self.0.as_ref().map(|record| record.park_id))
-                    .ok_or_else(|| laravel::Error::msg("A Ride needs a Park"))?;
+                let park_id =
+                    target_park.ok_or_else(|| laravel::Error::msg("A Ride needs a Park"))?;
                 let category = plan
                     .category
                     .or_else(|| self.0.as_ref().map(|record| record.category))

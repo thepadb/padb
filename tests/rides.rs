@@ -404,6 +404,46 @@ async fn ride_refuses_circular_relocations(app: Application) -> laravel::Result<
 }
 
 #[laravel::test]
+async fn ride_refuses_relocations_within_the_same_park(app: Application) -> laravel::Result<()> {
+    let author = contributor("same_park_relocation_author", Role::Contributor, true).await?;
+    let (park, _) = create_park(&app, &author, "Same Park", &[]).await?;
+    let park = park.record_id;
+    let source = create_ride(
+        &app,
+        &author,
+        json!({"park": park, "name": "Original Ride", "category": "flat"}),
+    )
+    .await?
+    .record_id;
+    let destination = create_ride(
+        &app,
+        &author,
+        json!({"park": park, "name": "Another Ride", "category": "flat"}),
+    )
+    .await?
+    .record_id;
+
+    let creation = app.post("/rides").acting_as(&author)
+        .json(json!({"park": park, "name": "Invalid Ride", "category": "flat", "relocated_from": source}))
+        .await;
+    assert_field_error(
+        creation.session("errors"),
+        Some(creation.json()),
+        "relocated_from",
+    );
+    let edit = app
+        .post(format!("/rides/{destination}/details"))
+        .acting_as(&author)
+        .json(json!({"version": "0", "relocated_from": source}))
+        .await;
+    assert_field_error(edit.session("errors"), Some(edit.json()), "relocated_from");
+    app.get(format!("/api/v1/rides/{source}"))
+        .await
+        .assert_json_path("relocated_to", Value::Null);
+    Ok(())
+}
+
+#[laravel::test]
 async fn coaster_ride_stats_are_optional_and_reviewed_independently(
     app: Application,
 ) -> laravel::Result<()> {
