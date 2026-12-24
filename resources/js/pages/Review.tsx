@@ -194,12 +194,22 @@ function ReviewCard({
             {hydrated && rejectedReason === undefined && (
                 <div className="flex flex-wrap gap-2">
                     {revision.can_accept && (
-                        <RevisionActionForm action={accept.url({ revision: revision.id })}>
-                            {({ processing }) => (
-                                <Button type="submit" disabled={processing}>
-                                    Accept
-                                </Button>
-                            )}
+                        <RevisionActionForm action={accept.url({ revision: revision.id })} className="grid gap-2">
+                            {({ errors, processing }) => {
+                                const revisionError = errors.revision ?? errors.areas;
+                                return (
+                                    <>
+                                        {revisionError && (
+                                            <p role="alert" className="text-sm text-destructive">
+                                                {revisionError}
+                                            </p>
+                                        )}
+                                        <Button type="submit" disabled={processing} className="w-fit">
+                                            Accept
+                                        </Button>
+                                    </>
+                                );
+                            }}
                         </RevisionActionForm>
                     )}
                     {revision.can_reject && !rejecting && (
@@ -247,40 +257,43 @@ function ReviewCard({
                         onRejected(String(data.reason ?? '').trim());
                     }}
                 >
-                    {({ errors, processing }) => (
-                        <>
-                            {errors.revision && (
-                                <p role="alert" className="text-sm text-destructive">
-                                    {errors.revision}
-                                </p>
-                            )}
-                            <Field name="reason">
-                                <FieldLabel>Reason</FieldLabel>
-                                {/* Base UI's control, so the Field labels it and links its error */}
-                                <FieldPrimitive.Control
-                                    render={<Textarea ref={reasonInput} />}
-                                    name="reason"
-                                    maxLength={MAX_REASON_LENGTH}
-                                />
-                                <FieldError />
-                            </Field>
-                            <div className="flex gap-2">
-                                <Button type="submit" variant="destructive" disabled={processing}>
-                                    Reject
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        setRejecting(false);
-                                        requestAnimationFrame(() => rejectButton.current?.focus());
-                                    }}
-                                >
-                                    Cancel
-                                </Button>
-                            </div>
-                        </>
-                    )}
+                    {({ errors, processing }) => {
+                        const revisionError = errors.revision ?? errors.areas;
+                        return (
+                            <>
+                                {revisionError && (
+                                    <p role="alert" className="text-sm text-destructive">
+                                        {revisionError}
+                                    </p>
+                                )}
+                                <Field name="reason">
+                                    <FieldLabel>Reason</FieldLabel>
+                                    {/* Base UI's control, so the Field labels it and links its error */}
+                                    <FieldPrimitive.Control
+                                        render={<Textarea ref={reasonInput} />}
+                                        name="reason"
+                                        maxLength={MAX_REASON_LENGTH}
+                                    />
+                                    <FieldError />
+                                </Field>
+                                <div className="flex gap-2">
+                                    <Button type="submit" variant="destructive" disabled={processing}>
+                                        Reject
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => {
+                                            setRejecting(false);
+                                            requestAnimationFrame(() => rejectButton.current?.focus());
+                                        }}
+                                    >
+                                        Cancel
+                                    </Button>
+                                </div>
+                            </>
+                        );
+                    }}
                 </RevisionActionForm>
             )}
         </li>
