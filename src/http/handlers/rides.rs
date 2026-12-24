@@ -386,7 +386,7 @@ pub async fn change_status(
     let entry = entries.remove(0);
     let edit = match form.operation.as_str() {
         "add" => RideSave::AddStatus(entry),
-        "correct" => RideSave::CorrectStatus(entry),
+        "fix" => RideSave::CorrectStatus(entry),
         _ => invalid!(save => "Choose how the Status changed."),
     };
     update(user.id, path, &form.version, edit).await
