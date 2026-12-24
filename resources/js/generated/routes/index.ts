@@ -5,6 +5,7 @@
 
 export * as accounts from './accounts'
 export * as api from './api'
+export * as browse from './browse'
 export * as contributors from './contributors'
 export * as home from './home'
 export * as manufacturers from './manufacturers'

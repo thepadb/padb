@@ -12,7 +12,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::http::resources::ride::{RideParkResource, RideResource, current_ride};
+use crate::http::resources::ride::{
+    BrowseRidePage, RideParkResource, RideResource, browse_rides, current_ride,
+};
 use crate::http::resources::{
     AreaResource, DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions, record_removed_at,
 };
@@ -36,6 +38,7 @@ pub struct RidePath {
 #[page("Rides/Show")]
 pub struct RideShowProps {
     ride: RideResource,
+    browse_rides: Option<BrowseRidePage>,
     areas: Vec<AreaResource>,
     version: String,
     revisions: RevisionPage,
@@ -199,8 +202,13 @@ pub async fn show(Params(path): Params<RidePath>, auth: Auth<User>) -> laravel::
         0
     };
     head::merge(Head::new().title(ride.name.clone()));
+    let browse_rides = browse_rides(park_id, None)
+        .await
+        .map_err(laravel::report)
+        .ok();
     Ok(typegen::render(RideShowProps {
         ride,
+        browse_rides,
         areas,
         version: version.to_string(),
         revisions,

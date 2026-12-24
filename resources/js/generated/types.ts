@@ -19,10 +19,21 @@ export type AreaResource = {
 export type BrowsePark = {
   id: string
   name: string
+  has_rides: boolean
 }
 
 export type BrowseParkPage = {
   parks: BrowsePark[]
+  next: string | null
+}
+
+export type BrowseRide = {
+  id: string
+  name: string
+}
+
+export type BrowseRidePage = {
+  rides: BrowseRide[]
   next: string | null
 }
 
@@ -278,6 +289,7 @@ export type RideResource = {
 
 export type RideShowProps = {
   ride: RideResource
+  browse_rides: BrowseRidePage | null
   areas: AreaResource[]
   version: string
   revisions: RevisionPage

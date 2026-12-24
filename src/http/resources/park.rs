@@ -1,6 +1,8 @@
 //! Public view structs and read queries for Parks. See ADR 0025.
 
-use laravel::db;
+use std::collections::HashSet;
+
+use laravel::db::{self, col};
 use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -76,6 +78,7 @@ pub struct ParkPageResource {
 pub struct BrowsePark {
     id: String,
     name: String,
+    has_rides: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -84,20 +87,28 @@ pub struct BrowseParkPage {
     next: Option<String>,
 }
 
-pub async fn browse_parks() -> laravel::Result<BrowseParkPage> {
-    let mut rows: Vec<(Uuid, String)> = db::table("parks")
-        .select(["id", "name"])
-        .order_by("id")
-        .limit(DEFAULT_LIMIT + 1)
-        .get()
-        .await?;
+pub async fn browse_parks(after: Option<Uuid>) -> laravel::Result<BrowseParkPage> {
+    let mut query = db::table("parks").select(["id", "name"]);
+    if let Some(after) = after {
+        query = query.filter(col("id").gt(after));
+    }
+    let mut rows: Vec<(Uuid, String)> = query.order_by("id").limit(DEFAULT_LIMIT + 1).get().await?;
     let has_more = rows.len() > DEFAULT_LIMIT as usize;
     rows.truncate(DEFAULT_LIMIT as usize);
+    let park_ids: Vec<_> = rows.iter().map(|(id, _)| *id).collect();
+    let with_rides: Vec<Uuid> = db::table("rides")
+        .filter(col("park_id").is_in(park_ids))
+        .select(["park_id"])
+        .distinct()
+        .pluck("park_id")
+        .await?;
+    let with_rides: HashSet<_> = with_rides.into_iter().collect();
     let parks: Vec<_> = rows
         .into_iter()
         .map(|(id, name)| BrowsePark {
             id: id.to_string(),
             name,
+            has_rides: with_rides.contains(&id),
         })
         .collect();
     let next = parks
