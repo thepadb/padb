@@ -140,9 +140,10 @@ export type ResetPasswordProps = {
 export type ReviewItem = {
   id: string
   record_id: string
+  record_type: RecordType
   record_name: string | null
   changes: unknown
-  current: ParkResource | null
+  current: unknown
   created_at: string
   accepted_at: string | null
   rejected_at: string | null

@@ -10,12 +10,10 @@ pub use country::{Country, is_alpha_2};
 pub(crate) use park::ParkDetails;
 pub use park::{
     Area, AreaSave, InvalidParkSave, Park, ParkFields, ParkNameHistory, ParkSave, ParkSaveResult,
-    ParkStatus, ParkStatusHistory,
+    ParkStatus, ParkStatusHistory, StatusHistoryEntry,
 };
 pub use partial_date::{DatePrecision, PartialDate};
-pub use revision::{
-    Change, NameHistoryEntry, ParkChanges, RecordType, Revision, RevisionState, StatusHistoryEntry,
-};
+pub use revision::{Change, NameHistoryEntry, RecordType, Revision, RevisionState};
 pub use user::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, Role, SYSTEM_USERNAME, User};
 
 typegen::models!(User, Park, Area, ParkStatusHistory, ParkNameHistory);

@@ -12,8 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { accept, reject, show, withdraw } from '@/generated/routes/review';
 import type { ReviewProps, ReviewTab } from '@/generated/types';
-import { parkUrl } from '@/lib/park';
-import { MAX_REASON_LENGTH, reviewFieldNames, reviewFields, withRejected } from '@/lib/review';
+import { MAX_REASON_LENGTH, recordReviews, withRejected } from '@/lib/review';
 import { dayOf, savedOn } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -112,20 +111,24 @@ function ReviewCard({
     const [standingOffered] = useState(revision.can_promote || revision.can_demote);
     // Set once Promote or Demote is done, as a card kept once Rejected still has the flags it was loaded with
     const [standingChanged, setStandingChanged] = useState(false);
-    const title = revision.record_name ?? (revision.erased ? 'Deleted Park' : 'Removed Park');
+    const record = recordReviews[revision.record_type];
+    const currentUrl = record.url(revision.current);
+    const title = revision.record_name ?? `${revision.erased ? 'Deleted' : 'Removed'} ${record.label}`;
     const skipped = [...new Set([...revision.superseded_fields, ...revision.kept_fields, ...revision.skipped_now])];
     return (
         // Focusable from script only, so focus has somewhere to go once Reject goes
         <li ref={item} tabIndex={-1} aria-label={title} className="grid gap-2 py-4 outline-none">
             <h2 className="font-semibold break-words">
-                {revision.current ? (
-                    <Link className={`${textLink} ${touchTarget}`} href={parkUrl(revision.current)}>
+                {currentUrl ? (
+                    <Link className={`${textLink} ${touchTarget}`} href={currentUrl}>
                         {title}
                     </Link>
                 ) : (
                     title
                 )}
-                {revision.creation && !revision.erased && <span className={`ml-2 ${quietNote}`}>New Park</span>}
+                {revision.creation && !revision.erased && (
+                    <span className={`ml-2 ${quietNote}`}>New {record.label}</span>
+                )}
             </h2>
             <p className={quietNote}>
                 By <ContributorLink username={revision.author} /> ({revision.accepted} Accepted, {revision.rejected}{' '}
@@ -155,13 +158,13 @@ function ReviewCard({
             )}
             {revision.rejected_reason && <p>Reason: {revision.rejected_reason}</p>}
             {!revision.erased
-                && reviewFields(revision.changes, revision.current).map(field => (
+                && record.fields(revision.changes, revision.current).map(field => (
                     <section
                         key={field.key}
-                        aria-label={reviewFieldNames[field.key]}
+                        aria-label={record.fieldNames[field.key]}
                         className="rounded-md border p-3 text-sm"
                     >
-                        <h3 className="font-medium">{reviewFieldNames[field.key]}</h3>
+                        <h3 className="font-medium">{record.fieldNames[field.key]}</h3>
                         {field.rows.map(row => (
                             <div key={row.key}>
                                 {row.label && <p className="mt-2 font-medium">{row.label}</p>}
