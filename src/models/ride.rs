@@ -808,7 +808,30 @@ impl LockedRecord for LockedRide {
             } else {
                 RideDetails::default()
             };
-            let plan = plan_revision(revision, self.0.as_ref(), &details, since, direction)?;
+            let mut plan = plan_revision(revision, self.0.as_ref(), &details, since, direction)?;
+            if let Some(Some(area)) = plan.area {
+                let target_park = plan
+                    .park
+                    .or_else(|| self.0.as_ref().map(|record| record.park_id));
+                let belongs = match target_park {
+                    Some(park_id) => Area::query()
+                        .filter(Area::id.eq(area))
+                        .filter(Area::park_id.eq(park_id))
+                        .shared_lock()
+                        .first()
+                        .await?
+                        .is_some(),
+                    None => false,
+                };
+                if !belongs {
+                    if matches!(direction, Direction::Undo) {
+                        plan.area = None;
+                        plan.skipped.push("area".to_string());
+                    } else {
+                        invalid!(revision => "This Ride’s Area no longer belongs to its Park.");
+                    }
+                }
+            }
             if plan.has_writes() {
                 let name = plan
                     .name
@@ -841,20 +864,6 @@ impl LockedRecord for LockedRide {
                         .is_some();
                     if !exists {
                         invalid!(revision => "This Ride’s Park no longer exists.");
-                    }
-                }
-                if let Some(area) = area_id
-                    && (self.0.is_none() || plan.area.is_some())
-                {
-                    let belongs = Area::query()
-                        .filter(Area::id.eq(area))
-                        .filter(Area::park_id.eq(park_id))
-                        .shared_lock()
-                        .first()
-                        .await?
-                        .is_some();
-                    if !belongs {
-                        invalid!(revision => "This Ride’s Area no longer belongs to its Park.");
                     }
                 }
                 Ride::write_revision(WriteRide {
