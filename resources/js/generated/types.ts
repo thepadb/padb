@@ -71,6 +71,11 @@ export type HomeProps = Record<string, unknown>
 
 export type ManufacturerNewProps = Record<string, unknown>
 
+export type ManufacturerRefResource = {
+  id: string
+  name: string
+}
+
 export type ManufacturerRemovedProps = {
   id: string
   removed_at: string
@@ -91,6 +96,7 @@ export type ManufacturerResource = {
 
 export type ManufacturerShowProps = {
   manufacturer: ManufacturerResource
+  rides: BrowseRide[]
   version: string
   revisions: RevisionPage
   pending_revisions: number
@@ -249,6 +255,7 @@ export type RevisionState = 'pending' | 'accepted' | 'rejected'
 export type RideNewProps = {
   park: RideParkResource
   areas: AreaResource[]
+  manufacturers: ManufacturerRefResource[]
 }
 
 /** A Park as referenced from a Ride. */
@@ -275,6 +282,8 @@ export type RideResource = {
   park: RideParkResource
   /** Optional Area within the Park. */
   area: AreaResource | null
+  /** The Manufacturer this Ride names, if known. */
+  manufacturer: ManufacturerRefResource | null
   /** Broad Category of the Ride. */
   category: Category
   /** Minimum rider height in centimetres, or null if none or unknown. */
@@ -291,6 +300,7 @@ export type RideShowProps = {
   ride: RideResource
   browse_rides: BrowseRidePage | null
   areas: AreaResource[]
+  manufacturers: ManufacturerRefResource[]
   version: string
   revisions: RevisionPage
   pending_revisions: number

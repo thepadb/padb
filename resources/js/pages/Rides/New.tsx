@@ -3,7 +3,7 @@ import { cn } from 'cn';
 import { useState } from 'react';
 import { ParkForm, ParkNameField } from '@/components/park-editors';
 import { PartialDatePicker } from '@/components/partial-date-picker';
-import { AreaSelect, CategorySelect } from '@/components/ride-editors';
+import { CategorySelect, OptionalRecordSelect } from '@/components/ride-editors';
 import { Breadcrumbs, Section } from '@/components/sheet';
 import { StatusSelect } from '@/components/status-select';
 import { draftText, useTermsDraft } from '@/components/terms-gate';
@@ -16,13 +16,14 @@ import type { Category, ParkStatus, RideNewProps } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import type { PartialDate } from '@/lib/partial-date';
 
-export default function RideNew({ park, areas }: RideNewProps) {
+export default function RideNew({ park, areas, manufacturers }: RideNewProps) {
     const action = store.url();
     const { data } = useTermsDraft(action);
     const [category, setCategory] = useState<Category | null>(
         (draftText(data, 'category') as Category | undefined) ?? null,
     );
     const [areaId, setAreaId] = useState<string | null>(draftText(data, 'area') ?? null);
+    const [manufacturerId, setManufacturerId] = useState<string | null>(draftText(data, 'manufacturer') ?? null);
     const [status, setStatus] = useState<ParkStatus | null>(
         (draftText(data, 'status') as ParkStatus | undefined) ?? null,
     );
@@ -47,6 +48,7 @@ export default function RideNew({ park, areas }: RideNewProps) {
                 <input type="hidden" name="park" value={park.id} />
                 <input type="hidden" name="category" value={category ?? ''} />
                 <input type="hidden" name="area" value={areaId ?? ''} />
+                <input type="hidden" name="manufacturer" value={manufacturerId ?? ''} />
                 <input type="hidden" name="status" value={status ?? ''} />
                 <input type="hidden" name="began" value={began ?? ''} />
                 <ParkNameField initial={draftText(data, 'name')} />
@@ -60,10 +62,25 @@ export default function RideNew({ park, areas }: RideNewProps) {
                         {areas.length > 0 && (
                             <Field name="area">
                                 <FieldLabel>Area</FieldLabel>
-                                <AreaSelect areas={areas} value={areaId} onValueChange={setAreaId} />
+                                <OptionalRecordSelect
+                                    records={areas}
+                                    emptyLabel="No Area"
+                                    value={areaId}
+                                    onValueChange={setAreaId}
+                                />
                                 <FieldError />
                             </Field>
                         )}
+                        <Field name="manufacturer">
+                            <FieldLabel>Manufacturer</FieldLabel>
+                            <OptionalRecordSelect
+                                records={manufacturers}
+                                emptyLabel="No Manufacturer"
+                                value={manufacturerId}
+                                onValueChange={setManufacturerId}
+                            />
+                            <FieldError />
+                        </Field>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field name="min_height_cm">
                                 <FieldLabel>Minimum height (cm)</FieldLabel>

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './browser-errors';
 import { signInContributor } from './contributor-fixture';
-import { expectAccessible } from './expectations';
+import { expectAccessible, expectShell } from './expectations';
 import { heading, section, sheet } from './park-sheet';
 
 async function createParkWithAreas(page: Page, parkName: string, areas: ReadonlyArray<string>): Promise<string> {
@@ -87,6 +87,53 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
     await expect(ridesSection).toContainText('X-Sector');
     await expect(ridesSection.getByRole('link', { name: renamed, exact: true })).toBeVisible();
     await expectAccessible(page);
+});
+
+test('a Ride names a Manufacturer and appears on its sheet', async ({ page }) => {
+    await signInContributor(page, 'trusted_contributor');
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const manufacturerName = `Foundry ${suffix}`;
+    const rideName = `Coaster ${suffix}`;
+    await page.goto('/manufacturers/new');
+    const manufacturerForm = sheet(page).getByRole('form', { name: 'New Manufacturer' });
+    await manufacturerForm.getByLabel('Name', { exact: true }).fill(manufacturerName);
+    await manufacturerForm.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(manufacturerName);
+    await expect(section(page, 'Rides')).toContainText('No Rides yet.');
+
+    await createParkWithAreas(page, `Park ${suffix}`, []);
+    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    const rideForm = sheet(page).getByRole('form', { name: 'New Ride' });
+    await rideForm.getByLabel('Name', { exact: true }).fill(rideName);
+    await rideForm.getByRole('combobox', { name: 'Category' }).click();
+    await page.getByRole('option', { name: 'Roller Coaster', exact: true }).click();
+    await rideForm.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(rideName);
+    await expect(section(page, 'Details').getByRole('link', { name: manufacturerName })).toHaveCount(0);
+
+    await section(page, 'Details').getByRole('button', { name: 'Edit details' }).click();
+    const details = section(page, 'Details').getByRole('form', { name: 'Edit Ride details' });
+    const manufacturer = details.getByRole('combobox', { name: 'Manufacturer' });
+    await expect(manufacturer).toBeFocused();
+    await manufacturer.click();
+    await page.getByRole('option', { name: manufacturerName, exact: true }).click();
+    await expectAccessible(page);
+    await details.getByRole('button', { name: 'Save' }).click();
+    const manufacturerLink = section(page, 'Details').getByRole('link', { name: manufacturerName, exact: true });
+    await expect(manufacturerLink).toBeVisible();
+    await expectShell(page);
+    await expectAccessible(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expectAccessible(page);
+
+    await manufacturerLink.click();
+    await expect(heading(page)).toHaveText(manufacturerName);
+    await expectShell(page);
+    await expectAccessible(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expectAccessible(page);
+    await section(page, 'Rides').getByRole('link', { name: rideName, exact: true }).click();
+    await expect(heading(page)).toHaveText(rideName);
 });
 
 test('a Pending Ride appears in Your Revisions and can be accepted from Review', async ({ page, browser, baseURL }) => {

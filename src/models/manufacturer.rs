@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::http::resources::manufacturer::ManufacturerResource;
-use crate::models::{Country, DatePrecision, PartialDate, User};
+use crate::models::{Country, DatePrecision, PartialDate, Ride, User};
 
 use super::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
@@ -327,6 +327,24 @@ impl RevisionRecord for ManufacturerRevisionRecord {
 
     fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
         Box::pin(async move {
+            let rides = Ride::query()
+                .filter(Ride::manufacturer_id.eq(id))
+                .order_by(Ride::name)
+                .order_by(Ride::id)
+                .get()
+                .await?;
+            if !rides.is_empty() {
+                let names = rides
+                    .iter()
+                    .map(|ride| ride.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                laravel::validation::invalid!(
+                    revision => format!(
+                        "These Rides still name this Manufacturer: {names}. Change or clear their Manufacturer first."
+                    )
+                );
+            }
             Manufacturer::query()
                 .filter(Manufacturer::id.eq(id))
                 .delete()

@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::http::resources::manufacturer::{
     ManufacturerResource, current_manufacturer, list_manufacturers,
 };
+use crate::http::resources::ride::{BrowseRide, list_manufacturer_rides};
 use crate::http::resources::{
     DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions, record_removed_at,
 };
@@ -45,6 +46,7 @@ pub struct ManufacturersIndexProps {
 #[page("Manufacturers/Show")]
 pub struct ManufacturerShowProps {
     manufacturer: ManufacturerResource,
+    rides: Vec<BrowseRide>,
     version: String,
     revisions: RevisionPage,
     pending_revisions: u64,
@@ -154,6 +156,7 @@ pub async fn show(
     head::merge(Head::new().title(manufacturer.name.clone()));
     Ok(typegen::render(ManufacturerShowProps {
         manufacturer,
+        rides: list_manufacturer_rides(id).await?,
         version: version.to_string(),
         revisions,
         pending_revisions,
