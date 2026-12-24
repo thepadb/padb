@@ -10,9 +10,8 @@ import { quietNote, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { withdraw } from '@/generated/routes/review';
 import type { RevisionPage, RevisionResource } from '@/generated/types';
-import { parkUrl } from '@/lib/park';
+import { recordReviews } from '@/lib/review';
 import { savedOn } from '@/lib/revisions';
-import { reviewFieldNames } from '@/lib/review';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usePages } from '@/lib/use-pages';
 
@@ -71,6 +70,7 @@ function OwnRevisionItem({ revision, hydrated }: { revision: RevisionResource; h
     const item = useRef<HTMLLIElement>(null);
     const [withdrawn, setWithdrawn] = useState(revision.withdrawn);
     const state = withdrawn ? 'rejected' : revision.state;
+    const record = recordReviews[revision.record.type];
     return (
         <li
             ref={item}
@@ -78,7 +78,7 @@ function OwnRevisionItem({ revision, hydrated }: { revision: RevisionResource; h
             className="grid gap-1 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                <p className="font-medium">{revision.record.name ?? 'A removed Park'}</p>
+                <p className="font-medium">{revision.record.name ?? `A removed ${record.label}`}</p>
                 <p>{stateNames[state as keyof typeof stateNames]}</p>
             </div>
             <p className={quietNote}>{savedOn(revision.created_at)}</p>
@@ -86,7 +86,7 @@ function OwnRevisionItem({ revision, hydrated }: { revision: RevisionResource; h
             {revision.superseded_fields.length > 0 && (
                 <p className={quietNote}>
                     Not applied, as it changed since:{' '}
-                    {revision.superseded_fields.map(field => reviewFieldNames[field] ?? field).join(', ')}.
+                    {revision.superseded_fields.map(field => record.fieldNames[field] ?? field).join(', ')}.
                 </p>
             )}
             <p role="status">{withdrawn ? 'Withdrawn.' : ''}</p>
@@ -116,17 +116,15 @@ function OwnRevisionItem({ revision, hydrated }: { revision: RevisionResource; h
 
 function RevisionItem({ revision, leading }: { revision: RevisionResource; leading: 'author' | 'record' }) {
     const { record } = revision;
+    const recordReview = recordReviews[record.type];
     return (
         <li tabIndex={-1} className="py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <p className="font-medium break-words">
                 {leading === 'author' ? (
                     <ContributorLink username={revision.author} className={touchTarget} />
                 ) : (
-                    <Link
-                        href={parkUrl({ id: record.id, name: record.name ?? '' })}
-                        className={cn(textLink, touchTarget)}
-                    >
-                        {record.name ?? 'Park'}
+                    <Link href={recordReview.recordUrl(record)} className={cn(textLink, touchTarget)}>
+                        {record.name ?? recordReview.label}
                     </Link>
                 )}
             </p>

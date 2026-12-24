@@ -14,9 +14,9 @@ use super::{
 };
 use crate::http::resources::{
     ParkPageResource, RevisionPage, RevisionScope, find_park, list_parks, list_revisions,
-    park_removed_at,
+    record_removed_at,
 };
-use crate::models::{Country, Park};
+use crate::models::{Country, Park, RecordType};
 
 /// Query parameters for `GET /api/v1/parks`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -89,7 +89,7 @@ pub async fn show(Params(path): Params<ParkPath>) -> laravel::Result<Response> {
         return Ok(bad_request(format!("{:?} is not a Park ID", path.park)).into_response());
     };
     let Some(park) = find_park(id).await? else {
-        if let Some(removed_at) = park_removed_at(id).await? {
+        if let Some(removed_at) = record_removed_at(RecordType::Park, id).await? {
             return Ok((
                 StatusCode::GONE,
                 Json(ParkRemoved {
@@ -119,10 +119,10 @@ pub async fn revisions(
             path.park
         ))));
     };
-    if Park::find(id).await?.is_none() && park_removed_at(id).await?.is_none() {
+    if Park::find(id).await?.is_none() && record_removed_at(RecordType::Park, id).await?.is_none() {
         return Ok(Err(not_found("Park not found")));
     }
     Ok(Ok(Json(
-        list_revisions(RevisionScope::Park(id), after, limit).await?,
+        list_revisions(RevisionScope::Record(RecordType::Park, id), after, limit).await?,
     )))
 }

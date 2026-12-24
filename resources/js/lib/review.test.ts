@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ParkResource } from '@/generated/types';
-import { reviewFieldNames, reviewFields, withRejected } from './review';
+import { recordReviews, withRejected } from './review';
+
+const { fields: reviewFields, fieldNames: reviewFieldNames } = recordReviews.park;
 
 const park: ParkResource = {
     id: 'park',

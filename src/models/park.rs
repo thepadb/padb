@@ -10,12 +10,95 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
+use crate::http::resources::ParkResource;
 use crate::models::revision::{
-    AreaChange, AreasChange, Change, FieldChange, HistoryChange, NameHistoryEntry, ParkChanges,
-    RecordType, RevisedArea, Revision, StatusHistoryEntry,
+    CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
+    NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
+    RevisionState,
 };
 use crate::models::{Country, DatePrecision, PartialDate, User};
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusHistoryEntry {
+    pub status: ParkStatus,
+    pub began: Option<PartialDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+struct RevisedArea {
+    id: Uuid,
+    name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+struct AreaChange {
+    id: Uuid,
+    name: FieldChange<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+struct AreasChange {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    added: Vec<RevisedArea>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    removed: Vec<RevisedArea>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    changed: Vec<AreaChange>,
+}
+
+impl AreasChange {
+    fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+struct ParkChanges {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<FieldChange<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    country: Option<FieldChange<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_history: Option<NameHistoryChange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status_history: Option<HistoryChange<StatusHistoryEntry>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    areas: Option<AreasChange>,
+}
+
+impl ParkChanges {
+    const SCHEMA_VERSION: i32 = 1;
+
+    fn is_empty(&self) -> bool {
+        self.name.is_none()
+            && self.country.is_none()
+            && self.name_history.is_none()
+            && self.status_history.is_none()
+            && self.areas.is_none()
+    }
+
+    fn decode(schema_version: i32, changes: &Map<String, Value>) -> laravel::Result<Self> {
+        if schema_version != Self::SCHEMA_VERSION {
+            return Err(laravel::abort_with(
+                409,
+                format!(
+                    "Unsupported Park Revision schema version {}",
+                    schema_version
+                ),
+            ));
+        }
+        Ok(Self::deserialize(Value::Object(changes.clone()))?)
+    }
+
+    fn is_creation(&self) -> bool {
+        self.name
+            .as_ref()
+            .is_some_and(|name| name.from.is_none() && name.to.is_some())
+    }
+}
 
 /// A Park's operating status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -391,6 +474,10 @@ impl Park {
                 Some(id) => id,
                 None => User::system().await?.id,
             };
+            // See ADR 0012.
+            let Value::Object(changes) = serde_json::to_value(changes)? else {
+                unreachable!("Park Changes serialize as an object");
+            };
             create!(Revision {
                 record_type: RecordType::Park,
                 record_id: id,
@@ -411,7 +498,7 @@ impl Park {
         .await
     }
 
-    pub(super) async fn write_revision(
+    async fn write_revision(
         id: Uuid,
         park: Option<Park>,
         name: String,
@@ -470,21 +557,12 @@ impl Park {
         if let Some(areas) = areas {
             write_areas(id, areas).await?;
         }
-        record_change(id).await?;
+        RecordType::Park.record_change(id).await?;
         Ok(park)
     }
 }
 
-pub(super) async fn record_change(id: Uuid) -> laravel::Result<()> {
-    create!(Change {
-        record_type: RecordType::Park,
-        record_id: id
-    })
-    .await?;
-    Ok(())
-}
-
-pub(super) async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry>> {
+async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry>> {
     Ok(ParkNameHistory::query()
         .filter(ParkNameHistory::park_id.eq(id))
         .order_by(ParkNameHistory::position)
@@ -495,7 +573,7 @@ pub(super) async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry
         .collect())
 }
 
-pub(super) async fn read_statuses(id: Uuid) -> laravel::Result<Vec<StatusHistoryEntry>> {
+async fn read_statuses(id: Uuid) -> laravel::Result<Vec<StatusHistoryEntry>> {
     Ok(ParkStatusHistory::query()
         .filter(ParkStatusHistory::park_id.eq(id))
         .order_by(ParkStatusHistory::position)
@@ -569,4 +647,362 @@ async fn write_areas(park_id: Uuid, changes: AreasChange) -> laravel::Result<()>
         create!(Area { id, park_id, name }).await?;
     }
     Ok(())
+}
+
+pub(super) struct ParkRevisionRecord;
+
+struct LockedPark(Option<Park>);
+
+struct CurrentPark {
+    park: Park,
+    details: ParkDetails,
+}
+
+// See ADR 0012.
+impl RevisionRecord for ParkRevisionRecord {
+    fn label(&self) -> &'static str {
+        "Park"
+    }
+
+    fn key(&self) -> &'static str {
+        "park"
+    }
+
+    fn describe(&self, revision: &Revision) -> laravel::Result<RevisionDescription> {
+        let changes = ParkChanges::decode(revision.schema_version, &revision.changes.0)?;
+        Ok(RevisionDescription {
+            creation: changes.is_creation(),
+            changes: serde_json::to_value(&changes)?,
+            proposed_name: changes.name.and_then(|name| name.to),
+        })
+    }
+
+    fn lock(&self, id: Uuid) -> RecordQuery<'_, Box<dyn LockedRecord>> {
+        Box::pin(async move {
+            let park = Park::query()
+                .filter(Park::id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?;
+            Ok(Box::new(LockedPark(park)) as Box<dyn LockedRecord>)
+        })
+    }
+
+    fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
+        Box::pin(async move {
+            Park::query().filter(Park::id.eq(id)).delete().await?;
+            Ok(())
+        })
+    }
+
+    fn names(&self, ids: HashSet<Uuid>) -> RecordQuery<'_, HashMap<Uuid, String>> {
+        Box::pin(async move {
+            Ok(Park::query()
+                .find_many(ids)
+                .await?
+                .into_iter()
+                .map(|park| (park.id, park.name))
+                .collect())
+        })
+    }
+
+    fn current(
+        &self,
+        ids: HashSet<Uuid>,
+    ) -> RecordQuery<'_, HashMap<Uuid, Box<dyn CurrentRecord>>> {
+        Box::pin(async move {
+            let parks = Park::query().find_many(ids).await?;
+            let mut details = ParkDetails::load(parks.iter().map(|park| park.id).collect()).await?;
+            Ok(parks
+                .into_iter()
+                .map(|park| {
+                    let id = park.id;
+                    let details = details.remove(&id).unwrap_or_default();
+                    (
+                        id,
+                        Box::new(CurrentPark { park, details }) as Box<dyn CurrentRecord>,
+                    )
+                })
+                .collect())
+        })
+    }
+
+    fn preview_creation(
+        &self,
+        revision: &Revision,
+        since: &[String],
+    ) -> laravel::Result<Vec<String>> {
+        let changes = ParkChanges::decode(revision.schema_version, &revision.changes.0)?;
+        Ok(preview_skipped(
+            revision,
+            &changes,
+            None,
+            &ParkDetails::default(),
+            since,
+        ))
+    }
+}
+
+impl CurrentRecord for CurrentPark {
+    fn name(&self) -> &str {
+        &self.park.name
+    }
+
+    fn resource(&self) -> laravel::Result<Value> {
+        Ok(serde_json::to_value(ParkResource::from_park(
+            &self.park,
+            &self.details,
+        ))?)
+    }
+
+    fn preview(&self, revision: &Revision, since: &[String]) -> laravel::Result<Vec<String>> {
+        let changes = ParkChanges::decode(revision.schema_version, &revision.changes.0)?;
+        Ok(preview_skipped(
+            revision,
+            &changes,
+            Some(&self.park),
+            &self.details,
+            since,
+        ))
+    }
+}
+
+impl LockedRecord for LockedPark {
+    fn exists(&self) -> bool {
+        self.0.is_some()
+    }
+
+    fn apply<'a>(
+        self: Box<Self>,
+        revision: &'a Revision,
+        since: &'a [String],
+        direction: Direction,
+    ) -> RecordQuery<'a, Vec<String>> {
+        Box::pin(async move {
+            let changes = ParkChanges::decode(revision.schema_version, &revision.changes.0)?;
+            apply_revision(revision, &changes, self.0, since, direction).await
+        })
+    }
+}
+
+fn preview_skipped(
+    revision: &Revision,
+    changes: &ParkChanges,
+    park: Option<&Park>,
+    details: &ParkDetails,
+    since: &[String],
+) -> Vec<String> {
+    let direction = if revision.state == RevisionState::Accepted {
+        Direction::Undo
+    } else {
+        Direction::Apply
+    };
+    plan_revision(revision, changes, park, details, since, direction).skipped
+}
+
+fn field_value(
+    change: &FieldChange<String>,
+    current: Option<&String>,
+    undo: bool,
+) -> Option<String> {
+    let (from, to) = if undo {
+        (&change.to, &change.from)
+    } else {
+        (&change.from, &change.to)
+    };
+    (from.as_ref() == current).then(|| to.clone()).flatten()
+}
+
+fn area_change(change: &AreasChange, current: &[Area], undo: bool) -> Option<AreasChange> {
+    let mut next = change.clone();
+    if undo {
+        std::mem::swap(&mut next.added, &mut next.removed);
+        for area in &mut next.changed {
+            std::mem::swap(&mut area.name.from, &mut area.name.to);
+        }
+    }
+    let by_id: HashMap<_, _> = current.iter().map(|area| (area.id, &area.name)).collect();
+    (next.added.iter().all(|area| !by_id.contains_key(&area.id))
+        && next
+            .removed
+            .iter()
+            .all(|area| by_id.get(&area.id) == Some(&&area.name))
+        && next
+            .changed
+            .iter()
+            .all(|area| by_id.get(&area.id).copied() == area.name.from.as_ref()))
+    .then_some(next)
+}
+
+struct RevisionPlan {
+    name: Option<String>,
+    country: Option<String>,
+    names: Option<Vec<NameHistoryEntry>>,
+    statuses: Option<Vec<StatusHistoryEntry>>,
+    areas: Option<AreasChange>,
+    skipped: Vec<String>,
+}
+
+async fn apply_revision(
+    revision: &Revision,
+    changes: &ParkChanges,
+    park: Option<Park>,
+    since: &[String],
+    direction: Direction,
+) -> laravel::Result<Vec<String>> {
+    let id = revision.record_id;
+    let mut details = ParkDetails::default();
+    if changes.name_history.is_some() {
+        details.names = read_names(id).await?;
+    }
+    if changes.status_history.is_some() {
+        details.statuses = read_statuses(id).await?;
+    }
+    if changes.areas.is_some() {
+        details.areas = Area::query().filter(Area::park_id.eq(id)).get().await?;
+    }
+    let RevisionPlan {
+        name,
+        country,
+        names,
+        statuses,
+        areas,
+        skipped,
+    } = plan_revision(revision, changes, park.as_ref(), &details, since, direction);
+    if name.is_some()
+        || country.is_some()
+        || names.is_some()
+        || statuses.is_some()
+        || areas.is_some()
+    {
+        let name = name
+            .or_else(|| park.as_ref().map(|park| park.name.clone()))
+            .ok_or_else(|| laravel::Error::msg("A Park needs a name"))?;
+        let country = country
+            .or_else(|| park.as_ref().map(|park| park.country.clone()))
+            .ok_or_else(|| laravel::Error::msg("A Park needs a country"))?;
+        Park::write_revision(id, park, name, country, names, statuses, areas).await?;
+    }
+    Ok(skipped)
+}
+
+// See ADR 0012 and ADR 0018.
+fn plan_revision(
+    revision: &Revision,
+    changes: &ParkChanges,
+    park: Option<&Park>,
+    details: &ParkDetails,
+    since: &[String],
+    direction: Direction,
+) -> RevisionPlan {
+    let undo = direction == Direction::Undo;
+    let superseded = &revision.superseded_fields.0;
+    let eligible = |field: &str| {
+        !since.iter().any(|changed| changed == field)
+            && !(undo && superseded.iter().any(|skipped| skipped == field))
+    };
+    let mut name = changes
+        .name
+        .as_ref()
+        .filter(|_| eligible("name"))
+        .and_then(|change| field_value(change, park.map(|park| &park.name), undo));
+    let country = changes
+        .country
+        .as_ref()
+        .filter(|_| eligible("country"))
+        .and_then(|change| field_value(change, park.map(|park| &park.country), undo));
+    let mut names = if let Some(change) = changes
+        .name_history
+        .as_ref()
+        .filter(|_| eligible("name_history"))
+    {
+        if undo {
+            change.reverted_from(&details.names)
+        } else {
+            change.applied_to(&details.names)
+        }
+    } else {
+        None
+    };
+    let statuses = if let Some(change) = changes
+        .status_history
+        .as_ref()
+        .filter(|_| eligible("status_history"))
+    {
+        if undo {
+            change.reverted_from(&details.statuses)
+        } else {
+            change.applied_to(&details.statuses)
+        }
+    } else {
+        None
+    };
+    let areas = if let Some(change) = changes.areas.as_ref().filter(|_| eligible("areas")) {
+        area_change(change, &details.areas, undo)
+    } else {
+        None
+    };
+    if (changes.name.is_some() && name.is_none())
+        || (changes.name_history.is_some() && names.is_none())
+    {
+        name = None;
+        names = None;
+    }
+    let skipped = [
+        ("name", changes.name.is_some(), name.is_some()),
+        ("country", changes.country.is_some(), country.is_some()),
+        (
+            "status_history",
+            changes.status_history.is_some(),
+            statuses.is_some(),
+        ),
+        (
+            "name_history",
+            changes.name_history.is_some(),
+            names.is_some(),
+        ),
+        ("areas", changes.areas.is_some(), areas.is_some()),
+    ]
+    .into_iter()
+    .filter(|(field, changed, applied)| {
+        *changed && !applied && !(undo && superseded.iter().any(|skipped| skipped == field))
+    })
+    .map(|(field, _, _)| field.to_owned())
+    .collect();
+    RevisionPlan {
+        name,
+        country,
+        names,
+        statuses,
+        areas,
+        skipped,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_park_revision_decodes_its_typed_changes() {
+        let payload = json!({ "name": { "from": null, "to": "A Park" } });
+        let changes = ParkChanges::decode(1, payload.as_object().unwrap()).unwrap();
+        assert!(changes.is_creation());
+        assert_eq!(serde_json::to_value(changes).unwrap(), payload);
+    }
+
+    #[test]
+    fn an_empty_park_revision_has_no_changes() {
+        let changes = ParkChanges::decode(1, &Map::new()).unwrap();
+        assert!(changes.is_empty());
+        assert!(!changes.is_creation());
+    }
+
+    #[test]
+    fn an_unsupported_schema_version_names_the_record_type() {
+        let error = ParkChanges::decode(2, &Map::new()).unwrap_err();
+        assert_eq!(error.status().as_u16(), 409);
+        assert!(error.to_string().contains("Park Revision schema version 2"));
+    }
 }
