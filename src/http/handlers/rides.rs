@@ -10,7 +10,7 @@ use laravel::url;
 use laravel::validation::{Sometimes, ValidRequest, invalid};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::http::resources::manufacturer::ManufacturerRefResource;
 use crate::http::resources::ride::{
@@ -20,16 +20,19 @@ use crate::http::resources::ride_model::{RideModelOption, list_options};
 use crate::http::resources::{
     AreaResource, DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions, record_removed_at,
 };
-use crate::models::moderation::BANNED;
 use crate::models::{
-    Area, Category, CoasterStats, Manufacturer, NameHistoryEntry, Park, PartialDate, RecordType,
-    Revision, RevisionState, Ride, RideSave, RideSaveResult, User,
+    Category, CoasterStats, Manufacturer, NewRide, Park, RecordType, Revision, RevisionState, Ride,
+    RideDetailsChange, RideRefusal, RideSave, RideSaveResult, User, save,
 };
 
 use super::accounts::sign_in_page;
 use super::not_found;
 use super::onboarding::accept_terms_page;
-use super::parks::{ParkSlugPath, park_json, parse_entries, parse_park_id, status_entries};
+use super::parks::{ParkSlugPath, park_json, parse_park_id};
+use super::placed::{
+    self, ChangeName, ChangeNameHistory, ChangeStatus, ChangeStatusHistory, NewPlacement,
+    area_change, load_park_areas, park_change,
+};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct RidePath {
@@ -89,26 +92,6 @@ pub struct CreateRide {
 #[laravel::input]
 #[validate(authenticated)]
 #[serde(deny_unknown_fields)]
-pub struct ChangeName {
-    name: Option<String>,
-    operation: String,
-    first_used: Option<String>,
-    version: String,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-#[serde(deny_unknown_fields)]
-pub struct ChangeStatus {
-    status: Option<Value>,
-    began: Option<Value>,
-    operation: String,
-    version: String,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-#[serde(deny_unknown_fields)]
 pub struct ChangeDetails {
     park: Sometimes<Option<String>>,
     category: Sometimes<Option<String>>,
@@ -120,37 +103,6 @@ pub struct ChangeDetails {
     max_height_cm: Sometimes<Option<Value>>,
     coaster: Sometimes<Option<Value>>,
     version: String,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-#[serde(deny_unknown_fields)]
-pub struct ChangeNameHistory {
-    name_history: Value,
-    version: String,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-#[serde(deny_unknown_fields)]
-pub struct ChangeStatusHistory {
-    status_history: Value,
-    version: String,
-}
-
-async fn load_park_areas(park_id: Uuid) -> laravel::Result<Vec<AreaResource>> {
-    Ok(Area::query()
-        .filter(Area::park_id.eq(park_id))
-        .order_by(Area::name)
-        .order_by(Area::id)
-        .get()
-        .await?
-        .into_iter()
-        .map(|area| AreaResource {
-            id: area.id.to_string(),
-            name: area.name,
-        })
-        .collect())
 }
 
 pub(super) async fn manufacturer_choices() -> laravel::Result<Vec<ManufacturerRefResource>> {
@@ -397,65 +349,33 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
     let mut raw = park_json(&request);
-    let Some(park_id) = parse_optional_uuid(form.park, "park", "Park")? else {
-        invalid!(park => "Choose a Park.");
-    };
-    let area_id = parse_optional_uuid(form.area, "area", "Area")?;
+    let new = NewPlacement::parse(form.park, form.area)?;
     let manufacturer_id = parse_optional_uuid(form.manufacturer, "manufacturer", "Manufacturer")?;
     let ride_model_id = parse_optional_uuid(form.ride_model, "ride_model", "Ride Model")?;
     let relocated_from = parse_relocated_from(form.relocated_from)?;
     let category = parse_category(form.category)?;
-    let name = form.name.filter(|name| !name.trim().is_empty());
-    let history = raw
-        .remove("name_history")
-        .or_else(|| match form.name_history {
-            Sometimes::Missing => None,
-            Sometimes::Present(value) => Some(value.unwrap_or_default()),
-        });
-    let names = match (name, history) {
-        (Some(_), Some(_)) => invalid!(name => "Send either a name or a Name History."),
-        (Some(name), None) => vec![NameHistoryEntry {
-            name,
-            first_used: None,
-        }],
-        (None, Some(history)) => parse_entries(history, "name_history", "name")?,
-        (None, None) => invalid!(name => "Enter the Ride’s name."),
-    };
-    let statuses = match (
+    let placement = new.with_histories(
+        RecordType::Ride,
+        &mut raw,
+        form.name,
+        form.name_history,
         form.status,
         form.began,
-        raw.remove("status_history")
-            .or_else(|| match form.status_history {
-                Sometimes::Missing => None,
-                Sometimes::Present(value) => Some(value.unwrap_or_default()),
-            }),
-    ) {
-        (Some(_), _, Some(_)) | (_, Some(_), Some(_)) => {
-            invalid!(status => "Send either a Status or a Status History.")
-        }
-        (None, Some(_), None) => invalid!(status => "Choose a Status before adding a date."),
-        (Some(status), began, None) => {
-            status_entries(json!([{ "status": status, "began": began }]))?
-        }
-        (None, None, Some(history)) => status_entries(history)?,
-        (None, None, None) => Vec::new(),
-    };
+        form.status_history,
+    )?;
     let min_height_cm = parse_height(form.min_height_cm, "min_height_cm")?;
     let max_height_cm = parse_height(form.max_height_cm, "max_height_cm")?;
-    let edit = RideSave::Create {
-        park_id,
-        area_id,
+    let fields = NewRide {
         manufacturer_id,
         ride_model_id,
         relocated_from,
         category,
-        names,
-        statuses,
         min_height_cm,
         max_height_cm,
         coaster: parse_coaster(form.coaster)?,
     };
-    let Some(ride) = saved(Ride::save_revision(None, user.id, edit).await?)? else {
+    let edit = RideSave::Create(placement, fields);
+    let Some(ride) = saved(save(None, user.id, edit).await?)? else {
         return Ok(Redirect::to("/settings?created=ride#your-revisions"));
     };
     Ok(Redirect::to(format!("/rides/{}", ride.id)))
@@ -466,22 +386,7 @@ pub async fn change_name(
     Params(path): Params<RidePath>,
     Valid(form): Valid<ChangeName>,
 ) -> laravel::Result<Redirect> {
-    let Some(name) = form.name.filter(|name| !name.trim().is_empty()) else {
-        invalid!(name => "Enter the Ride’s name.");
-    };
-    let first_used = match form.first_used.as_deref().filter(|value| !value.is_empty()) {
-        Some(value) => match PartialDate::parse(value) {
-            Some(date) => Some(date),
-            None => invalid!(first_used => "Enter a year, a month and year, or a full date."),
-        },
-        None => None,
-    };
-    let entry = NameHistoryEntry { name, first_used };
-    let edit = match form.operation.as_str() {
-        "rename" => RideSave::Rename(entry),
-        "correct" => RideSave::CorrectName(entry),
-        _ => invalid!(save => "Choose how the name changed."),
-    };
+    let edit = RideSave::History(form.edit(RecordType::Ride)?);
     update(user.id, path, &form.version, edit).await
 }
 
@@ -490,13 +395,7 @@ pub async fn change_status(
     Params(path): Params<RidePath>,
     Valid(form): Valid<ChangeStatus>,
 ) -> laravel::Result<Redirect> {
-    let mut entries = status_entries(json!([{ "status": form.status, "began": form.began }]))?;
-    let entry = entries.remove(0);
-    let edit = match form.operation.as_str() {
-        "add" => RideSave::AddStatus(entry),
-        "fix" => RideSave::CorrectStatus(entry),
-        _ => invalid!(save => "Choose how the Status changed."),
-    };
+    let edit = RideSave::History(form.edit()?);
     update(user.id, path, &form.version, edit).await
 }
 
@@ -506,21 +405,12 @@ pub async fn change_details(
     Valid(form): Valid<ChangeDetails>,
 ) -> laravel::Result<Redirect> {
     // See ADR 0004: Park and Category cannot change on an existing Ride.
-    let park_id = match form.park {
-        Sometimes::Missing => None,
-        Sometimes::Present(value) => match parse_optional_uuid(value, "park", "Park")? {
-            Some(id) => Some(id),
-            None => invalid!(park => "A Ride’s Park cannot be changed."),
-        },
-    };
+    let park_id = park_change(RecordType::Ride, form.park)?;
     let category = match form.category {
         Sometimes::Missing => None,
         Sometimes::Present(value) => Some(parse_category(value)?),
     };
-    let area_id = match form.area {
-        Sometimes::Missing => None,
-        Sometimes::Present(value) => Some(parse_optional_uuid(value, "area", "Area")?),
-    };
+    let area_id = area_change(form.area)?;
     let manufacturer_id = match form.manufacturer {
         Sometimes::Missing => None,
         Sometimes::Present(value) => {
@@ -549,14 +439,16 @@ pub async fn change_details(
         &form.version,
         RideSave::Details {
             park_id,
-            category,
             area_id,
-            manufacturer_id,
-            ride_model_id,
-            relocated_from,
-            min_height_cm,
-            max_height_cm,
-            coaster: parse_coaster(form.coaster)?,
+            fields: RideDetailsChange {
+                category,
+                manufacturer_id,
+                ride_model_id,
+                relocated_from,
+                min_height_cm,
+                max_height_cm,
+                coaster: parse_coaster(form.coaster)?,
+            },
         },
     )
     .await
@@ -568,11 +460,8 @@ pub async fn change_name_history(
     form: ValidRequest<ChangeNameHistory>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
-    let value = park_json(&request)
-        .remove("name_history")
-        .unwrap_or(form.name_history);
-    let names = parse_entries(value, "name_history", "name")?;
-    update(user.id, path, &form.version, RideSave::NameHistory(names)).await
+    let edit = RideSave::History(form.edit(&request)?);
+    update(user.id, path, &form.version, edit).await
 }
 
 pub async fn change_status_history(
@@ -581,17 +470,8 @@ pub async fn change_status_history(
     form: ValidRequest<ChangeStatusHistory>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = form.into_parts();
-    let value = park_json(&request)
-        .remove("status_history")
-        .unwrap_or(form.status_history);
-    let statuses = status_entries(value)?;
-    update(
-        user.id,
-        path,
-        &form.version,
-        RideSave::StatusHistory(statuses),
-    )
-    .await
+    let edit = RideSave::History(form.edit(&request)?);
+    update(user.id, path, &form.version, edit).await
 }
 
 async fn update(
@@ -604,40 +484,17 @@ async fn update(
     let Ok(version) = version.parse() else {
         invalid!(save => "Reload the page before saving.")
     };
-    saved(Ride::save_revision(Some((id, version)), user, edit).await?)?;
+    saved(save(Some((id, version)), user, edit).await?)?;
     Ok(Redirect::to(format!("/rides/{id}")))
 }
 
 fn saved(result: RideSaveResult) -> laravel::Result<Option<Ride>> {
-    use RideSaveResult::*;
-    match result {
-        Saved(ride) => Ok(Some(ride)),
-        Pending => Ok(None),
-        NotFound => Err(laravel::abort(404)),
-        Stale => {
-            invalid!(save => "This Ride changed while you were editing. Reload the page and try again.")
-        }
-        Unchanged => invalid!(save => "This save changes nothing."),
-        TermsOutdated => {
-            invalid!(terms_outdated => "Accept the current contributor terms before saving.", save => "Accept the current contributor terms before saving.")
-        }
-        Banned => invalid!(save => BANNED),
-        NotOnboarded => invalid!(save => "Finish setting up your account before saving."),
-        UnsupportedEdit => invalid!(save => "This edit cannot be applied to the Ride."),
-        EmptyNameHistory => invalid!(name => "A Ride needs at least one Name History entry."),
-        BlankName(index) => {
-            invalid!(name => "Enter the Ride’s name.", format!("name_history[{index}].name") => "Enter the Ride’s name.")
-        }
-        EmptyStatusHistory => invalid!(status => "This Ride has no Status yet."),
-        UnknownPark => invalid!(park => "Choose an existing Park."),
-        InvalidArea => invalid!(area => "Choose one of this Park’s Areas."),
+    use RideRefusal::*;
+    placed::saved(RecordType::Ride, result, |refusal| match refusal {
         UnknownManufacturer => invalid!(manufacturer => "Choose an existing Manufacturer."),
         UnknownRideModel => invalid!(ride_model => "Choose an existing Ride Model."),
         RideModelManufacturerMismatch => {
             invalid!(ride_model => "Choose a Ride Model belonging to this Ride’s Manufacturer.")
-        }
-        ParkImmutable => {
-            invalid!(park => "A Ride’s Park cannot be changed. Record a Relocation as a new Ride.")
         }
         CategoryImmutable => {
             invalid!(category => "A Ride’s Category cannot be changed. A new Category is a new Ride.")
@@ -651,5 +508,5 @@ fn saved(result: RideSaveResult) -> laravel::Result<Option<Ride>> {
         HeightRangeInverted => {
             invalid!(max_height_cm => "Maximum height must be at least the minimum height.")
         }
-    }
+    })
 }
