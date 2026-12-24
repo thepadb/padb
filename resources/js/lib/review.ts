@@ -1,5 +1,6 @@
-import type { NameHistoryEntryResource, ParkResource, StatusHistoryEntryResource } from '@/generated/types';
+import type { NameHistoryEntryResource, ParkResource, RecordType, StatusHistoryEntryResource } from '@/generated/types';
 import { countryName } from './country';
+import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
 import { statusName } from './status';
 
@@ -12,7 +13,7 @@ type History<T> = {
     removed?: Array<T & { position: number }>;
     changed?: Array<{ position: number; from: T; to: T }>;
 };
-type ParkChanges = {
+type ParkPayload = {
     name?: Change<string>;
     country?: Change<string>;
     name_history?: History<NameHistoryEntryResource>;
@@ -24,7 +25,7 @@ type ParkChanges = {
     };
 };
 
-export const reviewFieldNames: Record<string, string> = {
+const parkFieldNames: Record<string, string> = {
     name: 'Name',
     country: 'Country',
     name_history: 'Name History',
@@ -33,7 +34,7 @@ export const reviewFieldNames: Record<string, string> = {
 };
 
 type Row = { key: string; label?: string; before: string | null; proposed: string | null };
-type Field = { key: keyof ParkChanges; rows: Array<Row>; current: string | null };
+type Field = { key: string; rows: Array<Row>; current: string | null };
 
 function historyRows<T>(history: History<T>, format: (entry: T) => string): Array<Row> {
     return [
@@ -66,8 +67,8 @@ function statusEntry({ status, began }: StatusHistoryEntryResource): string {
     return `${statusName(status)}, ${began ? partialDateName(began) : 'date unknown'}`;
 }
 
-export function reviewFields(payload: unknown, park: ParkResource | null): Array<Field> {
-    const changes = payload as ParkChanges;
+function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
+    const changes = payload as ParkPayload;
     const fields: Array<Field> = [];
     const country = (code: string | null) => (code ? countryName(code) : null);
     if (changes.name)
@@ -113,6 +114,25 @@ export function reviewFields(payload: unknown, park: ParkResource | null): Array
     }
     return fields;
 }
+
+type RecordReview = {
+    label: string;
+    fieldNames: Record<string, string>;
+    fields: (payload: unknown, current: unknown) => Array<Field>;
+    url: (current: unknown) => string | null;
+    recordUrl: (record: { id: string; name: string | null }) => string;
+};
+
+// See ADR 0012.
+export const recordReviews: Record<RecordType, RecordReview> = {
+    park: {
+        label: 'Park',
+        fieldNames: parkFieldNames,
+        fields: (payload, current) => parkFields(payload, current as ParkResource | null),
+        url: current => (current ? parkUrl(current as ParkResource) : null),
+        recordUrl: ({ id, name }) => parkUrl({ id, name: name ?? '' }),
+    },
+};
 
 type Recent = { id: string; accepted_at: string | null };
 

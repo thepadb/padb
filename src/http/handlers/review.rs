@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use laravel::auth::Auth;
 use laravel::db;
@@ -12,12 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::accounts::sign_in_page;
-use crate::http::resources::ParkResource;
 use crate::models::review::{
-    MAX_REASON_LENGTH, ReviewAction, fields_changed_since, is_creation, preview_skipped,
-    review_revision,
+    MAX_REASON_LENGTH, ReviewAction, fields_changed_since, review_revision,
 };
-use crate::models::{Park, ParkDetails, Revision, RevisionState, User};
+use crate::models::{RecordType, Revision, RevisionState, User};
 
 #[derive(Clone, Copy, Deserialize, Serialize, Enum, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -60,9 +58,10 @@ pub struct ReviewProps {
 struct ReviewItem {
     id: String,
     record_id: String,
+    record_type: RecordType,
     record_name: Option<String>,
     changes: Value,
-    current: Option<ParkResource>,
+    current: Option<Value>,
     created_at: String,
     accepted_at: Option<String>,
     rejected_at: Option<String>,
@@ -136,7 +135,8 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
                 cursor.state == RevisionState::Rejected
                     && (cursor.counts_as_rejection
                         || (cursor.erased_at.is_some()
-                            && is_first_revision(cursor.record_id, cursor.id).await?))
+                            && is_first_revision(cursor.record_type, cursor.record_id, cursor.id)
+                                .await?))
             }
         };
         laravel::abort_unless(valid, 400)?;
@@ -150,7 +150,8 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
                 rejector.username AS rejected_by,
                 CASE WHEN r.erased_at IS NULL THEN r.rejected_reason ELSE (
                     SELECT creation.rejected_reason FROM revisions creation
-                    WHERE creation.record_id = r.record_id ORDER BY creation.id LIMIT 1
+                    WHERE creation.record_type = r.record_type AND creation.record_id = r.record_id
+                    ORDER BY creation.id LIMIT 1
                 ) END AS reason,
                 (SELECT count(*) FROM revisions mine WHERE mine.contributor_id = author.id
                     AND mine.state = 'accepted') AS accepted,
@@ -162,7 +163,8 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
            AND ({state} <> 'rejected'
                 OR r.counts_as_rejection
                 OR (r.erased_at IS NOT NULL AND NOT EXISTS (
-                    SELECT FROM revisions earlier WHERE earlier.record_id = r.record_id AND earlier.id < r.id
+                    SELECT FROM revisions earlier WHERE earlier.record_type = r.record_type
+                        AND earlier.record_id = r.record_id AND earlier.id < r.id
                 )))
            AND ({after}::uuid IS NULL
                 OR ({state} = 'pending' AND r.id > {after})
@@ -187,35 +189,35 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         .filter(|revision| revision.state == state)
         .map(|revision| (revision.id, revision))
         .collect();
-    let parks: HashMap<_, _> = Park::query()
-        .find_many(
-            batch
-                .values()
-                .filter(|revision| revision.erased_at.is_none())
-                .map(|revision| revision.record_id)
-                .collect::<HashSet<_>>(),
-        )
-        .await?
-        .into_iter()
-        .map(|park| (park.id, park))
-        .collect();
-    let details = ParkDetails::load(parks.keys().copied().collect()).await?;
+    // See ADR 0012.
+    let mut descriptions = batch
+        .values()
+        .filter(|revision| revision.erased_at.is_none())
+        .map(|revision| Ok((revision.id, revision.describe()?)))
+        .collect::<laravel::Result<HashMap<_, _>>>()?;
+    let current_records = RecordType::current_records(
+        batch
+            .values()
+            .filter(|revision| descriptions.contains_key(&revision.id))
+            .map(Revision::record_key),
+    )
+    .await?;
     let changed = fields_changed_since(
         batch
             .values()
             .filter(|revision| {
-                revision.erased_at.is_none()
-                    && previews(
+                descriptions.get(&revision.id).is_some_and(|description| {
+                    previews(
                         tab,
-                        is_creation(revision),
-                        parks.contains_key(&revision.record_id),
+                        description.creation,
+                        current_records.contains_key(&revision.record_key()),
                     )
+                })
             })
             .map(|revision| revision.id)
             .collect(),
     )
     .await?;
-    let empty_details = ParkDetails::default();
     let mut revisions = Vec::with_capacity(rows.len());
     for row in rows {
         let Some(revision) = batch.remove(&row.id) else {
@@ -225,50 +227,49 @@ pub async fn show(auth: Auth<User>, Query(query): Query<ReviewQuery>) -> laravel
         if erased != row.erased {
             continue;
         }
-        let park = parks.get(&revision.record_id);
-        let details = details.get(&revision.record_id).unwrap_or(&empty_details);
-        let creation = is_creation(&revision);
+        let current = current_records.get(&revision.record_key()).map(Box::as_ref);
+        let description = descriptions.remove(&revision.id);
+        let creation = description
+            .as_ref()
+            .is_some_and(|description| description.creation);
         let pending = tab == ReviewTab::Pending;
         let can_withdraw = pending && revision.contributor_id == viewer.id;
         let can_accept = pending
             && viewer.can_accept()
             && revision.contributor_id != viewer.id
-            && (creation || park.is_some());
+            && (creation || current.is_some());
         let can_reject = (pending && !can_withdraw)
-            || (tab == ReviewTab::Recent && park.is_some() && (!creation || viewer.can_accept()));
+            || (tab == ReviewTab::Recent
+                && current.is_some()
+                && (!creation || viewer.can_accept()));
         // See ADR 0013.
         let moderates =
             viewer.may_moderate() && revision.contributor_id != viewer.id && row.author_has_account;
         let can_promote = moderates && pending && row.author_in_review;
         let can_demote = moderates && tab == ReviewTab::Recent && !row.author_in_review;
-        let skipped_now = if !erased && previews(tab, creation, park.is_some()) {
+        let skipped_now = if !erased && previews(tab, creation, current.is_some()) {
             let since = changed.get(&revision.id).map_or(&[][..], Vec::as_slice);
-            preview_skipped(&revision, park, details, since)?
+            revision.preview_skipped(current, since)?
         } else {
             Vec::new()
         };
-        let record_name = (!erased)
-            .then(|| {
-                park.as_ref().map(|park| park.name.clone()).or_else(|| {
-                    revision
-                        .changes
-                        .0
-                        .name
-                        .as_ref()
-                        .and_then(|name| name.to.clone())
-                })
-            })
-            .flatten();
-        let current = if erased {
-            None
-        } else {
-            park.map(|park| ParkResource::from_park(park, details))
-        };
+        let (proposed_name, changes) = description
+            .map(|description| (description.proposed_name, description.changes))
+            .unwrap_or_else(|| (None, Value::Object(Default::default())));
+        let record_name = current
+            .filter(|_| !erased)
+            .map(|record| record.name().to_owned())
+            .or(proposed_name);
+        let current = current
+            .filter(|_| !erased)
+            .map(|record| record.resource())
+            .transpose()?;
         revisions.push(ReviewItem {
             id: revision.id.to_string(),
             record_id: revision.record_id.to_string(),
+            record_type: revision.record_type,
             record_name,
-            changes: serde_json::to_value(revision.changes.0)?,
+            changes,
             current,
             created_at: revision.created_at.to_string(),
             accepted_at: revision.accepted_at.map(|when| when.to_string()),
@@ -304,8 +305,13 @@ fn previews(tab: ReviewTab, creation: bool, current: bool) -> bool {
     tab == ReviewTab::Pending || (tab == ReviewTab::Recent && !creation && current)
 }
 
-async fn is_first_revision(record: Uuid, revision: Uuid) -> laravel::Result<bool> {
+async fn is_first_revision(
+    record_type: RecordType,
+    record: Uuid,
+    revision: Uuid,
+) -> laravel::Result<bool> {
     Ok(!Revision::query()
+        .filter(Revision::record_type.eq(record_type))
         .filter(Revision::record_id.eq(record))
         .filter(Revision::id.lt(revision))
         .exists()
