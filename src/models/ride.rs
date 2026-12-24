@@ -979,7 +979,13 @@ impl LockedRecord for LockedRide {
                         if plan.ride_model.take().is_some() {
                             plan.skipped.push("ride_model".to_owned());
                         }
-                        if plan.manufacturer.take().is_some() {
+                        if let Some(proposed) = plan.manufacturer
+                            && let Some(current_model) = before_ride_model
+                            && !lock_reference(current_model)
+                                .await?
+                                .is_some_and(|record| proposed == Some(record.manufacturer_id))
+                        {
+                            plan.manufacturer = None;
                             plan.skipped.push("manufacturer".to_owned());
                         }
                     } else if model.is_some()

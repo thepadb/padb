@@ -1,5 +1,5 @@
 use app::models::{
-    CURRENT_TERMS_VERSION, RecordType, Revision, RevisionState, RideModel, Role, User,
+    CURRENT_TERMS_VERSION, RecordType, Revision, RevisionState, Ride, RideModel, Role, User,
 };
 use laravel::hash::Password;
 use laravel::model::create;
@@ -265,5 +265,58 @@ async fn removing_a_referenced_ride_model_or_manufacturer_names_the_blocking_rec
             RevisionState::Accepted
         );
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejecting_a_ride_edit_restores_the_manufacturer_without_the_removed_model(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("editor", Role::Contributor, true).await?;
+    let moderator = contributor("moderator", Role::Moderator, true).await?;
+    let original = manufacturer(&app, &author, "Original Foundry").await?;
+    let replacement = manufacturer(&app, &author, "Replacement Foundry").await?;
+    app.post("/ride-models")
+        .acting_as(&author)
+        .json(json!({ "name": "Compact Coaster", "manufacturer": original.record_id }))
+        .await
+        .assert_status(302);
+    let model = latest(RecordType::RideModel).await?;
+    app.post("/parks")
+        .acting_as(&author)
+        .json(json!({ "name": "Park", "country": "GB" }))
+        .await
+        .assert_status(302);
+    let park = latest(RecordType::Park).await?;
+    app.post("/rides")
+        .acting_as(&author)
+        .json(json!({
+            "park": park.record_id, "name": "Coaster", "category": "coaster", "ride_model": model.record_id
+        }))
+        .await
+        .assert_status(302);
+    let ride = latest(RecordType::Ride).await?;
+    let details = format!("/rides/{}/details", ride.record_id);
+    app.post(&details)
+        .acting_as(&author)
+        .json(json!({ "version": "0", "manufacturer": replacement.record_id, "ride_model": null }))
+        .await
+        .assert_status(302);
+    let edit = latest(RecordType::Ride).await?;
+    assert_ne!(edit.id, ride.id);
+    assert_eq!(edit.state, RevisionState::Accepted);
+    for revision in [model.id, edit.id] {
+        app.post(format!("/revisions/{revision}/reject"))
+            .acting_as(&moderator)
+            .await
+            .assert_redirect_to("/review?tab=recent");
+    }
+
+    let rejected = Revision::find_or_fail(edit.id).await?;
+    assert_eq!(rejected.state, RevisionState::Rejected);
+    assert_eq!(rejected.kept_fields.0, ["ride_model"]);
+    let current = Ride::find_or_fail(ride.record_id).await?;
+    assert_eq!(current.manufacturer_id, Some(original.record_id));
+    assert_eq!(current.ride_model_id, None);
     Ok(())
 }
