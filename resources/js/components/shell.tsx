@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { show as contributor } from '@/generated/routes/contributors';
 import { show as home } from '@/generated/routes/home';
+import { index as manufacturersIndex } from '@/generated/routes/manufacturers';
 import { index as parksIndex, new_park as newPark } from '@/generated/routes/parks';
 import { show as review } from '@/generated/routes/review';
 import { show as settings } from '@/generated/routes/settings';
@@ -71,6 +72,13 @@ export function Shell({ children }: { children: ReactNode }) {
                             <nav aria-label="Main" className="hidden gap-1 text-sm lg:flex">
                                 <Link href={parksIndex.url()} className={headerLink} aria-current={parks}>
                                     Parks
+                                </Link>
+                                <Link
+                                    href={manufacturersIndex.url()}
+                                    className={headerLink}
+                                    aria-current={current(manufacturersIndex.url())}
+                                >
+                                    Manufacturers
                                 </Link>
                                 {canEdit && (
                                     <Link href={newPark.url()} className={headerLink} aria-current={creating}>
@@ -241,6 +249,13 @@ function BottomNav({
                             </Dialog.Close>
                         </div>
                         <div className="min-h-0 flex-1 overflow-y-auto">
+                            <Link
+                                href={manufacturersIndex.url()}
+                                className={cn(touchTarget, 'flex border-b px-4 text-sm font-medium text-primary')}
+                                onClick={() => setBrowsing(false)}
+                            >
+                                Manufacturers
+                            </Link>
                             <BrowseTree onSelect={() => setBrowsing(false)} />
                         </div>
                     </Dialog.Popup>

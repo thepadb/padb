@@ -43,6 +43,9 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /contributors/{username}",
             "GET /contributors/{username}/revisions",
             "GET /health",
+            "GET /manufacturers",
+            "GET /manufacturers/{manufacturer}",
+            "GET /manufacturers/{manufacturer}/revisions",
             "GET /parks",
             "GET /parks/{park}",
             "GET /parks/{park}/revisions"
@@ -71,6 +74,9 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         .expect("component schemas");
     for expected in [
         "ContributorProfile",
+        "ManufacturerResource",
+        "ManufacturerPageResource",
+        "ManufacturerRemoved",
         "ParkResource",
         "ParkPageResource",
         "RevisionPage",

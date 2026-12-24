@@ -15,9 +15,10 @@ export const ParkStatus = {
   Relocated: 'relocated',
 } as const satisfies Record<string, ParkStatus>
 
-export type RecordType = 'park'
+export type RecordType = 'park' | 'manufacturer'
 export const RecordType = {
   Park: 'park',
+  Manufacturer: 'manufacturer',
 } as const satisfies Record<string, RecordType>
 
 export type ReviewTab = 'pending' | 'recent' | 'rejected'

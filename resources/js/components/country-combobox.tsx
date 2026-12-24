@@ -19,16 +19,18 @@ export function CountryCombobox({
     defaultValue,
     autoFocus,
     inputRef,
+    clearable,
 }: {
     name?: string;
     defaultValue?: string;
     /** Focuses it on mounting, for a field opened by a button */
     autoFocus?: boolean;
     inputRef?: React.Ref<HTMLInputElement>;
+    clearable?: boolean;
 }) {
     return (
         <Combobox items={items} name={name} defaultValue={items.find(item => item.value === defaultValue) ?? null}>
-            <ComboboxInput ref={inputRef} placeholder="Search countries" autoFocus={autoFocus} />
+            <ComboboxInput ref={inputRef} placeholder="Search countries" autoFocus={autoFocus} showClear={clearable} />
             <ComboboxContent>
                 <ComboboxEmpty>No country found.</ComboboxEmpty>
                 <ComboboxList>

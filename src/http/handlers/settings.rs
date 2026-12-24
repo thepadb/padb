@@ -13,9 +13,8 @@ use serde::Serialize;
 
 use super::accounts::{sign_in_page, signed_in_recently};
 use crate::http::resources::{DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions};
-use crate::models::User;
 use crate::models::moderation::BANNED;
-use crate::models::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX};
+use crate::models::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, RecordType, User};
 
 const DELETED_USERNAME_UUID_SUFFIX_START: usize = 24;
 
@@ -25,7 +24,7 @@ pub struct SettingsProps {
     username: Option<String>,
     passkeys: Vec<PasskeyView>,
     revisions: RevisionPage,
-    creation_pending: bool,
+    pending_creation_type: Option<RecordType>,
     revision_record: Option<String>,
     revision_state: Option<String>,
 }
@@ -187,7 +186,11 @@ pub async fn show(
         username: user.username,
         passkeys,
         revisions,
-        creation_pending: query.created.as_deref() == Some("pending"),
+        pending_creation_type: match query.created.as_deref() {
+            Some("pending") => Some(RecordType::Park),
+            Some("manufacturer") => Some(RecordType::Manufacturer),
+            _ => None,
+        },
         revision_record: filters.record.map(|record| record.to_string()),
         revision_state: filters.state,
     });
