@@ -216,6 +216,27 @@ test.describe('Rides in the browse tree', () => {
         await expect(carousel(page)).toHaveAttribute('aria-current', 'page');
     });
 
+    test('keeps an expanded Park when paging reaches it', async ({ page }) => {
+        await page.goto(`/parks/${park.id}`);
+        const gap = tree(page).getByText('⋯', { exact: true });
+        await expect(gap).toBeVisible();
+        const branch = ridesAt(page);
+        await branch.click();
+        await expect(carousel(page)).toBeVisible();
+        const loadMore = tree(page).getByRole('button', { name: 'Load more' });
+        while (true) {
+            // biome-ignore lint/performance/noAwaitInLoops: each page follows the one before it
+            if (!(await gap.isVisible())) break;
+            const count = await parkLinks(page).count();
+            await loadMore.click();
+            await expect
+                .poll(async () => !(await gap.isVisible()) || (await parkLinks(page).count()) > count)
+                .toBe(true);
+        }
+        await expect(branch).toHaveAttribute('aria-expanded', 'true');
+        await expect(carousel(page)).toBeVisible();
+    });
+
     test('renders the current Ride and its Park on a direct visit without JavaScript', async ({ browser }) => {
         const context = await browser.newContext({ javaScriptEnabled: false });
         const page = await context.newPage();

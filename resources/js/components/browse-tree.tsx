@@ -97,18 +97,20 @@ export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
         );
     };
 
+    const rows = parks.map(row);
+    if (pinned) {
+        rows.push(
+            <li key="gap" aria-hidden="true" className="px-2 text-muted-foreground">
+                ⋯
+            </li>,
+            row(pinned),
+        );
+    }
+
     return (
         <nav aria-label="Browse" className="p-3 text-sm">
             <ul aria-label="Parks" ref={list} className="space-y-px">
-                {parks.map(row)}
-                {pinned && (
-                    <>
-                        <li aria-hidden="true" className="px-2 text-muted-foreground">
-                            ⋯
-                        </li>
-                        {row(pinned)}
-                    </>
-                )}
+                {rows}
             </ul>
             {parks.length === 0 && !hasMore && <p className="px-2 py-1 text-muted-foreground">No Parks yet.</p>}
             <p role="status" className={failed ? 'px-2 py-1 text-destructive' : 'sr-only'}>
