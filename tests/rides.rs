@@ -101,6 +101,56 @@ async fn create_ride(
     latest_revision(RecordType::Ride, author).await
 }
 
+#[laravel::test]
+async fn accepting_a_ride_edit_skips_the_model_if_its_manufacturer_was_superseded(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("editor", Role::Contributor, true).await?;
+    let pending_author = contributor("new-editor", Role::Contributor, false).await?;
+    let reviewer = contributor("moderator", Role::Moderator, true).await?;
+    let (park, _) = create_park(&app, &author, "Test Park", &[]).await?;
+    let maker = create_manufacturer(&app, &author, "Model Foundry").await?;
+    let replacement = create_manufacturer(&app, &author, "Replacement Foundry").await?;
+    app.post("/ride-models")
+        .acting_as(&author)
+        .json(json!({ "name": "Compact Coaster", "manufacturer": maker.record_id }))
+        .await
+        .assert_status(302);
+    let model = latest_revision(RecordType::RideModel, &author).await?;
+    let ride = create_ride(
+        &app,
+        &author,
+        json!({ "park": park.record_id, "name": "Coaster", "category": "coaster" }),
+    )
+    .await?;
+    let details = format!("/rides/{}/details", ride.record_id);
+    app.post(&details)
+        .acting_as(&pending_author)
+        .json(json!({ "version": "0", "ride_model": model.record_id, "min_height_cm": 120 }))
+        .await
+        .assert_status(302);
+    let pending = latest_revision(RecordType::Ride, &pending_author).await?;
+    assert_eq!(pending.state, RevisionState::Pending);
+    app.post(&details)
+        .acting_as(&author)
+        .json(json!({ "version": "0", "manufacturer": replacement.record_id }))
+        .await
+        .assert_status(302);
+
+    app.post(format!("/revisions/{}/accept", pending.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review");
+    let accepted = Revision::find_or_fail(pending.id).await?;
+    assert_eq!(accepted.state, RevisionState::Accepted);
+    assert_eq!(accepted.superseded_fields.0, ["manufacturer", "ride_model"]);
+    let current = Ride::find_or_fail(ride.record_id).await?;
+    assert_eq!(current.manufacturer_id, Some(replacement.record_id));
+    assert_eq!(current.ride_model_id, None);
+    assert_eq!(current.min_height_cm, Some(120));
+    Ok(())
+}
+
 async fn create_manufacturer(
     app: &Application,
     author: &User,

@@ -971,8 +971,9 @@ impl LockedRecord for LockedRide {
             if let Some(id) = plan.ride_model.unwrap_or(before_ride_model) {
                 let model = lock_reference(id).await?;
                 let manufacturer = plan.manufacturer.unwrap_or(before_manufacturer);
-                let valid =
-                    model.is_some_and(|record| manufacturer == Some(record.manufacturer_id));
+                let valid = model
+                    .as_ref()
+                    .is_some_and(|record| manufacturer == Some(record.manufacturer_id));
                 if !valid {
                     if direction == Direction::Undo {
                         if plan.ride_model.take().is_some() {
@@ -981,6 +982,12 @@ impl LockedRecord for LockedRide {
                         if plan.manufacturer.take().is_some() {
                             plan.skipped.push("manufacturer".to_owned());
                         }
+                    } else if model.is_some()
+                        && plan.manufacturer.is_none()
+                        && plan.ride_model == Some(Some(id))
+                    {
+                        plan.ride_model = None;
+                        plan.skipped.push("ride_model".to_owned());
                     } else {
                         invalid!(ride_model => "Choose an existing Ride Model belonging to this Ride’s Manufacturer.");
                     }
