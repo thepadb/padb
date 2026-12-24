@@ -1,6 +1,6 @@
 // Ride form fields and inline details editor. See ADR 0004 and docs/agents/design.md.
 import { Form } from '@base-ui/react/form';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Pencil } from '@/components/park-editors';
 import { SaveButtons } from '@/components/save-buttons';
 import { EmptyNote, Facts } from '@/components/sheet';
@@ -53,12 +53,14 @@ export function AreaSelect({
     onValueChange,
     name,
     defaultValue,
+    triggerRef,
 }: {
     areas: ReadonlyArray<AreaResource>;
     value?: string | null;
     onValueChange?: (value: string | null) => void;
     name?: string;
     defaultValue?: string | null;
+    triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
     const items = [
         { value: NONE_AREA, label: 'No Area' },
@@ -73,7 +75,7 @@ export function AreaSelect({
             onValueChange={next => onValueChange?.(next === NONE_AREA ? null : next)}
             name={name}
         >
-            <SelectTrigger>
+            <SelectTrigger ref={triggerRef}>
                 <SelectValue placeholder="No Area" />
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>
@@ -113,6 +115,8 @@ export function RideDetailsEditor({
     const [maxHeight, setMaxHeight] = useState(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
     const [baseVersion, setBaseVersion] = useState(version);
     const editButton = useRef<HTMLButtonElement>(null);
+    const areaTrigger = useRef<HTMLButtonElement>(null);
+    const minHeightInput = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
         if (!data) return;
@@ -150,6 +154,7 @@ export function RideDetailsEditor({
                 setMaxHeight(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
                 setBaseVersion(version);
                 setEditing(true);
+                requestAnimationFrame(() => (areas.length > 0 ? areaTrigger.current : minHeightInput.current)?.focus());
             });
     };
 
@@ -212,7 +217,7 @@ export function RideDetailsEditor({
                 {areas.length > 0 && (
                     <Field name="area">
                         <FieldLabel>Area</FieldLabel>
-                        <AreaSelect areas={areas} value={areaId} onValueChange={setAreaId} />
+                        <AreaSelect areas={areas} value={areaId} onValueChange={setAreaId} triggerRef={areaTrigger} />
                         <FieldError />
                     </Field>
                 )}
@@ -220,6 +225,7 @@ export function RideDetailsEditor({
                     <Field name="min_height_cm">
                         <FieldLabel>Minimum height (cm)</FieldLabel>
                         <Input
+                            ref={minHeightInput}
                             type="number"
                             inputMode="numeric"
                             min={1}
