@@ -631,6 +631,23 @@ async fn area_changes(
 }
 
 async fn write_areas(park_id: Uuid, changes: AreasChange) -> laravel::Result<()> {
+    if !changes.removed.is_empty() {
+        let removed_ids: Vec<Uuid> = changes.removed.iter().map(|area| area.id).collect();
+        let blocking = crate::models::Ride::query()
+            .filter(crate::models::Ride::area_id.is_in(removed_ids))
+            .order_by(crate::models::Ride::name)
+            .get()
+            .await?;
+        if !blocking.is_empty() {
+            let names: Vec<&str> = blocking.iter().map(|ride| ride.name.as_str()).collect();
+            invalid!(
+                areas => format!(
+                    "Move or remove these Rides before removing their Area: {}.",
+                    names.join(", ")
+                )
+            );
+        }
+    }
     for area in changes.removed {
         Area::query().filter(Area::id.eq(area.id)).delete().await?;
     }
