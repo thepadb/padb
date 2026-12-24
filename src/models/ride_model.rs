@@ -793,9 +793,14 @@ fn plan_revision(
         was_skipped,
     );
     // See ADR 0005. Do not move away from Coaster if a later Revision keeps any stats.
-    if !target_is_coaster && !coaster.is_empty() {
+    let (coaster, coaster_skipped) = if !target_is_coaster && !coaster.is_empty() {
         category = None;
-    }
+        changes
+            .coaster
+            .plan(before_coaster, false, undo, |_| false, was_skipped)
+    } else {
+        (coaster, coaster_skipped)
+    };
     let skipped = [
         ("name", changes.name.is_some(), name.is_some()),
         ("category", changes.category.is_some(), category.is_some()),

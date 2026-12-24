@@ -113,6 +113,51 @@ async fn coaster_ride_model_stats_clear_on_category_change_and_return_on_rejecti
 }
 
 #[laravel::test]
+async fn blocked_ride_model_reclassification_preserves_all_coaster_stats(
+    app: Application,
+) -> laravel::Result<()> {
+    let pending = contributor("pending_reclassification", Role::Contributor, false).await?;
+    let reviewer = contributor("reclassification_reviewer", Role::Moderator, true).await?;
+    let maker = manufacturer(&app, &reviewer, "Foundry").await?.record_id;
+    app.post("/ride-models")
+        .acting_as(&reviewer)
+        .json(json!({"name": "Coaster Model", "manufacturer": maker, "category": "coaster", "coaster": {"height_m": 61.3, "launched": false}}))
+        .await
+        .assert_status(302);
+    let id = latest(RecordType::RideModel).await?.record_id;
+    let details = format!("/ride-models/{id}/details");
+    app.post(&details)
+        .acting_as(&pending)
+        .json(json!({"version": "0", "category": "flat"}))
+        .await
+        .assert_status(302);
+    let reclassification = latest(RecordType::RideModel).await?;
+    app.post(&details)
+        .acting_as(&reviewer)
+        .json(json!({"version": "0", "category": "coaster", "coaster": {"height_m": 70.5, "launched": false}}))
+        .await
+        .assert_status(302);
+
+    app.post(format!("/revisions/{}/accept", reclassification.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_status(302);
+
+    app.get(format!("/api/v1/ride-models/{id}"))
+        .await
+        .assert_ok()
+        .assert_json_path("category", "coaster")
+        .assert_json_path("coaster.height_m", 70.5)
+        .assert_json_path("coaster.launched", false);
+    let revision = Revision::find_or_fail(reclassification.id).await?;
+    assert_eq!(
+        revision.superseded_fields.0,
+        ["category", "height_m", "launched"]
+    );
+    Ok(())
+}
+
+#[laravel::test]
 async fn published_ride_models_have_editable_stats_and_name_history_and_can_be_filtered(
     app: Application,
 ) -> laravel::Result<()> {
