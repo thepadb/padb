@@ -2,19 +2,27 @@
 import { Form } from '@base-ui/react/form';
 import { Link } from '@inertiajs/react';
 import { cn } from 'cn';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type RefObject, useEffect, useRef, useState } from 'react';
 import { CoasterStatsFields, coasterFacts } from '@/components/coaster-stats';
 import { Pencil } from '@/components/park-editors';
 import { SaveButtons } from '@/components/save-buttons';
 import { EmptyNote, Facts } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate, useTermsSubmission } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { AreaResource, Category, ManufacturerRefResource, RideModelOption, RideResource } from '@/generated/types';
 import { manufacturerUrl } from '@/lib/manufacturer';
-import { categories, categoryName, categoryNames, coasterDraft, copyRideModelStats, formatHeightCm } from '@/lib/ride';
+import {
+    categories,
+    categoryName,
+    categoryNames,
+    coasterDraft,
+    copyRideModelStats,
+    formatHeightCm,
+    rideUrl,
+} from '@/lib/ride';
 import { rideModelUrl } from '@/lib/ride-model';
 
 const categoryItems = categories.map(value => ({ value, label: categoryNames[value] }));
@@ -113,6 +121,20 @@ export function RideModelField({
     );
 }
 
+// See ADR 0004.
+export function RelocatedFromField(props: Pick<ComponentProps<typeof Input>, 'defaultValue' | 'value' | 'onChange'>) {
+    return (
+        <Field name="relocated_from">
+            <FieldLabel>Relocated from</FieldLabel>
+            <Input name="relocated_from" {...props} />
+            <FieldDescription>
+                Paste the earlier Ride’s page link. Leave blank if this Ride was not relocated.
+            </FieldDescription>
+            <FieldError />
+        </Field>
+    );
+}
+
 export function RideDetailsEditor({
     action,
     ride,
@@ -139,6 +161,7 @@ export function RideDetailsEditor({
     const [areaId, setAreaId] = useState<string | null>(ride.area?.id ?? null);
     const [manufacturerId, setManufacturerId] = useState<string | null>(ride.manufacturer?.id ?? null);
     const [modelId, setModelId] = useState<string | null>(ride.ride_model?.id ?? null);
+    const [relocatedFrom, setRelocatedFrom] = useState(ride.relocated_from?.id ?? '');
     const [minHeight, setMinHeight] = useState(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
     const [maxHeight, setMaxHeight] = useState(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
     const [coaster, setCoaster] = useState(() => coasterDraft(ride.coaster));
@@ -153,6 +176,7 @@ export function RideDetailsEditor({
         setAreaId(draftText(data, 'area') || null);
         setManufacturerId(draftText(data, 'manufacturer') || null);
         setModelId(draftText(data, 'ride_model') || null);
+        setRelocatedFrom(draftText(data, 'relocated_from') ?? '');
         setMinHeight(draftText(data, 'min_height_cm') ?? '');
         setMaxHeight(draftText(data, 'max_height_cm') ?? '');
         setCoaster(coasterDraft(undefined, draftText(data, 'coaster')));
@@ -165,6 +189,7 @@ export function RideDetailsEditor({
             setAreaId(ride.area?.id ?? null);
             setManufacturerId(ride.manufacturer?.id ?? null);
             setModelId(ride.ride_model?.id ?? null);
+            setRelocatedFrom(ride.relocated_from?.id ?? '');
             setMinHeight(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
             setMaxHeight(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
             setBaseVersion(version);
@@ -174,6 +199,7 @@ export function RideDetailsEditor({
         ride.area?.id,
         ride.manufacturer?.id,
         ride.ride_model?.id,
+        ride.relocated_from?.id,
         ride.min_height_cm,
         ride.max_height_cm,
         version,
@@ -194,6 +220,7 @@ export function RideDetailsEditor({
                 setAreaId(ride.area?.id ?? null);
                 setManufacturerId(ride.manufacturer?.id ?? null);
                 setModelId(ride.ride_model?.id ?? null);
+                setRelocatedFrom(ride.relocated_from?.id ?? '');
                 setMinHeight(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
                 setMaxHeight(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
                 setCoaster(coasterDraft(ride.coaster));
@@ -252,6 +279,26 @@ export function RideDetailsEditor({
             label: 'Maximum height',
             value: formatHeightCm(ride.max_height_cm) ?? <EmptyNote>None recorded</EmptyNote>,
         },
+        // See ADR 0004.
+        ...(
+            [
+                ['Relocated from', ride.relocated_from],
+                ['Relocated to', ride.relocated_to],
+            ] as const
+        ).flatMap(([label, linkedRide]) =>
+            linkedRide
+                ? [
+                      {
+                          label,
+                          value: (
+                              <Link href={rideUrl(linkedRide)} className={cn(textLink, touchTarget)}>
+                                  {linkedRide.name}
+                              </Link>
+                          ),
+                      },
+                  ]
+                : [],
+        ),
         // See ADR 0005.
         ...(ride.category === 'coaster' ? coasterFacts(ride.coaster) : []),
     ];
@@ -282,6 +329,7 @@ export function RideDetailsEditor({
                                 area: areaId ?? '',
                                 manufacturer: manufacturerId ?? '',
                                 ride_model: modelId ?? '',
+                                relocated_from: relocatedFrom,
                                 min_height_cm: minHeight.trim(),
                                 max_height_cm: maxHeight.trim(),
                                 ...(ride.category === 'coaster' ? { coaster: JSON.stringify(coaster) } : {}),
@@ -336,6 +384,7 @@ export function RideDetailsEditor({
                     value={modelId}
                     onValueChange={selectModel}
                 />
+                <RelocatedFromField value={relocatedFrom} onChange={event => setRelocatedFrom(event.target.value)} />
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field name="min_height_cm">
                         <FieldLabel>Minimum height (cm)</FieldLabel>

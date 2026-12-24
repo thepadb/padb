@@ -337,6 +337,14 @@ export type RideParkResource = {
   name: string
 }
 
+/** A Ride as referenced by a Relocation. */
+export type RideRefResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name of the Ride. */
+  name: string
+}
+
 export type RideRemovedProps = {
   id: string
   removed_at: string
@@ -357,6 +365,10 @@ export type RideResource = {
   manufacturer: ManufacturerRefResource | null
   /** The Ride Model, or null if not recorded. */
   ride_model: RideModelRefResource | null
+  /** The earlier Ride at its old Park, or null if not recorded. */
+  relocated_from: RideRefResource | null
+  /** The new Ride at its new Park, or null if no Ride names this one as its source. */
+  relocated_to: RideRefResource | null
   /** Broad Category of the Ride. */
   category: Category
   /** Minimum rider height in centimetres, or null if none or unknown. */

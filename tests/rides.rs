@@ -165,6 +165,171 @@ async fn create_manufacturer(
 }
 
 #[laravel::test]
+async fn relocation_is_reviewed_without_changing_the_old_ride(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("relocation_author", Role::Contributor, true).await?;
+    let newcomer = contributor("relocation_newcomer", Role::Contributor, false).await?;
+    let reviewer = contributor("relocation_reviewer", Role::Moderator, true).await?;
+    let (old_park, _) = create_park(&app, &author, "Old Park", &[]).await?;
+    let (new_park, _) = create_park(&app, &author, "New Park", &[]).await?;
+    let old = create_ride(
+        &app,
+        &author,
+        json!({"park": old_park.record_id, "name": "Old Coaster", "category": "coaster", "status": "operating", "began": "1980"}),
+    )
+    .await?;
+    let old_id = old.record_id;
+    let old_api = format!("/api/v1/rides/{old_id}");
+    let before = app.get(&old_api).await.json();
+    assert_eq!(before.get("relocated_to"), Some(&Value::Null));
+    let proposed = create_ride(
+        &app,
+        &newcomer,
+        json!({"park": new_park.record_id, "name": "New Coaster", "category": "coaster", "relocated_from": old_id}),
+    )
+    .await?;
+    let new_id = proposed.record_id;
+    assert_eq!(
+        proposed.changes.0["relocated_from"]["to"],
+        json!({"id": old_id, "name": "Old Coaster"})
+    );
+    let new_api = format!("/api/v1/rides/{new_id}");
+    app.get(&new_api).await.assert_status(404);
+    app.get(&old_api)
+        .await
+        .assert_json_path("relocated_to", Value::Null);
+
+    app.post(format!("/revisions/{}/accept", proposed.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review");
+    app.get(&old_api)
+        .await
+        .assert_ok()
+        .assert_json_path("relocated_to", json!({"id": new_id, "name": "New Coaster"}))
+        .assert_json_path("status_history", before["status_history"].clone());
+    app.get(&new_api)
+        .await
+        .assert_ok()
+        .assert_json_path(
+            "relocated_from",
+            json!({"id": old_id, "name": "Old Coaster"}),
+        )
+        .assert_json_path("park.id", json!(new_park.record_id));
+
+    let response = app
+        .post(format!("/revisions/{}/reject", old.id))
+        .acting_as(&reviewer)
+        .form([("reason", "still referenced")])
+        .await;
+    assert!(
+        assert_field_error(response.session("errors"), None, "revision").contains("New Coaster")
+    );
+
+    app.post(format!("/rides/{new_id}/details"))
+        .acting_as(&author)
+        .json(json!({"version": "0", "relocated_from": null}))
+        .await
+        .assert_status(302);
+    let correction = latest_revision(RecordType::Ride, &author).await?;
+    app.get(&old_api)
+        .await
+        .assert_json_path("relocated_to", Value::Null);
+    app.post(format!("/revisions/{}/reject", correction.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    app.get(&new_api)
+        .await
+        .assert_json_path("relocated_from.id", json!(old_id));
+    app.post(format!("/revisions/{}/reject", proposed.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    app.get(&old_api)
+        .await
+        .assert_ok()
+        .assert_json_path("relocated_to", Value::Null)
+        .assert_json_path("status_history", before["status_history"].clone());
+    Ok(())
+}
+
+#[laravel::test]
+async fn ride_refuses_an_unavailable_relocation_source(app: Application) -> laravel::Result<()> {
+    let author = contributor("invalid_relocation_author", Role::Contributor, true).await?;
+    let newcomer = contributor("invalid_relocation_newcomer", Role::Contributor, false).await?;
+    let reviewer = contributor("invalid_relocation_reviewer", Role::Moderator, true).await?;
+    let (old_park, _) = create_park(&app, &author, "Old Park", &[]).await?;
+    let (new_park, _) = create_park(&app, &author, "New Park", &[]).await?;
+    let old_park = old_park.record_id;
+    let new_park = new_park.record_id;
+    let pending = create_ride(
+        &app,
+        &newcomer,
+        json!({"park": old_park, "name": "Pending", "category": "flat"}),
+    )
+    .await?;
+    let removed = create_ride(
+        &app,
+        &author,
+        json!({"park": old_park, "name": "Removed", "category": "flat"}),
+    )
+    .await?;
+    let old = create_ride(
+        &app,
+        &author,
+        json!({"park": old_park, "name": "Original", "category": "flat"}),
+    )
+    .await?;
+    let proposal = create_ride(
+        &app, &newcomer,
+        json!({"park": new_park, "name": "Pending Relocation", "category": "flat", "relocated_from": old.record_id}),
+    ).await?;
+    let destination = create_ride(
+        &app, &author,
+        json!({"park": new_park, "name": "Relocated", "category": "flat", "relocated_from": old.record_id}),
+    ).await?;
+    app.post(format!("/revisions/{}/reject", removed.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    for source in [uuid7(), pending.record_id, removed.record_id, old.record_id] {
+        let response = app.post("/rides").acting_as(&author)
+            .json(json!({"park": new_park, "name": "Invalid", "category": "flat", "relocated_from": source}))
+            .await;
+        assert_field_error(
+            response.session("errors"),
+            Some(response.json()),
+            "relocated_from",
+        );
+    }
+    let response = app
+        .post(format!("/rides/{}/details", destination.record_id))
+        .acting_as(&author)
+        .json(json!({"version": "0", "relocated_from": destination.record_id}))
+        .await;
+    assert_field_error(
+        response.session("errors"),
+        Some(response.json()),
+        "relocated_from",
+    );
+    let response = app
+        .post(format!("/revisions/{}/accept", proposal.id))
+        .acting_as(&reviewer)
+        .form([("unused", "")])
+        .await;
+    assert_field_error(response.session("errors"), None, "relocated_from");
+    app.get(format!("/api/v1/rides/{}", proposal.record_id))
+        .await
+        .assert_status(404);
+    app.get(format!("/api/v1/rides/{}", old.record_id))
+        .await
+        .assert_json_path("relocated_to.id", json!(destination.record_id));
+    Ok(())
+}
+
+#[laravel::test]
 async fn coaster_ride_stats_are_optional_and_reviewed_independently(
     app: Application,
 ) -> laravel::Result<()> {

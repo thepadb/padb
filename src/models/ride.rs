@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::http::resources::manufacturer::manufacturer_names;
-use crate::http::resources::ride::RideResource;
+use crate::http::resources::ride::{RideRelocations, RideResource, load_relocations};
 use crate::http::resources::ride_model::ride_model_names;
 use crate::models::{
     Area, DatePrecision, Manufacturer, Park, ParkStatus, PartialDate, StatusHistoryEntry, User,
@@ -50,6 +50,7 @@ pub struct Ride {
     pub area_id: Option<Uuid>,
     pub manufacturer_id: Option<Uuid>,
     pub ride_model_id: Option<Uuid>,
+    pub relocated_from: Option<Uuid>,
     pub name: String,
     pub category: Category,
     pub min_height_cm: Option<i32>,
@@ -170,6 +171,8 @@ struct RideChanges {
     #[serde(skip_serializing_if = "Option::is_none")]
     ride_model: Option<FieldChange<NamedRef>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    relocated_from: Option<FieldChange<NamedRef>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     min_height_cm: Option<FieldChange<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_height_cm: Option<FieldChange<i32>>,
@@ -212,6 +215,7 @@ impl RideChanges {
             && self.area.is_none()
             && self.manufacturer.is_none()
             && self.ride_model.is_none()
+            && self.relocated_from.is_none()
             && self.min_height_cm.is_none()
             && self.max_height_cm.is_none()
             && self.coaster.is_empty()
@@ -226,6 +230,7 @@ pub enum RideSave {
         area_id: Option<Uuid>,
         manufacturer_id: Option<Uuid>,
         ride_model_id: Option<Uuid>,
+        relocated_from: Option<Uuid>,
         category: Category,
         names: Vec<NameHistoryEntry>,
         statuses: Vec<StatusHistoryEntry>,
@@ -245,6 +250,7 @@ pub enum RideSave {
         area_id: Option<Option<Uuid>>,
         manufacturer_id: Option<Option<Uuid>>,
         ride_model_id: Option<Option<Uuid>>,
+        relocated_from: Option<Option<Uuid>>,
         min_height_cm: Option<Option<i32>>,
         max_height_cm: Option<Option<i32>>,
         coaster: Option<CoasterStats>,
@@ -287,6 +293,7 @@ struct WriteRide {
     area_id: Option<Uuid>,
     manufacturer_id: Option<Uuid>,
     ride_model_id: Option<Uuid>,
+    relocated_from: Option<Uuid>,
     name: String,
     category: Category,
     min_height_cm: Option<i32>,
@@ -347,6 +354,7 @@ impl Ride {
             let before_area = ride.as_ref().and_then(|record| record.area_id);
             let before_manufacturer = ride.as_ref().and_then(|record| record.manufacturer_id);
             let before_ride_model = ride.as_ref().and_then(|record| record.ride_model_id);
+            let before_relocated_from = ride.as_ref().and_then(|record| record.relocated_from);
             let before_min_height = ride.as_ref().and_then(|record| record.min_height_cm);
             let before_max_height = ride.as_ref().and_then(|record| record.max_height_cm);
             let coaster_input = match &edit {
@@ -369,6 +377,13 @@ impl Ride {
                     ride_model_id.unwrap_or(before_ride_model)
                 }
                 _ => before_ride_model,
+            };
+            let relocated_from = match &edit {
+                RideSave::Create { relocated_from, .. } => *relocated_from,
+                RideSave::Details { relocated_from, .. } => {
+                    relocated_from.unwrap_or(before_relocated_from)
+                }
+                _ => before_relocated_from,
             };
             let (park_id, area_id, category, names, statuses, min_height_cm, max_height_cm) =
                 match (edit, ride.as_ref()) {
@@ -624,6 +639,27 @@ impl Ride {
             } else {
                 None
             };
+            let relocation = if before_relocated_from != relocated_from {
+                let to = if let Some(source) = relocated_from {
+                    let Some(record) = lock_relocation_source(id, source).await? else {
+                        invalid!(relocated_from => RELOCATION_SOURCE_ERROR);
+                    };
+                    Some(record)
+                } else {
+                    None
+                };
+                let from = if let Some(source) = before_relocated_from {
+                    Ride::find(source).await?.map(|record| NamedRef {
+                        id: record.id,
+                        name: record.name,
+                    })
+                } else {
+                    None
+                };
+                Some(FieldChange { from, to })
+            } else {
+                None
+            };
             let changes = RideChanges {
                 name: FieldChange::between(before_name, &name),
                 park: park_ref.map(|to| FieldChange {
@@ -641,6 +677,7 @@ impl Ride {
                 },
                 manufacturer,
                 ride_model,
+                relocated_from: relocation,
                 min_height_cm: optional_change(before_min_height, min_height_cm),
                 max_height_cm: optional_change(before_max_height, max_height_cm),
                 coaster: CoasterChanges::between(before.coaster, coaster),
@@ -673,6 +710,7 @@ impl Ride {
                     area_id,
                     manufacturer_id,
                     ride_model_id,
+                    relocated_from,
                     name,
                     category,
                     min_height_cm,
@@ -695,6 +733,7 @@ impl Ride {
             area_id,
             manufacturer_id,
             ride_model_id,
+            relocated_from,
             name,
             category,
             min_height_cm,
@@ -709,6 +748,7 @@ impl Ride {
                 area_id,
                 manufacturer_id,
                 ride_model_id,
+                relocated_from,
                 name,
                 min_height_cm,
                 max_height_cm,
@@ -723,6 +763,7 @@ impl Ride {
                 area_id,
                 manufacturer_id,
                 ride_model_id,
+                relocated_from,
                 name,
                 category,
                 min_height_cm,
@@ -789,6 +830,32 @@ async fn lock_manufacturer(id: Uuid) -> laravel::Result<Option<Manufacturer>> {
         .await
 }
 
+const RELOCATION_SOURCE_ERROR: &str =
+    "Choose an existing Ride other than this one that has not already relocated.";
+
+// See ADR 0004.
+async fn lock_relocation_source(ride: Uuid, source: Uuid) -> laravel::Result<Option<NamedRef>> {
+    if ride == source {
+        return Ok(None);
+    }
+    let Some(record) = lock_row(source).await? else {
+        return Ok(None);
+    };
+    if Ride::query()
+        .filter(Ride::relocated_from.eq(source))
+        .filter(Ride::id.ne(ride))
+        .first()
+        .await?
+        .is_some()
+    {
+        return Ok(None);
+    }
+    Ok(Some(NamedRef {
+        id: source,
+        name: record.name,
+    }))
+}
+
 pub(super) struct RideRevisionRecord;
 
 struct LockedRide(Option<Ride>);
@@ -800,6 +867,7 @@ struct CurrentRide {
     manufacturer_name: Option<String>,
     ride_model_name: Option<String>,
     details: RideDetails,
+    relocations: RideRelocations,
 }
 
 // See ADR 0012.
@@ -829,6 +897,17 @@ impl RevisionRecord for RideRevisionRecord {
 
     fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
         Box::pin(async move {
+            // See ADR 0004.
+            if let Some(destination) = Ride::query()
+                .filter(Ride::relocated_from.eq(id))
+                .first()
+                .await?
+            {
+                invalid!(revision => format!(
+                    "{} still names this Ride as its Relocation source. Change or clear its Relocated from field first.",
+                    destination.name
+                ));
+            }
             Ride::query().filter(Ride::id.eq(id)).delete().await?;
             Ok(())
         })
@@ -865,6 +944,7 @@ impl RevisionRecord for RideRevisionRecord {
                 ride_model_names(rides.iter().filter_map(|ride| ride.ride_model_id).collect())
                     .await?;
             let mut details = RideDetails::load(ride_ids).await?;
+            let mut relocations = load_relocations(&rides).await?;
             let parks: HashMap<_, _> = Park::query()
                 .find_many(park_ids)
                 .await?
@@ -901,6 +981,7 @@ impl RevisionRecord for RideRevisionRecord {
                             manufacturer_name,
                             ride_model_name,
                             details,
+                            relocations: relocations.remove(&id).unwrap_or_default(),
                         }) as Box<dyn CurrentRecord>,
                     )
                 })
@@ -937,6 +1018,7 @@ impl CurrentRecord for CurrentRide {
             self.manufacturer_name.as_deref(),
             self.ride_model_name.as_deref(),
             &self.details,
+            &self.relocations,
         ))?)
     }
 
@@ -1035,6 +1117,16 @@ impl LockedRecord for LockedRide {
                     invalid!(manufacturer => "Choose an existing Manufacturer.");
                 }
             }
+            if let Some(Some(source)) = plan.relocated_from
+                && lock_relocation_source(id, source).await?.is_none()
+            {
+                if direction == Direction::Undo {
+                    plan.relocated_from = None;
+                    plan.skipped.push("relocated_from".to_owned());
+                } else {
+                    invalid!(relocated_from => RELOCATION_SOURCE_ERROR);
+                }
+            }
             if plan.has_writes() {
                 let name = plan
                     .name
@@ -1053,6 +1145,9 @@ impl LockedRecord for LockedRide {
                     .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.area_id));
                 let manufacturer_id = plan.manufacturer.unwrap_or(before_manufacturer);
                 let ride_model_id = plan.ride_model.unwrap_or(before_ride_model);
+                let relocated_from = plan
+                    .relocated_from
+                    .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.relocated_from));
                 let min_height_cm = plan
                     .min_height_cm
                     .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.min_height_cm));
@@ -1078,6 +1173,7 @@ impl LockedRecord for LockedRide {
                     area_id,
                     manufacturer_id,
                     ride_model_id,
+                    relocated_from,
                     name,
                     category,
                     min_height_cm,
@@ -1100,6 +1196,7 @@ struct RevisionPlan {
     area: Option<Option<Uuid>>,
     manufacturer: Option<Option<Uuid>>,
     ride_model: Option<Option<Uuid>>,
+    relocated_from: Option<Option<Uuid>>,
     min_height_cm: Option<Option<i32>>,
     max_height_cm: Option<Option<i32>>,
     coaster: CoasterStats,
@@ -1117,6 +1214,7 @@ impl RevisionPlan {
             || self.area.is_some()
             || self.manufacturer.is_some()
             || self.ride_model.is_some()
+            || self.relocated_from.is_some()
             || self.min_height_cm.is_some()
             || self.max_height_cm.is_some()
             || self.coaster_changed
@@ -1234,6 +1332,18 @@ fn plan_revision(
             ride.and_then(|record| record.ride_model_id.as_ref()),
         )
     });
+    let relocated_from = changes.relocated_from.as_ref().and_then(|change| {
+        let id_change = FieldChange {
+            from: change.from.as_ref().map(|entry| entry.id),
+            to: change.to.as_ref().map(|entry| entry.id),
+        };
+        value(
+            eligible("relocated_from"),
+            undo,
+            &id_change,
+            ride.and_then(|record| record.relocated_from.as_ref()),
+        )
+    });
     let mut min_height_cm = changes.min_height_cm.as_ref().and_then(|change| {
         value(
             eligible("min_height_cm"),
@@ -1319,6 +1429,11 @@ fn plan_revision(
             min_height_cm.is_some(),
         ),
         (
+            "relocated_from",
+            changes.relocated_from.is_some(),
+            relocated_from.is_some(),
+        ),
+        (
             "max_height_cm",
             changes.max_height_cm.is_some(),
             max_height_cm.is_some(),
@@ -1347,6 +1462,7 @@ fn plan_revision(
         area,
         manufacturer,
         ride_model,
+        relocated_from,
         min_height_cm,
         max_height_cm,
         coaster,

@@ -95,6 +95,54 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
     await expectAccessible(page);
 });
 
+test('a Retheme stays on the same Ride and a Relocation links both Ride sheets', async ({ page }) => {
+    await signInContributor(page, 'trusted_contributor');
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const original = `Timber Run ${suffix}`;
+    const rethemed = `${original} Reborn`;
+    const relocated = `Ridge Racer ${suffix}`;
+    await createParkWithAreas(page, `Cedar Valley ${suffix}`, []);
+    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    const newRide = sheet(page).getByRole('form', { name: 'New Ride' });
+    await newRide.getByLabel('Name', { exact: true }).fill(original);
+    await newRide.getByRole('combobox', { name: 'Category' }).click();
+    await page.getByRole('option', { name: 'Flat Ride', exact: true }).click();
+    await newRide.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(original);
+    const oldRideUrl = page.url();
+
+    const history = section(page, 'Name History');
+    await history.getByRole('button', { name: 'Edit Name History' }).click();
+    const historyForm = history.getByRole('form', { name: 'Edit the Name History' });
+    await historyForm.getByRole('button', { name: 'Add an entry' }).click();
+    await historyForm.getByRole('textbox', { name: 'Name', exact: true }).last().fill(rethemed);
+    await expectAccessible(page);
+    await historyForm.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(rethemed);
+    await expect(page).toHaveURL(oldRideUrl);
+    await expect(history.getByText(original, { exact: true })).toBeVisible();
+    await expect(history.getByText(rethemed, { exact: true })).toBeVisible();
+
+    await createParkWithAreas(page, `Silver Ridge ${suffix}`, []);
+    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    await newRide.getByLabel('Name', { exact: true }).fill(relocated);
+    await newRide.getByRole('combobox', { name: 'Category' }).click();
+    await page.getByRole('option', { name: 'Flat Ride', exact: true }).click();
+    await newRide.getByLabel('Relocated from').fill(oldRideUrl);
+    await expectAccessible(page);
+    await newRide.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(relocated);
+    await expectAccessible(page);
+    const details = section(page, 'Details');
+    await expect(details.getByText('Relocated from', { exact: true })).toBeVisible();
+    await details.getByRole('link', { name: rethemed, exact: true }).click();
+    await expect(heading(page)).toHaveText(rethemed);
+    await expect(details.getByText('Relocated to', { exact: true })).toBeVisible();
+    await expectAccessible(page);
+    await details.getByRole('link', { name: relocated, exact: true }).click();
+    await expect(heading(page)).toHaveText(relocated);
+});
+
 test('a Flat Ride has no Coaster stats on its form or sheet', async ({ page }) => {
     await signInContributor(page, 'trusted_contributor');
     await createParkWithAreas(page, `Flat Ride Park ${crypto.randomUUID().slice(0, 8)}`, []);

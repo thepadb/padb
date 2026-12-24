@@ -46,6 +46,7 @@ type RidePayload = Partial<Record<keyof typeof coasterFields, Change<number | bo
     area?: Change<{ id: string; name: string }>;
     manufacturer?: Change<{ id: string; name: string }>;
     ride_model?: Change<{ id: string; name: string }>;
+    relocated_from?: Change<{ id: string; name: string }>;
     min_height_cm?: Change<number>;
     max_height_cm?: Change<number>;
     status_history?: History<StatusHistoryEntryResource>;
@@ -69,6 +70,7 @@ const rideFieldNames = {
     area: 'Area',
     manufacturer: 'Manufacturer',
     ride_model: 'Ride Model',
+    relocated_from: 'Relocated from',
     min_height_cm: 'Minimum height',
     max_height_cm: 'Maximum height',
     ...coasterFields,
@@ -244,6 +246,18 @@ function rideFields(payload: unknown, ride: RideResource | RideModelResource | n
                 },
             ],
             current: ride && 'ride_model' in ride ? (ride.ride_model?.name ?? null) : null,
+        });
+    if (changes.relocated_from)
+        fields.push({
+            key: 'relocated_from',
+            rows: [
+                {
+                    key: 'relocated_from',
+                    before: changes.relocated_from.from?.name ?? null,
+                    proposed: changes.relocated_from.to?.name ?? null,
+                },
+            ],
+            current: ride && 'relocated_from' in ride ? (ride.relocated_from?.name ?? null) : null,
         });
     if (changes.min_height_cm)
         fields.push({
