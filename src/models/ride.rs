@@ -779,14 +779,12 @@ impl CurrentRecord for CurrentRide {
     }
 
     fn preview(&self, revision: &Revision, since: &[String]) -> laravel::Result<Vec<String>> {
-        Ok(plan_revision(
-            revision,
-            Some(&self.ride),
-            &self.details,
-            since,
-            Direction::Apply,
-        )?
-        .skipped)
+        let direction = if revision.accepted_at.is_some() {
+            Direction::Undo
+        } else {
+            Direction::Apply
+        };
+        Ok(plan_revision(revision, Some(&self.ride), &self.details, since, direction)?.skipped)
     }
 }
 
