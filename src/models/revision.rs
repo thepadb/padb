@@ -14,12 +14,14 @@ use serde_json::{Map, Value};
 use super::PartialDate;
 use super::manufacturer::ManufacturerRevisionRecord;
 use super::park::ParkRevisionRecord;
+use super::ride::RideRevisionRecord;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RecordType {
     Park,
     Manufacturer,
+    Ride,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -121,6 +123,7 @@ impl RecordType {
         match self {
             Self::Park => &ParkRevisionRecord,
             Self::Manufacturer => &ManufacturerRevisionRecord,
+            Self::Ride => &RideRevisionRecord,
         }
     }
 

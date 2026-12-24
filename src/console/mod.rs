@@ -7,6 +7,7 @@ mod manufacturers;
 mod migrate_isolated;
 mod moderation;
 mod parks;
+mod rides;
 mod seed_parks;
 
 pub fn run(app: Application) -> ExitCode {

@@ -247,8 +247,13 @@ function ReviewCard({
                         onRejected(String(data.reason ?? '').trim());
                     }}
                 >
-                    {({ processing }) => (
+                    {({ errors, processing }) => (
                         <>
+                            {errors.revision && (
+                                <p role="alert" className="text-sm text-destructive">
+                                    {errors.revision}
+                                </p>
+                            )}
                             <Field name="reason">
                                 <FieldLabel>Reason</FieldLabel>
                                 {/* Base UI's control, so the Field labels it and links its error */}

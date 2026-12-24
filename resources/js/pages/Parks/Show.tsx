@@ -10,18 +10,21 @@ import {
 } from '@/components/park-editors';
 import { ParkAreas, ParkNameHistory, ParkStatusHistory } from '@/components/park-list-editors';
 import { ParkRevisions } from '@/components/park-revisions';
-import { Breadcrumbs, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
+import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section, StatusName } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
-import { textLink, touchTarget } from '@/components/text';
+import { quietNote, textLink, touchTarget } from '@/components/text';
+import { buttonVariants } from '@/components/ui/button';
 import { change_country, change_name, change_status, index as parksIndex } from '@/generated/routes/parks';
+import { new_ride } from '@/generated/routes/rides';
 import type { ParkShowProps, SharedProps } from '@/generated/types';
+import { categoryName, groupRidesByArea, rideUrl } from '@/lib/ride';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
 // Every block but the placeholder sits in the first column; from xl the placeholder moves beside them.
 const firstColumn = 'xl:col-start-1';
 
-export default function ParkShow({ park, version, revisions, pending_revisions: pending }: ParkShowProps) {
+export default function ParkShow({ park, rides, version, revisions, pending_revisions: pending }: ParkShowProps) {
     const { props, url } = usePage<SharedProps>();
     const { whenAccepted } = useTermsGate();
     const parkParam = url.split('?')[0].slice('/parks/'.length);
@@ -60,6 +63,7 @@ export default function ParkShow({ park, version, revisions, pending_revisions: 
         editable: canEdit,
     });
     const sections = { park, parkParam, version, editable: canEdit };
+    const rideGroups = groupRidesByArea(park.areas, rides);
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
             <Breadcrumbs className={firstColumn}>
@@ -119,6 +123,55 @@ export default function ParkShow({ park, version, revisions, pending_revisions: 
                 />
             </Section>
             <ParkAreas {...sections} className={firstColumn} />
+            <Section
+                title="Rides"
+                className={firstColumn}
+                action={
+                    canEdit && (
+                        <Link
+                            href={new_ride.url({ park: parkParam })}
+                            className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                        >
+                            Add Ride
+                        </Link>
+                    )
+                }
+            >
+                {rideGroups.length === 0 ? (
+                    <EmptyNote>No Rides yet.</EmptyNote>
+                ) : (
+                    <div className="space-y-5">
+                        {rideGroups.map(group => (
+                            <div key={group.area?.id ?? 'unassigned'}>
+                                <h3 className="mb-2 text-sm font-medium text-muted-foreground">
+                                    {group.area ? group.area.name : 'Unassigned'}
+                                </h3>
+                                <ul className="divide-y divide-border border-y border-border">
+                                    {group.rides.map(ride => (
+                                        <li
+                                            key={ride.id}
+                                            className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+                                        >
+                                            <Link href={rideUrl(ride)} className={cn(textLink, touchTarget)}>
+                                                {ride.name}
+                                            </Link>
+                                            <span className={cn('flex items-center gap-2', quietNote)}>
+                                                <span>{categoryName(ride.category)}</span>
+                                                {ride.status && (
+                                                    <>
+                                                        <span aria-hidden="true">·</span>
+                                                        <StatusName status={ride.status} />
+                                                    </>
+                                                )}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </Section>
             <div className={cn(firstColumn, 'grid gap-x-8 md:grid-cols-2')}>
                 <ParkStatusHistory {...sections} />
                 <ParkNameHistory {...sections} />

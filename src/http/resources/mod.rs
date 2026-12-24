@@ -2,6 +2,7 @@ pub mod contributor;
 pub mod manufacturer;
 pub mod park;
 pub mod revision;
+pub mod ride;
 
 pub use contributor::{ContributorProfile, ModerationResource, find_contributor, load_moderation};
 pub use park::{

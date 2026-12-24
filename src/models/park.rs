@@ -690,6 +690,24 @@ impl RevisionRecord for ParkRevisionRecord {
 
     fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
         Box::pin(async move {
+            let rides = crate::models::Ride::query()
+                .filter(crate::models::Ride::park_id.eq(id))
+                .order_by(crate::models::Ride::name)
+                .order_by(crate::models::Ride::id)
+                .get()
+                .await?;
+            if !rides.is_empty() {
+                let names = rides
+                    .iter()
+                    .map(|ride| ride.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                laravel::validation::invalid!(
+                    revision => format!(
+                        "This Park still has Rides: {names}. Remove them before removing the Park."
+                    )
+                );
+            }
             Park::query().filter(Park::id.eq(id)).delete().await?;
             Ok(())
         })

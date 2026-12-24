@@ -6,9 +6,11 @@ use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
 use crate::http::handlers::manufacturers::ManufacturerPath;
+use crate::http::handlers::rides::RidePath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
+use crate::http::resources::ride::{RidePageResource, RideResource};
 use crate::http::resources::{
     ContributorProfile, ErrorBody, ParkPageResource, ParkResource, RevisionPage,
 };
@@ -126,6 +128,40 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
                             .response_with::<ErrorBody>(404, "No Manufacturer with that ID")
+                    })
+                    .operation(api::rides::index, |operation| {
+                        operation
+                            .summary("List Rides")
+                            .tag("Rides")
+                            .unauthenticated()
+                            .query::<api::rides::ListRidesQuery>()
+                            .response_with::<RidePageResource>(200, "A page of Rides")
+                            .response_with::<ErrorBody>(
+                                400,
+                                "Invalid cursor, limit, park or category",
+                            )
+                    })
+                    .operation(api::rides::show, |operation| {
+                        operation
+                            .summary("Get a Ride")
+                            .tag("Rides")
+                            .unauthenticated()
+                            .path::<RidePath>()
+                            .response_with::<RideResource>(200, "The requested Ride")
+                            .response_with::<ErrorBody>(400, "Not a Ride ID")
+                            .response_with::<ErrorBody>(404, "No Ride with that ID")
+                            .response_with::<api::rides::RideRemoved>(410, "The Ride was removed")
+                    })
+                    .operation(api::rides::revisions, |operation| {
+                        operation
+                            .summary("List a Ride's Revisions")
+                            .tag("Rides")
+                            .unauthenticated()
+                            .path::<RidePath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Ride with that ID")
                     })
                     .operation(api::contributors::show, |operation| {
                         operation

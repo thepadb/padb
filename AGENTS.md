@@ -13,6 +13,7 @@ PADB is one Laravel Rust app (ADR 0001). The default branch is `main`.
 * Use the terms in [GLOSSARY.md](GLOSSARY.md) exactly, in code and docs.
 * Read [docs/adr/](docs/adr/) before changing anything they cover; record new hard-to-reverse decisions there.
 * Where code is shaped by an ADR, add a one-line pointer comment (`-- See ADR 0012`, `// See ADR 0012`) rather than repeating the reasoning.
+* Adding a Ride `Category`: add a migration updating the `rides.category` check constraint, add the variant to `Category` in `src/models/ride.rs`, and add its label to `categoryNames` in `resources/js/lib/ride.ts`.
 
 ## Stack
 

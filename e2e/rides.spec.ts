@@ -1,0 +1,143 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './browser-errors';
+import { signInContributor } from './contributor-fixture';
+import { expectAccessible } from './expectations';
+import { heading, section, sheet } from './park-sheet';
+
+async function createParkWithAreas(page: Page, parkName: string, areas: ReadonlyArray<string>): Promise<string> {
+    await page.goto('/parks/new');
+    const form = sheet(page).getByRole('form', { name: 'New Park' });
+    await form.getByLabel('Name', { exact: true }).fill(parkName);
+    await form.getByRole('combobox', { name: 'Country' }).fill('United Kingdom');
+    await page.getByRole('option', { name: 'United Kingdom', exact: true }).click();
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(parkName);
+    if (areas.length > 0) {
+        const areasSection = section(page, 'Areas');
+        await areasSection.getByRole('button', { name: 'Edit Areas' }).click();
+        const areaForm = areasSection.getByRole('form', { name: 'Edit the Areas' });
+        await areas.reduce(async (prev, area) => {
+            await prev;
+            await areaForm.getByRole('button', { name: 'Add an Area' }).click();
+            await areaForm.getByRole('textbox', { name: 'Name', exact: true }).last().fill(area);
+        }, Promise.resolve());
+        await areaForm.getByRole('button', { name: 'Save' }).click();
+        await Promise.all(areas.map(area => expect(areasSection.getByText(area, { exact: true })).toBeVisible()));
+    }
+    return page.url();
+}
+
+test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ page }) => {
+    await signInContributor(page, 'trusted_contributor');
+    const parkName = `Towers ${crypto.randomUUID().slice(0, 8)}`;
+    const parkUrl = await createParkWithAreas(page, parkName, ['Forbidden Valley', 'X-Sector']);
+    await expectAccessible(page);
+
+    // Add a Ride from the Park sheet.
+    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    await expect(heading(page)).toHaveText('New Ride');
+    await expectAccessible(page);
+
+    const rideName = `Nemesis ${crypto.randomUUID().slice(0, 8)}`;
+    const form = sheet(page).getByRole('form', { name: 'New Ride' });
+    await form.getByLabel('Name', { exact: true }).fill(rideName);
+    await form.getByRole('combobox', { name: 'Category' }).click();
+    await page.getByRole('option', { name: 'Roller Coaster', exact: true }).click();
+    await form.getByRole('combobox', { name: 'Area' }).click();
+    await page.getByRole('option', { name: 'Forbidden Valley', exact: true }).click();
+    await form.getByLabel('Minimum height (cm)').fill('140');
+    await form.getByLabel('Maximum height (cm)').fill('195');
+    await form.getByRole('combobox', { name: 'Status' }).click();
+    await page.getByRole('option', { name: 'Operating', exact: true }).click();
+    await form.getByRole('button', { name: 'Save' }).click();
+
+    // Ride sheet shows every field.
+    await expect(heading(page)).toHaveText(rideName);
+    await expect(section(page, 'Details')).toContainText(parkName);
+    await expect(section(page, 'Details')).toContainText('Roller Coaster');
+    await expect(section(page, 'Details')).toContainText('Forbidden Valley');
+    await expect(section(page, 'Details')).toContainText('140 cm');
+    await expect(section(page, 'Details')).toContainText('195 cm');
+    await expectAccessible(page);
+
+    // Edit the Ride's details (Area + heights) and name.
+    await section(page, 'Details').getByRole('button', { name: 'Edit details' }).click();
+    const detailsForm = section(page, 'Details').getByRole('form', { name: 'Edit Ride details' });
+    await detailsForm.getByRole('combobox', { name: 'Area' }).click();
+    await page.getByRole('option', { name: 'X-Sector', exact: true }).click();
+    await detailsForm.getByLabel('Minimum height (cm)').fill('135');
+    await detailsForm.getByLabel('Maximum height (cm)').fill('');
+    await expectAccessible(page);
+    await detailsForm.getByRole('button', { name: 'Save' }).click();
+    await expect(section(page, 'Details')).toContainText('X-Sector');
+    await expect(section(page, 'Details')).toContainText('135 cm');
+
+    const renamed = `${rideName} Reborn`;
+    await sheet(page).getByRole('button', { name: 'Edit name', exact: true }).click();
+    await sheet(page).getByRole('button', { name: 'It was renamed' }).click();
+    const renameForm = sheet(page).getByRole('form', { name: 'Rename' });
+    await renameForm.getByLabel('New name').fill(renamed);
+    await renameForm.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(renamed);
+    await expectAccessible(page);
+
+    // Park sheet groups the Ride under its Area.
+    await page.goto(parkUrl);
+    const ridesSection = section(page, 'Rides');
+    await expect(ridesSection).toContainText('X-Sector');
+    await expect(ridesSection.getByRole('link', { name: renamed, exact: true })).toBeVisible();
+    await expectAccessible(page);
+});
+
+test('a Pending Ride appears in Your Revisions and can be accepted from Review', async ({ page, browser, baseURL }) => {
+    await signInContributor(page, 'moderator');
+    const parkName = `Review Park ${crypto.randomUUID().slice(0, 8)}`;
+    const parkUrl = await createParkWithAreas(page, parkName, ['Main Street']);
+
+    const context = await browser.newContext({ baseURL });
+    const author = await context.newPage();
+    try {
+        await signInContributor(author);
+        await author.goto(parkUrl);
+        await section(author, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+        const form = sheet(author).getByRole('form', { name: 'New Ride' });
+        const rideName = `Pending Coaster ${crypto.randomUUID().slice(0, 8)}`;
+        await form.getByLabel('Name', { exact: true }).fill(rideName);
+        await form.getByRole('combobox', { name: 'Category' }).click();
+        await author.getByRole('option', { name: 'Roller Coaster', exact: true }).click();
+        await form.getByRole('combobox', { name: 'Area' }).click();
+        await author.getByRole('option', { name: 'Main Street', exact: true }).click();
+        await expectAccessible(author);
+        await form.getByRole('button', { name: 'Save' }).click();
+
+        await expect(author).toHaveURL('/settings?created=ride#your-revisions');
+        await expect(sheet(author).getByText('Your new Ride is awaiting review.', { exact: false })).toBeVisible();
+        const ownRevision = sheet(author)
+            .getByRole('list', { name: 'Your Revisions' })
+            .getByRole('listitem')
+            .filter({ hasText: rideName });
+        await expect(ownRevision).toContainText('Ride');
+        await expect(ownRevision).toContainText('Awaiting review');
+        await expectAccessible(author);
+
+        await page.goto('/review');
+        const card = sheet(page).getByRole('listitem', { name: rideName, exact: true });
+        await expect(card).toContainText('New Ride');
+        await expect(card).toContainText('Roller Coaster');
+        await expectAccessible(page);
+        await card.getByRole('button', { name: 'Accept', exact: true }).click();
+        await expect(card).toHaveCount(0);
+
+        await sheet(page).getByRole('tab', { name: 'Recent' }).click();
+        const rideLink = card.getByRole('link', { name: rideName, exact: true });
+        await expect(rideLink).toBeVisible();
+        await expectAccessible(page);
+        const rideUrl = await rideLink.getAttribute('href');
+        if (!rideUrl) throw new Error('Missing Ride URL');
+        await author.goto(rideUrl);
+        await expect(heading(author)).toHaveText(rideName);
+        await expectAccessible(author);
+    } finally {
+        await context.close();
+    }
+});
