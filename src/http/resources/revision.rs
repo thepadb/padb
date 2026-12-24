@@ -21,8 +21,10 @@ pub struct RevisionRecord {
 pub struct RevisionResource {
     id: String,
     record: RevisionRecord,
-    author: String,
-    created_at: String,
+    /// Not exposed after the record is Deleted.
+    author: Option<String>,
+    /// Not exposed after the record is Deleted.
+    created_at: Option<String>,
     state: RevisionState,
     withdrawn: bool,
     rejected_reason: Option<String>,
@@ -171,12 +173,12 @@ pub async fn list_revisions(
     }
     let revisions = rows
         .into_iter()
-        .map(|row| RevisionResource {
-            id: row.id.to_string(),
-            record: RevisionRecord {
-                record_type: row.record_type,
-                id: row.record_id.to_string(),
-                name: names
+        .map(|row| {
+            let erased = row.erased_at.is_some();
+            let name = if erased {
+                None
+            } else {
+                names
                     .get(&(row.record_type, row.record_id))
                     .cloned()
                     .or_else(|| {
@@ -185,16 +187,32 @@ pub async fn list_revisions(
                         } else {
                             row.former_name
                         }
-                    }),
-            },
-            author: row.author,
-            created_at: revision_time(row.created_at),
-            state: row.state,
-            withdrawn: row.withdrawn,
-            rejected_reason: row.rejected_reason,
-            superseded_fields: row.superseded_fields,
-            erased_at: row.erased_at.map(revision_time),
-            erased_by: row.erased_by,
+                    })
+            };
+            RevisionResource {
+                id: row.id.to_string(),
+                record: RevisionRecord {
+                    record_type: row.record_type,
+                    id: row.record_id.to_string(),
+                    name,
+                },
+                author: (!erased).then_some(row.author),
+                created_at: (!erased).then(|| revision_time(row.created_at)),
+                state: if erased {
+                    RevisionState::Rejected
+                } else {
+                    row.state
+                },
+                withdrawn: !erased && row.withdrawn,
+                rejected_reason: row.rejected_reason,
+                superseded_fields: if erased {
+                    Vec::new()
+                } else {
+                    row.superseded_fields
+                },
+                erased_at: row.erased_at.map(revision_time),
+                erased_by: row.erased_by,
+            }
         })
         .collect();
     Ok(RevisionPage { revisions, next })

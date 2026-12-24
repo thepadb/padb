@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { withdraw } from '@/generated/routes/review';
 import type { RevisionPage, RevisionResource } from '@/generated/types';
 import { recordReviews } from '@/lib/review';
-import { savedOn } from '@/lib/revisions';
+import { dayOf, savedOn } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usePages } from '@/lib/use-pages';
 
@@ -44,13 +44,16 @@ export function RevisionList({
     return (
         <>
             <ol ref={list} aria-label={mine ? 'Your Revisions' : 'Revisions'} className="divide-y text-sm">
-                {items.map(revision =>
-                    leading === 'mine' ? (
+                {items.map(revision => {
+                    if (revision.erased_at) {
+                        return <ErasedRevisionItem key={revision.id} revision={revision} at={revision.erased_at} />;
+                    }
+                    return leading === 'mine' ? (
                         <OwnRevisionItem key={revision.id} revision={revision} hydrated={hydrated} />
                     ) : (
                         <RevisionItem key={revision.id} revision={revision} leading={leading} />
-                    ),
-                )}
+                    );
+                })}
             </ol>
             {hydrated && hasMore && (
                 <Button variant="outline" disabled={loading} focusableWhenDisabled onClick={() => load(list.current)}>
@@ -65,6 +68,26 @@ export function RevisionList({
 }
 
 const stateNames = { pending: 'Awaiting review', accepted: 'Accepted', rejected: 'Rejected' };
+
+function ErasedRevisionItem({ revision, at }: { revision: RevisionResource; at: string }) {
+    return (
+        <li tabIndex={-1} className="py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <p className="font-medium break-words">
+                Deleted
+                {revision.erased_by && (
+                    <>
+                        {' by '}
+                        <ContributorLink username={revision.erased_by} className={touchTarget} />
+                    </>
+                )}
+            </p>
+            <p className={quietNote}>
+                <time dateTime={at}>{dayOf(at)}</time>
+            </p>
+            {revision.rejected_reason && <p>{revision.rejected_reason}</p>}
+        </li>
+    );
+}
 
 function OwnRevisionItem({ revision, hydrated }: { revision: RevisionResource; hydrated: boolean }) {
     const item = useRef<HTMLLIElement>(null);
@@ -82,7 +105,8 @@ function OwnRevisionItem({ revision, hydrated }: { revision: RevisionResource; h
                 <p>{stateNames[state as keyof typeof stateNames]}</p>
             </div>
             <p className={quietNote}>
-                {record.label} · {savedOn(revision.created_at)}
+                {record.label}
+                {revision.created_at && ` · ${savedOn(revision.created_at)}`}
             </p>
             {revision.rejected_reason && <p>Reason: {revision.rejected_reason}</p>}
             {revision.superseded_fields.length > 0 && (
@@ -123,7 +147,7 @@ function RevisionItem({ revision, leading }: { revision: RevisionResource; leadi
         <li tabIndex={-1} className="py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <p className="font-medium break-words">
                 {leading === 'author' ? (
-                    <ContributorLink username={revision.author} className={touchTarget} />
+                    revision.author && <ContributorLink username={revision.author} className={touchTarget} />
                 ) : (
                     <Link href={recordReview.recordUrl(record)} className={cn(textLink, touchTarget)}>
                         {record.name ?? recordReview.label}
@@ -131,8 +155,12 @@ function RevisionItem({ revision, leading }: { revision: RevisionResource; leadi
                 )}
             </p>
             <p className={quietNote}>
-                <time dateTime={revision.created_at}>{savedOn(revision.created_at)}</time>
-                {' · '}
+                {revision.created_at && (
+                    <>
+                        <time dateTime={revision.created_at}>{savedOn(revision.created_at)}</time>
+                        {' · '}
+                    </>
+                )}
                 <span className="capitalize">{revision.state}</span>
             </p>
             {revision.rejected_reason && <p>{revision.rejected_reason}</p>}

@@ -97,6 +97,21 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         doc["paths"]["/parks/{park}"]["get"]["responses"]["410"]["description"],
         "The Park was removed"
     );
+    let revision_schema = &paths["/parks/{park}/revisions"]["get"]["responses"]["200"]["content"]["application/json"]
+        ["schema"];
+    assert!(!revision_schema.is_null());
+    for path in [
+        "/manufacturers/{manufacturer}/revisions",
+        "/operators/{operator}/revisions",
+        "/ride-models/{ride_model}/revisions",
+        "/rides/{ride}/revisions",
+    ] {
+        assert_eq!(
+            &paths[path]["get"]["responses"]["200"]["content"]["application/json"]["schema"],
+            revision_schema,
+            "{path}"
+        );
+    }
 
     // Check component schemas exist for every public response type
     let schemas = doc["components"]["schemas"]
