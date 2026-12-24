@@ -5,6 +5,7 @@ pub(crate) mod moderation;
 pub(crate) mod operator;
 mod park;
 mod partial_date;
+pub(crate) mod placed;
 pub(crate) mod review;
 mod revision;
 pub(crate) mod ride;
@@ -24,8 +25,10 @@ pub use park::{
     ParkStatusHistory, StatusHistoryEntry,
 };
 pub use partial_date::{DatePrecision, PartialDate};
+pub(crate) use placed::{HistoryEdit, PlacedRefusal, Placement, SaveResult, save};
 pub use revision::{Change, NameHistoryEntry, RecordType, Revision, RevisionState};
-pub use ride::{Category, Ride, RideNameHistory, RideSave, RideSaveResult, RideStatusHistory};
+pub use ride::{Category, Ride, RideNameHistory, RideStatusHistory};
+pub(crate) use ride::{NewRide, RideDetailsChange, RideRefusal, RideSave, RideSaveResult};
 pub use ride_model::{
     RideModel, RideModelNameHistory, RideModelSave, RideModelSaveResult, RideModelStats,
 };
