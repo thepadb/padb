@@ -125,7 +125,11 @@ pub async fn list_revisions(
                 query = query.filter(col("r.record_id").eq(record));
             }
             if let Some(state) = state {
-                query = query.filter(col("r.state").eq(state));
+                query = query.filter(if state == "rejected" {
+                    col("r.state").eq(RevisionState::Rejected) | col("r.erased_at").is_not_null()
+                } else {
+                    col("r.state").eq(state) & col("r.erased_at").is_null()
+                });
             }
             query
         }
