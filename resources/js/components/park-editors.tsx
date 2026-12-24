@@ -26,6 +26,7 @@ export function ParkForm({
     onSuccess,
     cancel,
     optionalDate,
+    transform,
     children,
 }: {
     action: string;
@@ -33,6 +34,9 @@ export function ParkForm({
     onSuccess?: () => void;
     cancel?: () => void;
     optionalDate?: string;
+    transform?: (
+        data: Record<string, FormDataEntryValue>,
+    ) => Parameters<ReturnType<typeof useTermsSubmission>['submit']>[0];
     children: ReactNode;
 }) {
     const { submit, errors, processing } = useTermsSubmission(action);
@@ -57,7 +61,7 @@ export function ParkForm({
                 if (processing) return;
                 const data = Object.fromEntries(new FormData(event.currentTarget));
                 if (optionalDate && data[optionalDate] === '') delete data[optionalDate];
-                save(data);
+                save(transform ? transform(data) : data);
             }}
         >
             {children}

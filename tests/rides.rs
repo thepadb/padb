@@ -165,6 +165,102 @@ async fn create_manufacturer(
 }
 
 #[laravel::test]
+async fn coaster_ride_stats_are_optional_and_reviewed_independently(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("coaster_editor", Role::Contributor, true).await?;
+    let newcomer = contributor("coaster_newcomer", Role::Contributor, false).await?;
+    let reviewer = contributor("coaster_reviewer", Role::Moderator, true).await?;
+    let (park, _) = create_park(&app, &author, "Coaster Park", &[]).await?;
+    let park = park.record_id;
+    let coaster = create_ride(
+        &app,
+        &author,
+        json!({"park": park, "name": "Coaster", "category": "coaster"}),
+    )
+    .await?
+    .record_id;
+    let flat = create_ride(
+        &app,
+        &author,
+        json!({"park": park, "name": "Flat", "category": "flat"}),
+    )
+    .await?
+    .record_id;
+    let api = format!("/api/v1/rides/{coaster}");
+    let empty = json!({"height_m": null, "drop_m": null, "length_m": null, "top_speed_kmh": null, "inversions": null, "launched": null});
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("coaster", empty);
+    let body: Value = serde_json::from_str(&app.get(format!("/api/v1/rides/{flat}")).await.text())?;
+    assert!(body.get("coaster").is_none());
+    let error = laravel::db::query!("INSERT INTO ride_coasters (ride_id) VALUES ({flat})")
+        .statement()
+        .await
+        .expect_err("a Flat Ride cannot have a coaster row");
+    assert!(
+        error.to_string().contains("foreign key constraint"),
+        "{error}"
+    );
+
+    app.post(format!("/rides/{flat}/details"))
+        .acting_as(&author)
+        .json(json!({"version": "0", "coaster": {"launched": false}}))
+        .await
+        .assert_status(422);
+    let details = format!("/rides/{coaster}/details");
+    app.post(&details)
+        .acting_as(&author)
+        .json(json!({"version": "0", "coaster": {"height_m": 0, "inversions": -1}}))
+        .await
+        .assert_status(422);
+    app.post(&details).acting_as(&newcomer)
+        .json(json!({"version": "0", "coaster": {"height_m": 61.3, "drop_m": 60, "length_m": 1200, "top_speed_kmh": 100, "inversions": 0, "launched": false}}))
+        .await.assert_status(302);
+    let proposed = latest_revision(RecordType::Ride, &newcomer).await?;
+    assert_eq!(proposed.state, RevisionState::Pending);
+    app.post(&details)
+        .acting_as(&author)
+        .json(json!({"version": "0", "coaster": {"height_m": 62}}))
+        .await
+        .assert_status(302);
+
+    app.post(format!("/revisions/{}/accept", proposed.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review");
+    assert_eq!(
+        Revision::find_or_fail(proposed.id)
+            .await?
+            .superseded_fields
+            .0,
+        ["height_m"]
+    );
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("coaster.height_m", 62.0)
+        .assert_json_path("coaster.drop_m", 60.0)
+        .assert_json_path("coaster.length_m", 1200.0)
+        .assert_json_path("coaster.top_speed_kmh", 100.0)
+        .assert_json_path("coaster.inversions", 0)
+        .assert_json_path("coaster.launched", false);
+
+    app.post(format!("/revisions/{}/reject", proposed.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("coaster.height_m", 62.0)
+        .assert_json_path("coaster.inversions", Value::Null)
+        .assert_json_path("coaster.launched", Value::Null);
+    Ok(())
+}
+
+#[laravel::test]
 async fn ride_manufacturer_is_optional_filterable_and_can_be_reviewed(
     app: Application,
 ) -> laravel::Result<()> {

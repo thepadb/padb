@@ -13,6 +13,7 @@ use crate::http::resources::manufacturer::manufacturer_names;
 use crate::http::resources::ride_model::RideModelResource;
 use crate::models::{Category, DatePrecision, Manufacturer, PartialDate, Ride, User};
 
+use super::coaster::{CoasterChanges, CoasterStats, RideModelCoaster};
 use super::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
     NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
@@ -83,6 +84,7 @@ pub struct RideModelStats {
     pub category: Option<Category>,
     pub min_height_cm: Option<i32>,
     pub max_height_cm: Option<i32>,
+    pub coaster: Option<CoasterStats>,
 }
 
 impl From<&RideModel> for RideModelStats {
@@ -91,6 +93,7 @@ impl From<&RideModel> for RideModelStats {
             category: record.category,
             min_height_cm: record.min_height_cm,
             max_height_cm: record.max_height_cm,
+            coaster: None,
         }
     }
 }
@@ -118,6 +121,8 @@ struct RideModelChanges {
     min_height_cm: Option<FieldChange<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_height_cm: Option<FieldChange<i32>>,
+    #[serde(flatten)]
+    coaster: CoasterChanges,
     #[serde(skip_serializing_if = "Option::is_none")]
     name_history: Option<NameHistoryChange>,
 }
@@ -222,11 +227,14 @@ impl RideModel {
                 Vec::new()
             };
             let before_name = ride_model.as_ref().map(|record| &record.name);
-            let before_stats = ride_model
+            let mut before_stats = ride_model
                 .as_ref()
                 .map(RideModelStats::from)
                 .unwrap_or_default();
-            let (names, manufacturer, stats) = match (edit, ride_model.is_some()) {
+            if before_stats.category == Some(Category::Coaster) {
+                before_stats.coaster = RideModelCoaster::load_stats(vec![id]).await?.remove(&id);
+            }
+            let (names, manufacturer, mut stats) = match (edit, ride_model.is_some()) {
                 (
                     RideModelSave::Create {
                         names,
@@ -267,6 +275,12 @@ impl RideModel {
             if !stats.valid_heights() {
                 return Ok(InvalidHeights);
             }
+            // See ADR 0005.
+            if stats.category == Some(Category::Coaster) {
+                stats.coaster = stats.coaster.or(before_stats.coaster).map(CoasterStats::validate).transpose()?;
+            } else if stats.coaster.is_some() {
+                laravel::validation::invalid!(coaster => "Coaster stats can only be recorded for a Roller Coaster.");
+            }
             let Some(last) = names.last() else {
                 return Ok(EmptyNameHistory);
             };
@@ -283,6 +297,7 @@ impl RideModel {
                 category: optional_change(before_stats.category, stats.category),
                 min_height_cm: optional_change(before_stats.min_height_cm, stats.min_height_cm),
                 max_height_cm: optional_change(before_stats.max_height_cm, stats.max_height_cm),
+                coaster: CoasterChanges::between(before_stats.coaster.unwrap_or_default(), stats.coaster.unwrap_or_default()),
                 name_history: HistoryChange::between(&before_names, &names),
             };
             if changes.name.is_none()
@@ -290,6 +305,7 @@ impl RideModel {
                 && changes.category.is_none()
                 && changes.min_height_cm.is_none()
                 && changes.max_height_cm.is_none()
+                && changes.coaster.is_empty()
                 && changes.name_history.is_none()
             {
                 return Ok(Unchanged);
@@ -336,8 +352,14 @@ impl RideModel {
             category,
             min_height_cm,
             max_height_cm,
+            coaster,
         } = stats;
         let ride_model = if let Some(mut ride_model) = ride_model {
+            // See ADR 0005.
+            if ride_model.category == Some(Category::Coaster) && category != Some(Category::Coaster)
+            {
+                RideModelCoaster::write(id, CoasterStats::default()).await?;
+            }
             let version = ride_model.version + 1;
             update!(ride_model {
                 name,
@@ -361,6 +383,9 @@ impl RideModel {
             })
             .await?
         };
+        if category == Some(Category::Coaster) {
+            RideModelCoaster::write(id, coaster.unwrap_or_default()).await?;
+        }
         if let Some(names) = names {
             RideModelNameHistory::query()
                 .filter(RideModelNameHistory::ride_model_id.eq(id))
@@ -420,6 +445,7 @@ struct CurrentRideModel {
     ride_model: RideModel,
     manufacturer_name: String,
     names: Vec<NameHistoryEntry>,
+    coaster: CoasterStats,
 }
 
 // See ADR 0012.
@@ -500,6 +526,14 @@ impl RevisionRecord for RideModelRevisionRecord {
             )
             .await?;
             let mut names = load_names(records.iter().map(|record| record.id).collect()).await?;
+            let mut coasters = RideModelCoaster::load_stats(
+                records
+                    .iter()
+                    .filter(|record| record.category == Some(Category::Coaster))
+                    .map(|record| record.id)
+                    .collect(),
+            )
+            .await?;
             Ok(records
                 .into_iter()
                 .filter_map(|ride_model| {
@@ -512,6 +546,7 @@ impl RevisionRecord for RideModelRevisionRecord {
                             ride_model,
                             manufacturer_name,
                             names,
+                            coaster: coasters.remove(&id).unwrap_or_default(),
                         }) as Box<dyn CurrentRecord>,
                     ))
                 })
@@ -524,7 +559,15 @@ impl RevisionRecord for RideModelRevisionRecord {
         revision: &Revision,
         since: &[String],
     ) -> laravel::Result<Vec<String>> {
-        Ok(plan_revision(revision, None, &[], since, Direction::Apply)?.skipped)
+        Ok(plan_revision(
+            revision,
+            None,
+            &[],
+            CoasterStats::default(),
+            since,
+            Direction::Apply,
+        )?
+        .skipped)
     }
 }
 
@@ -538,6 +581,7 @@ impl CurrentRecord for CurrentRideModel {
             &self.ride_model,
             &self.manufacturer_name,
             &self.names,
+            self.coaster,
         ))?)
     }
 
@@ -546,6 +590,7 @@ impl CurrentRecord for CurrentRideModel {
             revision,
             Some(&self.ride_model),
             &self.names,
+            self.coaster,
             since,
             if revision.accepted_at.is_some() {
                 Direction::Undo
@@ -575,7 +620,26 @@ impl LockedRecord for LockedRideModel {
             } else {
                 Vec::new()
             };
-            let plan = plan_revision(revision, self.0.as_ref(), &names, since, direction)?;
+            let before_coaster = if self
+                .0
+                .as_ref()
+                .is_some_and(|record| record.category == Some(Category::Coaster))
+            {
+                RideModelCoaster::load_stats(vec![id])
+                    .await?
+                    .remove(&id)
+                    .unwrap_or_default()
+            } else {
+                CoasterStats::default()
+            };
+            let plan = plan_revision(
+                revision,
+                self.0.as_ref(),
+                &names,
+                before_coaster,
+                since,
+                direction,
+            )?;
             if let Some(manufacturer) = plan.manufacturer
                 && lock_manufacturer(manufacturer).await?.is_none()
             {
@@ -585,6 +649,7 @@ impl LockedRecord for LockedRideModel {
                 || plan.category.is_some()
                 || plan.min_height_cm.is_some()
                 || plan.max_height_cm.is_some()
+                || plan.coaster != before_coaster
                 || plan.names.is_some()
             {
                 let name = plan
@@ -600,6 +665,7 @@ impl LockedRecord for LockedRideModel {
                     category: plan.category.unwrap_or(before.category),
                     min_height_cm: plan.min_height_cm.unwrap_or(before.min_height_cm),
                     max_height_cm: plan.max_height_cm.unwrap_or(before.max_height_cm),
+                    coaster: Some(plan.coaster),
                 };
                 RideModel::write_revision(id, self.0, name, plan.manufacturer, stats, plan.names)
                     .await?;
@@ -615,6 +681,7 @@ struct RevisionPlan {
     category: Option<Option<Category>>,
     min_height_cm: Option<Option<i32>>,
     max_height_cm: Option<Option<i32>>,
+    coaster: CoasterStats,
     names: Option<Vec<NameHistoryEntry>>,
     skipped: Vec<String>,
 }
@@ -623,6 +690,7 @@ fn plan_revision(
     revision: &Revision,
     ride_model: Option<&RideModel>,
     before_names: &[NameHistoryEntry],
+    before_coaster: CoasterStats,
     since: &[String],
     direction: Direction,
 ) -> laravel::Result<RevisionPlan> {
@@ -668,7 +736,7 @@ fn plan_revision(
         .and_then(|change| change.to.as_ref())
         .map(|record| record.id);
     let before = ride_model.map(RideModelStats::from).unwrap_or_default();
-    let category = changes
+    let mut category = changes
         .category
         .as_ref()
         .and_then(|change| value(eligible("category"), undo, change, before.category.as_ref()));
@@ -692,6 +760,7 @@ fn plan_revision(
         category: None,
         min_height_cm: min_height_cm.unwrap_or(before.min_height_cm),
         max_height_cm: max_height_cm.unwrap_or(before.max_height_cm),
+        coaster: None,
     })
     .valid_heights()
     {
@@ -715,6 +784,18 @@ fn plan_revision(
         name = None;
         names = None;
     }
+    let target_is_coaster = category.unwrap_or(before.category) == Some(Category::Coaster);
+    let (coaster, coaster_skipped) = changes.coaster.plan(
+        before_coaster,
+        target_is_coaster,
+        undo,
+        eligible,
+        was_skipped,
+    );
+    // See ADR 0005. Do not move away from Coaster if a later Revision keeps any stats.
+    if !target_is_coaster && !coaster.is_empty() {
+        category = None;
+    }
     let skipped = [
         ("name", changes.name.is_some(), name.is_some()),
         ("category", changes.category.is_some(), category.is_some()),
@@ -737,6 +818,7 @@ fn plan_revision(
     .into_iter()
     .filter(|(field, changed, applied)| *changed && !applied && !was_skipped(field))
     .map(|(field, _, _)| field.to_owned())
+    .chain(coaster_skipped)
     .collect();
     Ok(RevisionPlan {
         name,
@@ -744,6 +826,7 @@ fn plan_revision(
         category,
         min_height_cm,
         max_height_cm,
+        coaster,
         names,
         skipped,
     })

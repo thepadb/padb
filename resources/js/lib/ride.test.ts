@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AreaResource, RideSummaryResource } from '@/generated/types';
 import { recordReviews } from '@/lib/review';
-import { categoryName, copyRideModelStats, formatHeightCm, groupRidesByArea, rideUrl } from '@/lib/ride';
+import { categoryName, coasterDraft, copyRideModelStats, formatHeightCm, groupRidesByArea, rideUrl } from '@/lib/ride';
 
 describe('ride helpers', () => {
     it('copies only editable stats into a new form state', () => {
@@ -13,6 +13,7 @@ describe('ride helpers', () => {
             category: 'flat' as const,
             minHeight: '100',
             maxHeight: '190',
+            coaster: coasterDraft(),
         });
         const model = {
             name: 'Inverted Coaster',
@@ -31,12 +32,59 @@ describe('ride helpers', () => {
     });
 
     it('copies unspecified model stats as blank fields', () => {
-        const form = { category: 'water' as const, minHeight: '100', maxHeight: '190' };
+        const form = { category: 'water' as const, minHeight: '100', maxHeight: '190', coaster: coasterDraft() };
         expect(copyRideModelStats(form, { category: null, min_height_cm: null, max_height_cm: null })).toEqual({
             category: null,
             minHeight: '',
             maxHeight: '',
+            coaster: coasterDraft(),
         });
+    });
+
+    it('copies coaster stats only between a coaster model and a coaster Ride', () => {
+        const coaster = {
+            height_m: 61.3,
+            drop_m: 60,
+            length_m: 1_200,
+            top_speed_kmh: 100,
+            inversions: 0,
+            launched: false,
+        };
+        const model = { category: 'coaster' as const, min_height_cm: null, max_height_cm: null, coaster };
+        const form = { category: 'coaster' as const, minHeight: '', maxHeight: '', coaster: coasterDraft() };
+        expect(copyRideModelStats(form, model, true).coaster).toEqual({
+            height_m: '61.3',
+            drop_m: '60',
+            length_m: '1200',
+            top_speed_kmh: '100',
+            inversions: '0',
+            launched: 'false',
+        });
+        expect(copyRideModelStats({ ...form, category: 'flat' }, model, true).coaster).toEqual(coasterDraft());
+        expect(copyRideModelStats(form, { ...model, category: 'flat' }, true).coaster).toEqual(form.coaster);
+        expect(copyRideModelStats({ ...form, category: null }, model)).toMatchObject({
+            category: 'coaster',
+            coaster: { height_m: '61.3' },
+        });
+    });
+
+    it('formats individual coaster fields in reviews', () => {
+        const payload = {
+            height_m: { from: null, to: 61.3 },
+            top_speed_kmh: { from: 90, to: 100 },
+            launched: { from: false, to: true },
+        };
+        for (const review of [recordReviews.ride, recordReviews.ride_model]) {
+            expect(review.fields(payload, { coaster: { height_m: 60 } })).toEqual([
+                { key: 'height_m', rows: [{ key: 'height_m', before: null, proposed: '61.3 m' }], current: '60 m' },
+                {
+                    key: 'top_speed_kmh',
+                    rows: [{ key: 'top_speed_kmh', before: '90 km/h', proposed: '100 km/h' }],
+                    current: null,
+                },
+                { key: 'launched', rows: [{ key: 'launched', before: 'No', proposed: 'Yes' }], current: null },
+            ]);
+        }
     });
 
     it('renders a Ride Model reference by name in Ride reviews', () => {

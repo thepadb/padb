@@ -116,6 +116,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "RideModelRefResource",
         "RideModelRemoved",
         "Category",
+        "CoasterStatsResource",
         "RevisionPage",
         "AreaResource",
         "StatusHistoryEntryResource",
@@ -128,6 +129,28 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             schemas.contains_key(expected),
             "missing schema {expected} in {:?}",
             schemas.keys().collect::<Vec<_>>()
+        );
+    }
+
+    let coaster = &schemas["CoasterStatsResource"]["properties"];
+    for field in ["height_m", "drop_m", "length_m"] {
+        assert!(
+            coaster[field]["description"]
+                .as_str()
+                .unwrap()
+                .contains("metres")
+        );
+    }
+    assert!(
+        coaster["top_speed_kmh"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("km/h")
+    );
+    for name in ["RideResource", "RideModelResource"] {
+        assert!(
+            schemas[name]["properties"].get("coaster").is_some(),
+            "no coaster property in {name}"
         );
     }
 

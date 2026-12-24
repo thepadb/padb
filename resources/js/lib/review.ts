@@ -12,7 +12,7 @@ import { countryName } from './country';
 import { manufacturerUrl } from './manufacturer';
 import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
-import { categoryName, formatHeightCm, rideUrl } from './ride';
+import { categoryName, coasterFields, coasterKeys, formatCoasterValue, formatHeightCm, rideUrl } from './ride';
 import { rideModelUrl } from './ride-model';
 import { statusName } from './status';
 
@@ -39,7 +39,7 @@ type ParkPayload = ManufacturerPayload & {
     };
 };
 
-type RidePayload = {
+type RidePayload = Partial<Record<keyof typeof coasterFields, Change<number | boolean>>> & {
     name?: Change<string>;
     park?: Change<{ id: string; name: string }>;
     category?: Change<Category>;
@@ -71,6 +71,7 @@ const rideFieldNames = {
     ride_model: 'Ride Model',
     min_height_cm: 'Minimum height',
     max_height_cm: 'Maximum height',
+    ...coasterFields,
     status_history: 'Status History',
     name_history: 'Name History',
 };
@@ -268,6 +269,18 @@ function rideFields(payload: unknown, ride: RideResource | RideModelResource | n
             ],
             current: ride ? formatHeightCm(ride.max_height_cm) : null,
         });
+    for (const key of coasterKeys) {
+        const change = changes[key];
+        if (change) {
+            fields.push({
+                key,
+                rows: [
+                    { key, before: formatCoasterValue(key, change.from), proposed: formatCoasterValue(key, change.to) },
+                ],
+                current: formatCoasterValue(key, ride?.coaster?.[key] ?? null),
+            });
+        }
+    }
     if (changes.status_history)
         fields.push({
             key: 'status_history',

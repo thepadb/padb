@@ -12,7 +12,7 @@ use crate::http::resources::{
     AreaResource, DEFAULT_LIMIT, NameHistoryEntryResource, StatusHistoryEntryResource,
 };
 use crate::models::ride::RideDetails;
-use crate::models::{Area, Category, Park, ParkStatus, Ride};
+use crate::models::{Area, Category, CoasterStats, Park, ParkStatus, Ride};
 
 use super::ride_model::{RideModelRefResource, ride_model_names};
 
@@ -40,8 +40,38 @@ pub struct RideSummaryResource {
     pub status: Option<ParkStatus>,
 }
 
+/// Stats recorded only for Roller Coasters.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CoasterStatsResource {
+    /// Height in metres, or null if not recorded.
+    pub height_m: Option<f64>,
+    /// Drop in metres, or null if not recorded.
+    pub drop_m: Option<f64>,
+    /// Track length in metres, or null if not recorded.
+    pub length_m: Option<f64>,
+    /// Top speed in km/h, or null if not recorded.
+    pub top_speed_kmh: Option<f64>,
+    /// Number of inversions, or null if not recorded.
+    pub inversions: Option<i32>,
+    /// Whether the coaster is launched, or null if not recorded.
+    pub launched: Option<bool>,
+}
+
+impl From<CoasterStats> for CoasterStatsResource {
+    fn from(stats: CoasterStats) -> Self {
+        Self {
+            height_m: stats.height_m,
+            drop_m: stats.drop_m,
+            length_m: stats.length_m,
+            top_speed_kmh: stats.top_speed_kmh,
+            inversions: stats.inversions,
+            launched: stats.launched,
+        }
+    }
+}
+
 /// A Ride as exposed by the public API and Inertia pages.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RideResource {
     /// UUIDv7 identifier.
     pub id: String,
@@ -61,6 +91,10 @@ pub struct RideResource {
     pub min_height_cm: Option<i32>,
     /// Maximum rider height in centimetres, or null if none or unknown.
     pub max_height_cm: Option<i32>,
+    /// Coaster stats, present only for Roller Coasters.
+    // See ADR 0005.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coaster: Option<CoasterStatsResource>,
     /// Status History in saved order.
     pub status_history: Vec<StatusHistoryEntryResource>,
     /// Name History in saved order; the last entry is the current name.
@@ -68,7 +102,7 @@ pub struct RideResource {
 }
 
 /// One page of Rides from `/api/v1/rides`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RidePageResource {
     /// Rides on this page, oldest first.
     pub rides: Vec<RideResource>,
@@ -148,6 +182,7 @@ impl RideResource {
             category: ride.category,
             min_height_cm: ride.min_height_cm,
             max_height_cm: ride.max_height_cm,
+            coaster: (ride.category == Category::Coaster).then(|| details.coaster.into()),
             status_history: details
                 .statuses
                 .iter()

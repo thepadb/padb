@@ -1,3 +1,4 @@
+mod coaster;
 mod country;
 pub(crate) mod manufacturer;
 pub(crate) mod moderation;
@@ -9,6 +10,7 @@ pub(crate) mod ride;
 pub(crate) mod ride_model;
 mod user;
 
+pub use coaster::{CoasterStats, RideCoaster, RideModelCoaster};
 pub use country::{Country, is_alpha_2};
 pub use manufacturer::{
     Manufacturer, ManufacturerNameHistory, ManufacturerSave, ManufacturerSaveResult,
