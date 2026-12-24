@@ -469,14 +469,14 @@ pub async fn change_status_history(
 }
 
 // Section names are saved as entered and Partial Dates must match their exact syntax.
-fn park_json(request: &Request) -> Map<String, Value> {
+pub(super) fn park_json(request: &Request) -> Map<String, Value> {
     request
         .content()
         .and_then(|bytes| serde_json::from_slice(bytes).ok())
         .unwrap_or_default()
 }
 
-fn parse_entries<T: DeserializeOwned>(
+pub(super) fn parse_entries<T: DeserializeOwned>(
     value: Value,
     section: &str,
     field: &str,

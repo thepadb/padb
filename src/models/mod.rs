@@ -1,4 +1,5 @@
 mod country;
+pub(crate) mod manufacturer;
 pub(crate) mod moderation;
 mod park;
 mod partial_date;
@@ -7,6 +8,9 @@ mod revision;
 mod user;
 
 pub use country::{Country, is_alpha_2};
+pub use manufacturer::{
+    Manufacturer, ManufacturerNameHistory, ManufacturerSave, ManufacturerSaveResult,
+};
 pub(crate) use park::ParkDetails;
 pub use park::{
     Area, AreaSave, InvalidParkSave, Park, ParkFields, ParkNameHistory, ParkSave, ParkSaveResult,

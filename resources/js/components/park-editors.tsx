@@ -92,10 +92,12 @@ export function ParkCountryField({
     label = 'Country',
     initial,
     focus,
+    clearable,
 }: {
     label?: string;
     initial?: string;
     focus?: boolean;
+    clearable?: boolean;
 }) {
     const input = useRef<HTMLInputElement>(null);
     useEffect(() => {
@@ -104,7 +106,7 @@ export function ParkCountryField({
     return (
         <Field name="country">
             <FieldLabel>{label}</FieldLabel>
-            <CountryCombobox name="country" defaultValue={initial} inputRef={input} />
+            <CountryCombobox name="country" defaultValue={initial} inputRef={input} clearable={clearable} />
             <FieldError />
         </Field>
     );
@@ -364,11 +366,13 @@ export function ParkCountryEditor({
     country,
     version,
     canEdit,
+    clearable,
 }: {
     action: string;
-    country: string;
+    country: string | null;
     version: string;
     canEdit: boolean;
+    clearable?: boolean;
 }) {
     const hydrated = useHydrated();
     const { whenAccepted } = useTermsGate();
@@ -376,6 +380,7 @@ export function ParkCountryEditor({
     const [editing, setEditing] = useState(false);
     const [baseVersion, setBaseVersion] = useState(version);
     const button = useRef<HTMLButtonElement>(null);
+    const label = country === null ? 'Unknown' : countryName(country);
     useEffect(() => {
         if (data) {
             setBaseVersion(draftText(data, 'version') ?? version);
@@ -390,7 +395,7 @@ export function ParkCountryEditor({
     return (
         <>
             <div className="flex items-center gap-1">
-                <span>{countryName(country)}</span>
+                <span className={country === null ? 'text-muted-foreground italic' : undefined}>{label}</span>
                 {canEdit && hydrated && (
                     <Button
                         ref={button}
@@ -416,8 +421,13 @@ export function ParkCountryEditor({
             {canEdit && editing && (
                 <ParkForm label="Change the country" action={action} onSuccess={close} cancel={close}>
                     <input type="hidden" name="version" value={baseVersion} />
-                    <del className="text-muted-foreground">Currently {countryName(country)}</del>
-                    <ParkCountryField label="New country" initial={draftText(data, 'country') ?? country} focus />
+                    <del className="text-muted-foreground">Currently {label}</del>
+                    <ParkCountryField
+                        label="New country"
+                        initial={data ? draftText(data, 'country') : (country ?? undefined)}
+                        clearable={clearable}
+                        focus
+                    />
                 </ParkForm>
             )}
         </>

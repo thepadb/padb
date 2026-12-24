@@ -1,4 +1,4 @@
-//! Verifies the `padb_read` database role can read published Park tables and refuses API writes. See ADR 0020.
+//! Verifies the `padb_read` database role can read published tables and refuses API writes. See ADR 0020.
 
 use laravel::db;
 use laravel::http::StatusCode;
@@ -35,6 +35,7 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
 
     // Real API GET runs on `read_only` (`padb_read`) and succeeds.
     app.get("/api/v1/parks").await.assert_ok();
+    app.get("/api/v1/manufacturers").await.assert_ok();
     app.get("/api/v1/contributors/system").await.assert_ok();
     app.get("/api/v1/contributors/system/revisions")
         .await
@@ -49,7 +50,7 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
         "expected PostgreSQL permission denied, got: {body}"
     );
 
-    // `padb_read` can SELECT all published Park tables and cannot SELECT private tables.
+    // `padb_read` can SELECT published tables and cannot SELECT private tables.
     app.scope(async || {
         db::using_connection("read_only", async {
             db::query!("SELECT count(*) AS count FROM parks")
@@ -62,6 +63,12 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
                 .statement()
                 .await?;
             db::query!("SELECT count(*) AS count FROM park_name_histories")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM manufacturers")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM manufacturer_name_histories")
                 .statement()
                 .await?;
 

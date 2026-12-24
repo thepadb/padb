@@ -1,4 +1,5 @@
 pub mod contributor;
+pub mod manufacturer;
 pub mod park;
 pub mod revision;
 

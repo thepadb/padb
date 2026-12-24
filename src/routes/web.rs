@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, contributors, dev_components, home, moderation, not_found, onboarding,
-    parks, passkeys, review, settings,
+    accounts, api::health, contributors, dev_components, home, manufacturers, moderation,
+    not_found, onboarding, parks, passkeys, review, settings,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -60,6 +60,36 @@ fn onboarded_routes(route: &mut Router) {
         .post("/parks/{park}/status-history", parks::change_status_history)
         .middleware(parks::require_park_contributor);
     route.get("/parks/{park}", parks::show);
+    route.get("/manufacturers", manufacturers::index);
+    route
+        .get("/manufacturers/new", manufacturers::new_manufacturer)
+        .middleware(manufacturers::require_manufacturer_contributor);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(manufacturers::require_manufacturer_contributor)
+        .group(|route| {
+            route.post("/manufacturers", manufacturers::store);
+            route.post(
+                "/manufacturers/{manufacturer}/name",
+                manufacturers::change_name,
+            );
+        });
+    route
+        .post(
+            "/manufacturers/{manufacturer}/country",
+            manufacturers::change_country,
+        )
+        .middleware(manufacturers::require_manufacturer_contributor);
+    route
+        .post(
+            "/manufacturers/{manufacturer}/name-history",
+            manufacturers::change_name_history,
+        )
+        .middleware(manufacturers::require_manufacturer_contributor);
+    route.get("/manufacturers/{manufacturer}", manufacturers::show);
     route.get("/contributors/{username}", contributors::show);
     route.post("/contributors/{username}/ban", moderation::ban);
     route.post("/contributors/{username}/unban", moderation::unban);

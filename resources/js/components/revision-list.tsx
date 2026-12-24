@@ -81,7 +81,9 @@ function OwnRevisionItem({ revision, hydrated }: { revision: RevisionResource; h
                 <p className="font-medium">{revision.record.name ?? `A removed ${record.label}`}</p>
                 <p>{stateNames[state as keyof typeof stateNames]}</p>
             </div>
-            <p className={quietNote}>{savedOn(revision.created_at)}</p>
+            <p className={quietNote}>
+                {record.label} · {savedOn(revision.created_at)}
+            </p>
             {revision.rejected_reason && <p>Reason: {revision.rejected_reason}</p>}
             {revision.superseded_fields.length > 0 && (
                 <p className={quietNote}>

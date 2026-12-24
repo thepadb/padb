@@ -34,21 +34,14 @@ export function setReviewFixture(
 }
 
 export function fixtureSql(sql: string, variables: Record<string, string>) {
+    const local = process.env.DATABASE_URL || process.env.DB_PORT;
     return execFileSync(
-        'docker',
+        local ? 'psql' : 'docker',
         [
-            'compose',
-            '-f',
-            'compose.yml',
-            'exec',
-            '-T',
-            'db',
-            'psql',
+            ...(local
+                ? ['-d', databaseUrl]
+                : ['compose', '-f', 'compose.yml', 'exec', '-T', 'db', 'psql', '-U', 'padb_app', '-d', 'padb']),
             '-At',
-            '-U',
-            'padb_app',
-            '-d',
-            'padb',
             '-v',
             'ON_ERROR_STOP=1',
             ...Object.entries(variables).flatMap(([key, value]) => ['-v', `${key}=${value}`]),
