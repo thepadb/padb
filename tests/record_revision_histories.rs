@@ -203,3 +203,58 @@ async fn new_record_types_have_public_revision_histories(app: Application) -> la
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn your_revisions_filters_erased_edits_as_rejected(app: Application) -> laravel::Result<()> {
+    let author = contributor("history_author", Role::TrustedContributor).await?;
+    let admin = contributor("history_admin", Role::Admin).await?;
+    let creation = create_record(
+        &app,
+        &author,
+        "/manufacturers",
+        RecordType::Manufacturer,
+        json!({"name": "Manufacturer"}),
+    )
+    .await?;
+    let id = creation.record_id;
+    app.post(format!("/manufacturers/{id}/name"))
+        .acting_as(&author)
+        .form([
+            ("name", "Renamed"),
+            ("operation", "rename"),
+            ("version", "0"),
+        ])
+        .await
+        .assert_redirect_to(format!("/manufacturers/{id}"));
+    let edit = latest(RecordType::Manufacturer).await?;
+    let path = format!("/settings/revisions?record_id={id}");
+    app.get(format!("{path}&state=accepted"))
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .assert_json_count_at("revisions", 2)
+        .assert_json_path("revisions.0.id", edit.id.to_string())
+        .assert_json_path("revisions.1.id", creation.id.to_string());
+
+    app.command(&format!(
+        "delete-manufacturer {id} --as {} --reason Copyright",
+        admin.username.as_deref().unwrap()
+    ))
+    .await
+    .assert_successful();
+    app.get(format!("{path}&state=accepted"))
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .assert_json_count_at("revisions", 0);
+    app.get(format!("{path}&state=rejected"))
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .assert_json_count_at("revisions", 2)
+        .assert_json_path("revisions.0.id", edit.id.to_string())
+        .assert_json_path("revisions.0.state", "rejected")
+        .assert_json_path("revisions.1.id", creation.id.to_string())
+        .assert_json_path("revisions.1.state", "rejected");
+    Ok(())
+}
