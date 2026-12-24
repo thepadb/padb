@@ -6,11 +6,13 @@ use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
 use crate::http::handlers::manufacturers::ManufacturerPath;
+use crate::http::handlers::operators::OperatorPath;
 use crate::http::handlers::ride_models::RideModelPath;
 use crate::http::handlers::rides::RidePath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
+use crate::http::resources::operator::{OperatorPageResource, OperatorResource};
 use crate::http::resources::ride::{RidePageResource, RideResource};
 use crate::http::resources::ride_model::{RideModelPageResource, RideModelResource};
 use crate::http::resources::{
@@ -130,6 +132,40 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
                             .response_with::<ErrorBody>(404, "No Manufacturer with that ID")
+                    })
+                    .operation(api::operators::index, |operation| {
+                        operation
+                            .summary("List Operators")
+                            .tag("Operators")
+                            .unauthenticated()
+                            .query::<api::operators::ListOperatorsQuery>()
+                            .response_with::<OperatorPageResource>(200, "A page of Operators")
+                            .response_with::<ErrorBody>(400, "Invalid cursor or limit")
+                    })
+                    .operation(api::operators::show, |operation| {
+                        operation
+                            .summary("Get an Operator")
+                            .tag("Operators")
+                            .unauthenticated()
+                            .path::<OperatorPath>()
+                            .response_with::<OperatorResource>(200, "The requested Operator")
+                            .response_with::<ErrorBody>(400, "Not an Operator ID")
+                            .response_with::<ErrorBody>(404, "No Operator with that ID")
+                            .response_with::<api::operators::OperatorRemoved>(
+                                410,
+                                "The Operator was removed",
+                            )
+                    })
+                    .operation(api::operators::revisions, |operation| {
+                        operation
+                            .summary("List an Operator's Revisions")
+                            .tag("Operators")
+                            .unauthenticated()
+                            .path::<OperatorPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Operator with that ID")
                     })
                     .operation(api::ride_models::index, |operation| {
                         operation

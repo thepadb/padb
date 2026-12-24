@@ -6,6 +6,7 @@ use laravel::console::{clap, commands};
 mod manufacturers;
 mod migrate_isolated;
 mod moderation;
+mod operators;
 mod parks;
 mod ride_models;
 mod rides;

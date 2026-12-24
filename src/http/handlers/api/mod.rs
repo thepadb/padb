@@ -1,6 +1,7 @@
 pub mod contributors;
 pub mod health;
 pub mod manufacturers;
+pub mod operators;
 pub mod parks;
 pub mod ride_models;
 pub mod rides;

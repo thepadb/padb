@@ -126,7 +126,7 @@ export function Facts({ facts }: { facts: Array<{ label: string; value: React.Re
     );
 }
 
-const dataTable = cn(
+export const dataTable = cn(
     compactText,
     'w-full tabular-nums [&_td]:border-t [&_td]:py-1 [&_td]:pr-4 [&_th]:pb-1.5 [&_th]:pr-4 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground',
 );

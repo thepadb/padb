@@ -58,6 +58,19 @@ export const change_name_history = Object.assign(
 )
 
 /**
+ * `POST /parks/{park}/operator-history`
+ * @see app::http::handlers::parks::change_operator_history
+ */
+export const change_operator_history = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_operator_history.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/parks/{park}/operator-history' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(change_operator_history.definition, args, options),
+    post: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_operator_history.url(args, options), method: 'post' }),
+  },
+)
+
+/**
  * `POST /parks/{park}/status`
  * @see app::http::handlers::parks::change_status
  */

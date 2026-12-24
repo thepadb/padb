@@ -89,6 +89,7 @@ const park: ParkResource = {
     resort: null,
     name_history: [{ name: 'Park', first_used: '1994' }],
     status_history: [],
+    operator_history: [],
     areas: [{ id: 'area', name: 'Valley' }],
 };
 

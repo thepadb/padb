@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 
 use super::PartialDate;
 use super::manufacturer::ManufacturerRevisionRecord;
+use super::operator::OperatorRevisionRecord;
 use super::park::ParkRevisionRecord;
 use super::ride::RideRevisionRecord;
 use super::ride_model::RideModelRevisionRecord;
@@ -24,6 +25,7 @@ pub enum RecordType {
     Manufacturer,
     Ride,
     RideModel,
+    Operator,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -127,6 +129,7 @@ impl RecordType {
             Self::Manufacturer => &ManufacturerRevisionRecord,
             Self::Ride => &RideRevisionRecord,
             Self::RideModel => &RideModelRevisionRecord,
+            Self::Operator => &OperatorRevisionRecord,
         }
     }
 
