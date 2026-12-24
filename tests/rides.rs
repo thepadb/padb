@@ -330,6 +330,80 @@ async fn ride_refuses_an_unavailable_relocation_source(app: Application) -> lara
 }
 
 #[laravel::test]
+async fn ride_refuses_circular_relocations(app: Application) -> laravel::Result<()> {
+    let author = contributor("circular_relocation_author", Role::Contributor, true).await?;
+    let newcomer = contributor("circular_relocation_newcomer", Role::Contributor, false).await?;
+    let reviewer = contributor("circular_relocation_reviewer", Role::Moderator, true).await?;
+    let (first, _) = create_park(&app, &author, "First Park", &[]).await?;
+    let (second, _) = create_park(&app, &author, "Second Park", &[]).await?;
+    let (third, _) = create_park(&app, &author, "Third Park", &[]).await?;
+    let first_ride = create_ride(
+        &app,
+        &author,
+        json!({"park": first.record_id, "name": "First Ride", "category": "flat"}),
+    )
+    .await?
+    .record_id;
+    let second_ride = create_ride(
+        &app, &author, json!({"park": second.record_id, "name": "Second Ride", "category": "flat", "relocated_from": first_ride}),
+    ).await?.record_id;
+    let third_ride = create_ride(
+        &app,
+        &author,
+        json!({"park": third.record_id, "name": "Third Ride", "category": "flat"}),
+    )
+    .await?
+    .record_id;
+    let first_details = format!("/rides/{first_ride}/details");
+    let response = app
+        .post(&first_details)
+        .acting_as(&author)
+        .json(json!({"version": "0", "relocated_from": second_ride}))
+        .await;
+    assert_field_error(
+        response.session("errors"),
+        Some(response.json()),
+        "relocated_from",
+    );
+
+    app.post(&first_details)
+        .acting_as(&newcomer)
+        .json(json!({"version": "0", "relocated_from": third_ride}))
+        .await
+        .assert_status(302);
+    let proposal = latest_revision(RecordType::Ride, &newcomer).await?;
+    app.post(format!("/rides/{third_ride}/details"))
+        .acting_as(&author)
+        .json(json!({"version": "0", "relocated_from": second_ride}))
+        .await
+        .assert_status(302);
+    app.get(format!("/api/v1/rides/{third_ride}"))
+        .await
+        .assert_json_path("relocated_from.id", json!(second_ride));
+
+    let response = app
+        .post(&first_details)
+        .acting_as(&author)
+        .json(json!({"version": "0", "relocated_from": third_ride}))
+        .await;
+    assert_field_error(
+        response.session("errors"),
+        Some(response.json()),
+        "relocated_from",
+    );
+    let response = app
+        .post(format!("/revisions/{}/accept", proposal.id))
+        .acting_as(&reviewer)
+        .form([("unused", "")])
+        .await;
+    assert_field_error(response.session("errors"), None, "relocated_from");
+    app.get(format!("/api/v1/rides/{first_ride}"))
+        .await
+        .assert_json_path("relocated_from", Value::Null);
+    Ok(())
+}
+
+#[laravel::test]
 async fn coaster_ride_stats_are_optional_and_reviewed_independently(
     app: Application,
 ) -> laravel::Result<()> {

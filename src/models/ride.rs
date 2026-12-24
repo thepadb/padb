@@ -841,6 +841,17 @@ async fn lock_relocation_source(ride: Uuid, source: Uuid) -> laravel::Result<Opt
     let Some(record) = lock_row(source).await? else {
         return Ok(None);
     };
+    let mut visited = HashSet::from([ride, source]);
+    let mut previous = record.relocated_from;
+    while let Some(id) = previous {
+        if !visited.insert(id) {
+            return Ok(None);
+        }
+        let Some(ancestor) = lock_row(id).await? else {
+            return Ok(None);
+        };
+        previous = ancestor.relocated_from;
+    }
     if Ride::query()
         .filter(Ride::relocated_from.eq(source))
         .filter(Ride::id.ne(ride))
