@@ -640,7 +640,7 @@ async fn write_areas(park_id: Uuid, changes: AreasChange) -> laravel::Result<()>
             .await?;
         if !blocking.is_empty() {
             let names: Vec<&str> = blocking.iter().map(|ride| ride.name.as_str()).collect();
-            invalid!(
+            laravel::validation::invalid!(
                 areas => format!(
                     "Move or remove these Rides before removing their Area: {}.",
                     names.join(", ")
