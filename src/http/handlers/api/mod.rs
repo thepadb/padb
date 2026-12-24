@@ -1,5 +1,6 @@
 pub mod contributors;
 pub mod health;
+pub mod manufacturers;
 pub mod parks;
 
 use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};

@@ -1,8 +1,57 @@
 import { describe, expect, it } from 'vitest';
-import type { ParkResource } from '@/generated/types';
+import type { ManufacturerResource, ParkResource } from '@/generated/types';
 import { recordReviews, withRejected } from './review';
 
 const { fields: reviewFields, fieldNames: reviewFieldNames } = recordReviews.park;
+
+describe('Manufacturer review', () => {
+    const record = recordReviews.manufacturer;
+    const manufacturer: ManufacturerResource = {
+        id: 'manufacturer-id',
+        name: 'Foundry',
+        country: 'GB',
+        name_history: [{ name: 'Foundry', first_used: '1980' }],
+    };
+
+    it('describes name, optional country and Name History changes', () => {
+        expect(
+            record.fields(
+                {
+                    name: { from: 'Foundry', to: 'Works' },
+                    country: { from: 'GB', to: null },
+                    name_history: { added: [{ position: 1, name: 'Works', first_used: '2000-05' }] },
+                },
+                manufacturer,
+            ),
+        ).toEqual([
+            { key: 'name', rows: [{ key: 'name', before: 'Foundry', proposed: 'Works' }], current: 'Foundry' },
+            {
+                key: 'country',
+                rows: [{ key: 'country', before: 'United Kingdom', proposed: null }],
+                current: 'United Kingdom',
+            },
+            {
+                key: 'name_history',
+                rows: [
+                    { key: 'added-1', label: 'Added entry 2', before: null, proposed: 'Works, first used May 2000' },
+                ],
+                current: 'Foundry, first used 1980',
+            },
+        ]);
+    });
+
+    it('handles a creation with no current record and no country change', () => {
+        expect(record.fields({ name: { from: null, to: 'Foundry' } }, null)).toEqual([
+            { key: 'name', rows: [{ key: 'name', before: null, proposed: 'Foundry' }], current: null },
+        ]);
+        expect(record.fields({}, null)).toEqual([]);
+        expect(record.url(null)).toBeNull();
+        expect(record.url(manufacturer)).toBe('/manufacturers/manufacturer-id');
+        expect(record.recordUrl({ id: manufacturer.id, name: null })).toBe(record.url(manufacturer));
+        expect(record.label).toBe('Manufacturer');
+        expect(record.fieldNames.name_history).toBe('Name History');
+    });
+});
 
 const park: ParkResource = {
     id: 'park',

@@ -12,12 +12,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::PartialDate;
+use super::manufacturer::ManufacturerRevisionRecord;
 use super::park::ParkRevisionRecord;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RecordType {
     Park,
+    Manufacturer,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -118,6 +120,7 @@ impl RecordType {
     fn handler(self) -> &'static dyn RevisionRecord {
         match self {
             Self::Park => &ParkRevisionRecord,
+            Self::Manufacturer => &ManufacturerRevisionRecord,
         }
     }
 

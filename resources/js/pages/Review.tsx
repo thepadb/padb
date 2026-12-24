@@ -135,6 +135,7 @@ function ReviewCard({
                 Rejected)
                 {revision.author_in_review && ' · In review'}
                 {' · '}
+                {!revision.creation && `${record.label} · `}
                 <time dateTime={revision.created_at}>{savedOn(revision.created_at)}</time>
             </p>
             {revision.erased && <p>Deleted by an Admin</p>}

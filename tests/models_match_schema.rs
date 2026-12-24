@@ -1,4 +1,7 @@
-use app::models::{Area, Change, Park, ParkNameHistory, ParkStatusHistory, Revision, User};
+use app::models::{
+    Area, Change, Manufacturer, ManufacturerNameHistory, Park, ParkNameHistory, ParkStatusHistory,
+    Revision, User,
+};
 use laravel::db;
 use laravel::model::Model;
 use laravel::testing::prelude::*;
@@ -64,6 +67,8 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<Change>(&["id"]).await?);
     problems.extend(check::<ParkStatusHistory>(&["id"]).await?);
     problems.extend(check::<ParkNameHistory>(&["id"]).await?);
+    problems.extend(check::<Manufacturer>(&["id", "created_at", "updated_at", "version"]).await?);
+    problems.extend(check::<ManufacturerNameHistory>(&["id"]).await?);
     problems.extend(
         check::<Revision>(&[
             "id",
