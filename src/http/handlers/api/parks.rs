@@ -1,7 +1,5 @@
 //! Public read-only Park API handlers. See ADR 0014, ADR 0020, ADR 0025.
 
-use std::collections::HashSet;
-
 use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
 use laravel::http::{IntoResponse, Json, Request, Response, StatusCode};
 use laravel::routing::Params;
@@ -10,7 +8,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ApiResult, RevisionQuery, bad_request, default_limit, not_found, paging, revision_paging,
+    ApiResult, RevisionQuery, bad_request, country_paging, default_limit, not_found,
+    revision_paging,
 };
 use crate::http::resources::{
     ParkPageResource, RevisionPage, RevisionScope, find_park, list_parks, list_revisions,
@@ -50,33 +49,11 @@ pub async fn index(
     query: Result<RawQuery<ListParksQuery>, QueryRejection>,
     request: Request,
 ) -> laravel::Result<ApiResult<ParkPageResource>> {
-    if let Some(raw_query) = request.uri().query() {
-        let mut seen = HashSet::new();
-        for pair in raw_query.split('&').filter(|part| !part.is_empty()) {
-            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-            if !seen.insert(key) {
-                return Ok(Err(bad_request(format!("repeated parameter {key:?}"))));
-            }
-            if matches!(key, "after" | "limit" | "country") && value.is_empty() {
-                return Ok(Err(bad_request(format!("{key} must not be blank"))));
-            }
-        }
-    }
-    let RawQuery(params) = match query {
-        Ok(query) => query,
-        Err(error) => return Ok(Err(bad_request(error.body_text()))),
-    };
-    let (after, limit) = match paging(params.after, params.limit) {
+    let (after, limit, country) = match country_paging(query, &request, |params| {
+        (params.after, params.limit, params.country)
+    }) {
         Ok(paging) => paging,
         Err(error) => return Ok(Err(error)),
-    };
-
-    let country = match params.country {
-        None => None,
-        Some(code) => match Country::try_from(code) {
-            Ok(country) => Some(country),
-            Err(message) => return Ok(Err(bad_request(message))),
-        },
     };
 
     let page = list_parks(after, limit, country.as_ref()).await?;
