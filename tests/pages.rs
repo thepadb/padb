@@ -55,19 +55,19 @@ async fn browse_endpoints_scope_ride_pages_to_their_park(app: Application) -> la
         country: "IE"
     })
     .await?;
-    app.get(format!("/browse/parks?country=GB&after={}", first.id))
+    app.get(format!("/browse/destinations?country=GB&after={}", first.id))
         .await
         .assert_ok()
-        .assert_json_count_at("parks", 1)
+        .assert_json_count_at("destinations", 1)
         .assert_json_path(
-            "parks.0",
-            serde_json::json!({ "id": second.id, "name": "Second Park", "country": "GB", "has_rides": true, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false, "has_restaurants": false, "has_shops": false, "has_events": false }),
+            "destinations.0",
+            serde_json::json!({ "type": "park", "id": second.id, "name": "Second Park", "country": "GB", "has_rides": true, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false, "has_restaurants": false, "has_shops": false, "has_events": false }),
         );
-    app.get("/browse/parks?country=AQ")
+    app.get("/browse/destinations?country=AQ")
         .await
         .assert_ok()
-        .assert_exact_json(serde_json::json!({ "parks": [], "next": null }));
-    app.get("/browse/parks?country=XX")
+        .assert_exact_json(serde_json::json!({ "destinations": [], "next": null }));
+    app.get("/browse/destinations?country=XX")
         .await
         .assert_bad_request();
     app.get(format!("/browse/parks/{}/rides", first.id))
@@ -89,7 +89,7 @@ async fn browse_endpoints_scope_ride_pages_to_their_park(app: Application) -> la
     .await
     .assert_ok()
     .assert_json_count_at("rides", 0);
-    app.get("/browse/parks?after=invalid")
+    app.get("/browse/destinations?after=invalid")
         .await
         .assert_bad_request();
     Ok(())

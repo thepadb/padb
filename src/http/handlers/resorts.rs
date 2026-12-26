@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::http::resources::destination::{BrowseContext, browse_resort};
 use crate::http::resources::resort::{ResortResource, load_resort};
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_revisions, record_removed_at,
@@ -40,6 +41,7 @@ pub struct ResortNewProps {}
 pub struct ResortShowProps {
     pub resort: ResortResource,
     pub parks: Vec<ParkResource>,
+    pub browse: Option<BrowseContext>,
     pub version: String,
     pub revisions: RevisionPage,
     pub pending_revisions: u64,
@@ -115,10 +117,15 @@ pub async fn show(Params(path): Params<ResortPath>, auth: Auth<User>) -> laravel
     } else {
         0
     };
+    let browse = browse_resort(id, &detail.resort.country)
+        .await
+        .map_err(laravel::report)
+        .ok();
     head::merge(Head::new().title(detail.resort.name.clone()));
     Ok(typegen::render(ResortShowProps {
         resort: detail.resort,
         parks: detail.parks,
+        browse,
         version,
         revisions: list_revisions(scope, None, DEFAULT_LIMIT).await?,
         pending_revisions,

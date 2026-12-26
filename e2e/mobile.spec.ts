@@ -75,7 +75,10 @@ test('Browse closes when the screen widens past the tree breakpoint', async ({ p
 test('choosing a Park in Browse opens it and closes Browse', async ({ page }) => {
     await page.goto(`/parks/${park.id}`);
     await openBrowse(page);
-    const first = browseDialog(page).getByRole('list', { name: 'Parks in United Kingdom' }).getByRole('link').first();
+    const first = browseDialog(page)
+        .getByRole('list', { name: 'Destinations in United Kingdom' })
+        .getByRole('link')
+        .first();
     const name = (await first.textContent()) ?? '';
     await first.tap();
     await expect(browseDialog(page)).toBeHidden();
