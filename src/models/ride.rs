@@ -229,10 +229,11 @@ impl Kind for Ride {
     async fn write(ride: Option<Self>, core: Core, write: RideWrite) -> laravel::Result<Self> {
         let Core {
             id,
-            park_id,
+            owner,
             area_id,
             name,
         } = core;
+        let park_id = owner.id;
         let RideWrite {
             manufacturer_id,
             ride_model_id,
@@ -295,6 +296,7 @@ impl Kind for Ride {
             parks,
             areas,
             memberships,
+            ..
         } = Placements::load(&rides).await?;
         let mut details = RideDetails::with_coasters(histories, ride_ids).await?;
         let mut relocations = load_relocations(&rides).await?;
@@ -401,13 +403,14 @@ impl Kind for Ride {
     async fn add_changes(
         changes: &mut RideChanges,
         id: Uuid,
-        park_id: Uuid,
+        owner: super::placed::Owner,
         record: Option<&Self>,
         before: &RideDetails,
         write: &mut RideWrite,
     ) -> laravel::Result<Result<(), RideRefusal>> {
         use RideRefusal::*;
 
+        let park_id = owner.id;
         let before_manufacturer = record.and_then(|record| record.manufacturer_id);
         let before_ride_model = record.and_then(|record| record.ride_model_id);
         let before_relocated_from = record.and_then(|record| record.relocated_from);

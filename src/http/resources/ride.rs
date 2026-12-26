@@ -298,6 +298,7 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
         parks,
         areas,
         memberships,
+        ..
     } = Placements::load(&rides).await?;
     let details = RideDetails::with_coasters(histories, ride_ids).await?;
     let relocations = load_relocations(&rides).await?;

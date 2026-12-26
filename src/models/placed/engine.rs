@@ -20,8 +20,8 @@ use super::super::revision::{
     RevisionRecord,
 };
 use super::{
-    Histories, HistoryEdit, Outcome, Placed, PlacedChanges, PlacedPlan, PlacedRefusal, Placement,
-    check_park_exists,
+    Histories, HistoryEdit, Outcome, Owner, OwnerChange, Placed, PlacedChanges, PlacedPlan,
+    PlacedRefusal, Placement,
 };
 
 pub(crate) trait KindChanges:
@@ -41,7 +41,7 @@ pub(crate) enum Save<N, C> {
     Create(Placement, N),
     History(HistoryEdit),
     Details {
-        park_id: Option<Uuid>,
+        owner: Option<OwnerChange>,
         area_id: Option<Option<Uuid>>,
         fields: C,
     },
@@ -86,7 +86,7 @@ impl<K, R> From<Refusal<R>> for SaveResult<K, R> {
 /// The shared fields to write.
 pub(crate) struct Core {
     pub id: Uuid,
-    pub park_id: Uuid,
+    pub owner: Owner,
     pub area_id: Option<Uuid>,
     pub name: String,
 }
@@ -175,7 +175,7 @@ pub(crate) trait Kind: Placed + Sized + Send + Sync + 'static {
     fn add_changes(
         _changes: &mut Self::Changes,
         _id: Uuid,
-        _park_id: Uuid,
+        _owner: Owner,
         _record: Option<&Self>,
         _before: &Self::Before,
         _write: &mut Self::Write,
@@ -276,13 +276,13 @@ pub(crate) async fn save<K: Kind>(
             ),
             (
                 Save::Details {
-                    park_id,
+                    owner,
                     area_id,
                     fields,
                 },
                 Some(current),
             ) => (
-                Placement::of(current, before.as_ref()).place(park_id, area_id),
+                Placement::of(current, before.as_ref()).place(owner, area_id, K::MULTI_OWNER),
                 Fields::Changed(fields),
             ),
             _ => return Ok(SaveResult::UnsupportedEdit),
@@ -311,7 +311,7 @@ pub(crate) async fn save<K: Kind>(
             };
         let core = Core {
             id,
-            park_id: placement.park_id,
+            owner: placement.owner,
             area_id: placement.area_id,
             name: match placement.name() {
                 Ok(name) => name.to_owned(),
@@ -322,7 +322,7 @@ pub(crate) async fn save<K: Kind>(
         if let Err(refusal) = K::add_changes(
             &mut changes,
             id,
-            core.park_id,
+            core.owner,
             record.as_ref(),
             &before,
             &mut write,
@@ -550,19 +550,19 @@ impl<K: Kind> LockedRecord for Locked<K> {
                 None => K::Before::default(),
             };
             let mut plan = plan(revision, record.as_ref(), &before, since, direction)?;
-            let target_park = plan.placed.park_id(record.as_ref());
             plan.placed
-                .check_area(
+                .check_placement(
                     K::RECORD_TYPE,
                     record.as_ref(),
                     direction,
                     &mut plan.skipped,
                 )
                 .await?;
+            let owner = plan.placed.owner(record.as_ref());
             K::check_plan(
                 &mut plan.own,
                 id,
-                target_park,
+                owner.and_then(Owner::park_id),
                 record.as_ref(),
                 direction,
                 &mut plan.skipped,
@@ -576,14 +576,11 @@ impl<K: Kind> LockedRecord for Locked<K> {
                     .name
                     .or_else(|| record.as_ref().map(|record| record.name().to_owned()))
                     .ok_or_else(|| needs("a name"))?;
-                let park_id = target_park.ok_or_else(|| needs("a Park"))?;
+                let owner = owner.ok_or_else(|| needs("an owner"))?;
                 let write = K::resolve(plan.own, record.as_ref(), &before)?;
-                if record.is_none() {
-                    check_park_exists(K::RECORD_TYPE, park_id).await?;
-                }
                 let core = Core {
                     id,
-                    park_id,
+                    owner,
                     area_id,
                     name,
                 };

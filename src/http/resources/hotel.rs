@@ -4,6 +4,7 @@ use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::simple_placed::OwnedBusinesses;
 use super::{NameHistoryEntryResource, StatusHistoryEntryResource};
 use crate::models::hotel::{Hotel, HotelDetails};
 
@@ -40,6 +41,14 @@ impl HotelResource {
                 .collect(),
         }
     }
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct HotelDetailResource {
+    #[serde(flatten)]
+    pub hotel: HotelResource,
+    #[serde(flatten)]
+    pub businesses: OwnedBusinesses,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

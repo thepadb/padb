@@ -16,5 +16,7 @@ simple_placed_resources!(
     load_shop_resources,
     shop_id,
     shops,
-    "shops"
+    "shops",
+    OwnerResource,
+    list_owner_shops
 );

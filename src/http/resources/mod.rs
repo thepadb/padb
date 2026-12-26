@@ -16,7 +16,7 @@ pub mod ride;
 pub mod ride_model;
 pub mod shop;
 pub mod show;
-mod simple_placed;
+pub(crate) mod simple_placed;
 pub mod walk_through;
 
 pub use contributor::{ContributorProfile, ModerationResource, find_contributor, load_moderation};

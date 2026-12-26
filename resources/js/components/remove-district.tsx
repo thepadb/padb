@@ -25,7 +25,7 @@ export function RemoveDistrict({ revision }: { revision: string }) {
                         The District will stop appearing on its Resort and in the API list. Its public Revision history
                         will stay available.
                     </AlertDialog.Description>
-                    <RevisionActionForm action={reject.url({ revision })} className="mt-4 grid gap-3">
+                    <RevisionActionForm action={reject.url({ revision })} className="mt-4 grid gap-3" preserveState>
                         {({ errors, processing }) => (
                             <>
                                 {errors.revision && <AccountAlert>{errors.revision}</AccountAlert>}

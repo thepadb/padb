@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::http::resources::AreaResource;
 use crate::models::moderation::BANNED;
+use crate::models::placed::{Owner, OwnerChange, OwnerKind};
 use crate::models::{
     Area, HistoryEdit, NameHistoryEntry, PartialDate, PlacedRefusal, Placement, RecordType,
     SaveResult, StatusHistoryEntry,
@@ -108,7 +109,7 @@ impl ChangeStatusHistory {
 
 /// The Park and Area a new record is placed at.
 pub(super) struct NewPlacement {
-    park_id: Uuid,
+    owner: Owner,
     area_id: Option<Uuid>,
 }
 
@@ -118,7 +119,27 @@ impl NewPlacement {
             invalid!(park => "Choose a Park.");
         };
         let area_id = parse_optional_uuid(area, "area", "Area")?;
-        Ok(Self { park_id, area_id })
+        Ok(Self {
+            owner: Owner::park(park_id),
+            area_id,
+        })
+    }
+
+    pub fn owned(
+        park: Option<String>,
+        owner: Option<String>,
+        area: Option<String>,
+    ) -> laravel::Result<Self> {
+        let Some(owner) = owner else {
+            return Self::parse(park, area);
+        };
+        if park.is_some() {
+            invalid!(owner => "Choose exactly one owner.");
+        }
+        Ok(Self {
+            owner: parse_owner(&owner)?,
+            area_id: parse_optional_uuid(area, "area", "Area")?,
+        })
     }
 
     /// Adds the histories from a creation form, which takes a name or a Name History, and a Status or a Status
@@ -164,11 +185,39 @@ impl NewPlacement {
             (None, None, None) => Vec::new(),
         };
         Ok(Placement {
-            park_id: self.park_id,
+            owner: self.owner,
             area_id: self.area_id,
             names,
             statuses,
         })
+    }
+}
+
+pub(super) fn parse_owner(value: &str) -> laravel::Result<Owner> {
+    let invalid_owner = || InvalidInput::new().with("owner", "Choose a Park, Hotel or District.");
+    let (kind, id) = value.split_once(':').ok_or_else(invalid_owner)?;
+    let kind = match kind {
+        "park" => OwnerKind::Park,
+        "hotel" => OwnerKind::Hotel,
+        "district" => OwnerKind::District,
+        _ => return Err(invalid_owner().into()),
+    };
+    let id = Uuid::parse_str(id).map_err(|_| invalid_owner())?;
+    Ok(Owner { kind, id })
+}
+
+pub(super) fn owner_change(
+    record_type: RecordType,
+    park: Sometimes<Option<String>>,
+    owner: Sometimes<Option<String>>,
+) -> laravel::Result<Option<OwnerChange>> {
+    match (park, owner) {
+        (Sometimes::Present(_), Sometimes::Present(_)) => {
+            invalid!(owner => "Choose exactly one owner.")
+        }
+        (_, Sometimes::Present(owner)) => parse_owner(owner.as_deref().unwrap_or_default())
+            .map(|owner| Some(OwnerChange::Set(owner))),
+        (park, _) => Ok(park_change(record_type, park)?.map(OwnerChange::KeepPark)),
     }
 }
 
@@ -253,6 +302,9 @@ fn refuse<T>(record_type: RecordType, refusal: PlacedRefusal) -> laravel::Result
     let kind = record_type.label();
     match refusal {
         PlacedRefusal::UnknownPark => invalid!(park => "Choose an existing Park."),
+        PlacedRefusal::UnknownOwner => {
+            invalid!(owner => "Choose an existing Park, Hotel or District.")
+        }
         PlacedRefusal::InvalidArea => invalid!(area => "Choose one of this Park’s Areas."),
         PlacedRefusal::ParkImmutable => {
             // See ADR 0004: only Rides relocate

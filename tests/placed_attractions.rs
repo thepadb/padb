@@ -3,6 +3,7 @@ use app::models::{
     RevisionState, Ride, Role, Shop, Show, User, WalkThrough,
 };
 use laravel::db;
+use laravel::db::sqlx::AssertSqlSafe;
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::str::{Uuid, uuid7};
@@ -176,6 +177,263 @@ async fn create_attraction(
         .await
         .assert_status(302);
     latest_revision(kind.record_type, author).await
+}
+
+#[laravel::test]
+async fn businesses_have_one_owner_and_only_parks_allow_areas(
+    app: Application,
+) -> laravel::Result<()> {
+    let moderator = contributor("business-constraint-mod", Role::Moderator, true).await?;
+    let (park, _) = create_park(&app, &moderator, "Park", &["Square"]).await?;
+    let (hotel, district) = business_owners(&app, &moderator).await?;
+    for kind in KINDS
+        .into_iter()
+        .filter(|kind| matches!(kind.record_type, RecordType::Restaurant | RecordType::Shop))
+    {
+        create_attraction(
+            kind,
+            &app,
+            &moderator,
+            json!({
+                "park": park.record_id, "name": "Square Business"
+            }),
+        )
+        .await?;
+        for (change, constraint) in [
+            ("park_id = NULL", "exactly_one_owner"),
+            (
+                "hotel_id = (SELECT id FROM hotels LIMIT 1)",
+                "exactly_one_owner",
+            ),
+            (
+                "district_id = (SELECT id FROM districts LIMIT 1)",
+                "exactly_one_owner",
+            ),
+            (
+                "park_id = NULL, hotel_id = (SELECT id FROM hotels LIMIT 1), district_id = (SELECT id FROM districts LIMIT 1)",
+                "exactly_one_owner",
+            ),
+            (
+                "park_id = NULL, hotel_id = (SELECT id FROM hotels LIMIT 1), area_id = (SELECT id FROM areas LIMIT 1)",
+                "area_requires_park",
+            ),
+            (
+                "park_id = NULL, district_id = (SELECT id FROM districts LIMIT 1), area_id = (SELECT id FROM areas LIMIT 1)",
+                "area_requires_park",
+            ),
+        ] {
+            let table = kind.collection;
+            let error = db::default_connection()?
+                .query(AssertSqlSafe(format!("UPDATE {table} SET {change}")))
+                .statement()
+                .await
+                .expect_err("the database rejects invalid ownership");
+            assert!(
+                error.to_string().contains(&format!("{table}_{constraint}")),
+                "{error}"
+            );
+        }
+        for (owner, table) in [("hotel", &hotel), ("district", &district)] {
+            create_attraction(
+                kind,
+                &app,
+                &moderator,
+                json!({
+                    "owner": format!("{owner}:{}", table.record_id), "name": "Business"
+                }),
+            )
+            .await?;
+        }
+    }
+    for table in ["hotels", "districts"] {
+        let error = db::default_connection()?
+            .query(AssertSqlSafe(format!("DELETE FROM {table}")))
+            .statement()
+            .await
+            .expect_err("the database rejects deleting a current owner");
+        assert!(error.to_string().contains("foreign key"), "{error}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn business_owners_are_reviewable_and_listed_on_their_sheets(
+    app: Application,
+) -> laravel::Result<()> {
+    let moderator = contributor("business-mod", Role::Moderator, true).await?;
+    let novice = contributor("business-novice", Role::Contributor, false).await?;
+    let (park, areas) = create_park(&app, &moderator, "Park", &["Square"]).await?;
+    let (hotel, district) = business_owners(&app, &moderator).await?;
+    let owners = [
+        ("hotel", "Hotel", hotel),
+        ("district", "District", district),
+    ];
+    for (owner, _, revision) in &owners {
+        let id = revision.record_id;
+        app.get(format!("/api/v1/{owner}s/{id}"))
+            .await
+            .assert_ok()
+            .assert_json_path("restaurants", json!([]))
+            .assert_json_path("shops", json!([]));
+    }
+
+    for kind in KINDS
+        .into_iter()
+        .filter(|kind| matches!(kind.record_type, RecordType::Restaurant | RecordType::Shop))
+    {
+        let path = kind.path;
+        for (owner, owner_name, parent) in &owners {
+            let parent_id = parent.record_id;
+            let owner_value = format!("{owner}:{parent_id}");
+            let expected_owner = json!({"type": owner, "id": parent_id, "name": owner_name});
+            app.get(format!("/{owner}s/{parent_id}/{path}/new"))
+                .acting_as(&moderator)
+                .await
+                .assert_ok()
+                .assert_inertia()
+                .equals("owner", expected_owner.clone());
+            app.post(format!("/{path}"))
+                .acting_as(&moderator)
+                .json(
+                    json!({"owner": owner_value, "area": areas[0].id, "name": "Invalid Business"}),
+                )
+                .await
+                .assert_status(422);
+            app.post(format!("/{path}"))
+                .acting_as(&moderator)
+                .json(json!({"owner": owner_value, "park": park.record_id, "name": "Two Owners"}))
+                .await
+                .assert_status(422);
+            app.post(format!("/{path}"))
+                .acting_as(&moderator)
+                .json(json!({"owner": format!("{owner}:{}", uuid7()), "name": "Unknown Owner"}))
+                .await
+                .assert_status(422);
+            let creation = create_attraction(
+                kind,
+                &app,
+                &novice,
+                json!({
+                    "owner": owner_value, "name": "Business One",
+                }),
+            )
+            .await?;
+            let id = creation.record_id;
+            assert_eq!(creation.state, RevisionState::Pending);
+            app.get(format!("/api/v1/{path}/{id}"))
+                .await
+                .assert_not_found();
+            app.post(format!("/revisions/{}/accept", creation.id))
+                .acting_as(&moderator)
+                .await
+                .assert_redirect();
+            app.get(format!("/api/v1/{path}/{id}"))
+                .await
+                .assert_ok()
+                .assert_json_path("owner", expected_owner.clone());
+            let list = app.get(format!("/api/v1/{path}")).await;
+            list.assert_ok();
+            let body: Value = serde_json::from_str(&list.text()).unwrap();
+            assert!(
+                body[path]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["id"] == json!(id) && row["owner"] == expected_owner)
+            );
+            app.get(format!("/{path}/{id}"))
+                .await
+                .assert_ok()
+                .assert_inertia()
+                .equals(format!("{}.owner", kind.key).as_str(), expected_owner);
+            app.get(format!("/api/v1/{owner}s/{parent_id}"))
+                .await
+                .assert_ok()
+                .assert_json_path(format!("{path}.0.id").as_str(), json!(id));
+            app.get(format!("/{owner}s/{parent_id}"))
+                .await
+                .assert_ok()
+                .assert_inertia()
+                .equals(format!("businesses.{path}.0.id").as_str(), id.to_string());
+            app.post(format!("/revisions/{}/reject", parent.id))
+                .acting_as(&moderator)
+                .json(json!({"reason": "Remove a place with businesses"}))
+                .await
+                .assert_status(422);
+
+            let original = create_attraction(
+                kind,
+                &app,
+                &moderator,
+                json!({
+                    "park": park.record_id, "area": areas[0].id, "name": "Business Two",
+                }),
+            )
+            .await?;
+            let id = original.record_id;
+            let version = kind.version(id).await?.unwrap();
+            app.post(format!("/{path}/{id}/details"))
+                .acting_as(&novice)
+                .json(json!({"owner": owner_value, "version": version.to_string()}))
+                .await
+                .assert_redirect();
+            let change = latest_revision(kind.record_type, &novice).await?;
+            assert_eq!(change.state, RevisionState::Pending);
+            app.get(format!("/api/v1/{path}/{id}"))
+                .await
+                .assert_ok()
+                .assert_json_path("owner.type", json!("park"))
+                .assert_json_path("area.id", json!(areas[0].id));
+            app.post(format!("/revisions/{}/accept", change.id))
+                .acting_as(&moderator)
+                .await
+                .assert_redirect();
+            app.get(format!("/api/v1/{path}/{id}"))
+                .await
+                .assert_ok()
+                .assert_json_path("owner.type", json!(owner))
+                .assert_json_path("area", Value::Null);
+            app.post(format!("/revisions/{}/reject", change.id))
+                .acting_as(&moderator)
+                .json(json!({"reason": "Restore the Park and Area"}))
+                .await
+                .assert_redirect();
+            app.get(format!("/api/v1/{path}/{id}"))
+                .await
+                .assert_ok()
+                .assert_json_path("owner.type", json!("park"))
+                .assert_json_path("area.id", json!(areas[0].id));
+        }
+    }
+    Ok(())
+}
+
+async fn business_owners(
+    app: &Application,
+    moderator: &User,
+) -> laravel::Result<(Revision, Revision)> {
+    app.post("/resorts")
+        .acting_as(moderator)
+        .form([("name", "Resort"), ("country", "GB")])
+        .await
+        .assert_redirect();
+    let resort = latest_revision(RecordType::Resort, moderator)
+        .await?
+        .record_id;
+    app.post(format!("/resorts/{resort}/hotels"))
+        .acting_as(moderator)
+        .form([("name", "Hotel")])
+        .await
+        .assert_redirect();
+    app.post(format!("/resorts/{resort}/districts"))
+        .acting_as(moderator)
+        .form([("name", "District")])
+        .await
+        .assert_redirect();
+    Ok((
+        latest_revision(RecordType::Hotel, moderator).await?,
+        latest_revision(RecordType::District, moderator).await?,
+    ))
 }
 
 #[laravel::test]

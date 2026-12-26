@@ -102,6 +102,24 @@ fn onboarded_routes(route: &mut Router) {
         .get("/parks/{park}/shops/new", shops::new_shop)
         .middleware(shops::require_shop_contributor);
     route
+        .get(
+            "/hotels/{hotel}/restaurants/new",
+            restaurants::new_hotel_restaurant,
+        )
+        .middleware(restaurants::require_restaurant_contributor);
+    route
+        .get("/hotels/{hotel}/shops/new", shops::new_hotel_shop)
+        .middleware(shops::require_shop_contributor);
+    route
+        .get(
+            "/districts/{district}/restaurants/new",
+            restaurants::new_district_restaurant,
+        )
+        .middleware(restaurants::require_restaurant_contributor);
+    route
+        .get("/districts/{district}/shops/new", shops::new_district_shop)
+        .middleware(shops::require_shop_contributor);
+    route
         .get("/parks/{park}/events/new", events::new_event)
         .middleware(events::require_event_contributor);
     route

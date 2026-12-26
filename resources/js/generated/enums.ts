@@ -22,6 +22,13 @@ export const MemberKind = {
   Shop: 'shop',
 } as const satisfies Record<string, MemberKind>
 
+export type OwnerKind = 'park' | 'hotel' | 'district'
+export const OwnerKind = {
+  Park: 'park',
+  Hotel: 'hotel',
+  District: 'district',
+} as const satisfies Record<string, OwnerKind>
+
 export type ParkStatus = 'announced' | 'under_construction' | 'operating' | 'refurbishing' | 'sbno' | 'closed' | 'demolished' | 'relocated'
 export const ParkStatus = {
   Announced: 'announced',

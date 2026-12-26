@@ -22,5 +22,10 @@ simple_placed_handlers!(
     "Shops/Removed",
     "Shop",
     "/shops",
-    "shop"
+    "shop",
+    owner,
+    owner_choices,
+    OwnerResource,
+    new_hotel_shop,
+    new_district_shop
 );

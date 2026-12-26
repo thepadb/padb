@@ -7,12 +7,15 @@ import type {
     NameHistoryEntryResource,
     OccurrenceResource,
     OperatorResource,
+    OwnerResource,
     ParkResource,
     RecordType,
     ResortResource,
     RideModelResource,
     RideResource,
+    RestaurantResource,
     Season,
+    ShopResource,
     ShowResource,
     StatusHistoryEntryResource,
 } from '@/generated/types';
@@ -23,6 +26,7 @@ import { districtUrl } from './district';
 import { eventUrl, occurrenceDates, seasonNames } from './event';
 import { manufacturerUrl } from './manufacturer';
 import { operatorUrl } from './operator';
+import { ownerLabels } from './owner';
 import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
 import { categoryName, coasterFields, coasterKeys, formatCoasterValue, formatHeightCm, rideUrl } from './ride';
@@ -64,6 +68,7 @@ type ParkPayload = ResortPayload & {
 type RidePayload = Partial<Record<keyof typeof coasterFields, Change<number | boolean>>> & {
     name?: Change<string>;
     park?: Change<{ id: string; name: string }>;
+    owner?: Change<OwnerResource>;
     category?: Change<Category>;
     area?: Change<{ id: string; name: string }>;
     manufacturer?: Change<{ id: string; name: string }>;
@@ -110,6 +115,7 @@ const rideFieldNames = {
     status_history: 'Status History',
     name_history: 'Name History',
 };
+const businessFieldNames = { ...rideFieldNames, owner: 'Owner' };
 
 type Row = { key: string; label?: string; before: string | null; proposed: string | null };
 type Field = { key: string; rows: Array<Row>; current: string | null };
@@ -261,7 +267,7 @@ function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
 
 function rideFields(
     payload: unknown,
-    ride: RideResource | RideModelResource | ShowResource | EventResource | null,
+    ride: RideResource | RideModelResource | ShowResource | RestaurantResource | ShopResource | EventResource | null,
 ): Array<Field> {
     const changes = payload as RidePayload;
     const fields: Array<Field> = [];
@@ -281,8 +287,16 @@ function rideFields(
                     proposed: changes.park.to?.name ?? null,
                 },
             ],
-            current: ride && 'park' in ride ? ride.park.name : null,
+            current: ride && 'park' in ride ? (ride.park?.name ?? null) : null,
         });
+    if (changes.owner) {
+        const name = (owner: OwnerResource | null) => (owner ? `${owner.name} (${ownerLabels[owner.type]})` : null);
+        fields.push({
+            key: 'owner',
+            rows: [{ key: 'owner', before: name(changes.owner.from), proposed: name(changes.owner.to) }],
+            current: ride && 'owner' in ride ? name(ride.owner) : null,
+        });
+    }
     if (changes.category)
         fields.push({
             key: 'category',
@@ -505,16 +519,16 @@ export const recordReviews: Record<RecordType, RecordReview> = {
     },
     restaurant: {
         label: 'Restaurant',
-        fieldNames: rideFieldNames,
-        fields: (payload, current) => rideFields(payload, current as ShowResource | null),
-        url: current => (current ? restaurantUrl(current as ShowResource) : null),
+        fieldNames: businessFieldNames,
+        fields: (payload, current) => rideFields(payload, current as RestaurantResource | null),
+        url: current => (current ? restaurantUrl(current as RestaurantResource) : null),
         recordUrl: ({ id }) => restaurantUrl({ id }),
     },
     shop: {
         label: 'Shop',
-        fieldNames: rideFieldNames,
-        fields: (payload, current) => rideFields(payload, current as ShowResource | null),
-        url: current => (current ? shopUrl(current as ShowResource) : null),
+        fieldNames: businessFieldNames,
+        fields: (payload, current) => rideFields(payload, current as ShopResource | null),
+        url: current => (current ? shopUrl(current as ShopResource) : null),
         recordUrl: ({ id }) => shopUrl({ id }),
     },
     event: {

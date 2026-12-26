@@ -10,10 +10,14 @@ use serde::{Deserialize, Serialize};
 use super::{
     ApiResult, RevisionQuery, bad_request, default_limit, not_found, paging, revision_paging,
 };
-use crate::http::resources::hotel::{HotelPageResource, list_hotels, load_hotel};
+use crate::http::resources::hotel::{
+    HotelDetailResource, HotelPageResource, list_hotels, load_hotel,
+};
+use crate::http::resources::simple_placed::OwnedBusinesses;
 use crate::http::resources::{RevisionPage, RevisionScope, list_revisions, record_removed_at};
 use crate::models::RecordType;
 use crate::models::hotel::Hotel;
+use crate::models::placed::{Owner, OwnerKind};
 
 /// Query parameters for `GET /api/v1/hotels`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -87,7 +91,15 @@ pub async fn show(Params(path): Params<HotelPath>) -> laravel::Result<Response> 
         }
         return Ok(not_found("Hotel not found").into_response());
     };
-    Ok(Json(hotel).into_response())
+    Ok(Json(HotelDetailResource {
+        hotel,
+        businesses: OwnedBusinesses::load(Owner {
+            kind: OwnerKind::Hotel,
+            id,
+        })
+        .await?,
+    })
+    .into_response())
 }
 
 /// List a Hotel's Revisions, newest first, without exposing their contents.

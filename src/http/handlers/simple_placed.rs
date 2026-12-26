@@ -1,7 +1,7 @@
 //! Web handlers for Park-placed kinds with no fields of their own. See ADR 0025 and ADR 0026.
 
 macro_rules! simple_placed_handlers {
-    ($Show:ident, $ShowPath:ident, $ShowShowProps:ident, $ShowNewProps:ident, $ShowRemovedProps:ident, $ShowResource:ident, $ShowSave:ident, $ShowSaveResult:ident, $BrowseShowPage:ident, $browse_shows:ident, $current_show:ident, $new_show:ident, $require_show_contributor:ident, $browse_prop:ident, $key:ident, $resource_module:ident, $sheet_page:literal, $new_page:literal, $removed_page:literal, $label:literal, $route:literal, $record_key:literal) => {
+    ($Show:ident, $ShowPath:ident, $ShowShowProps:ident, $ShowNewProps:ident, $ShowRemovedProps:ident, $ShowResource:ident, $ShowSave:ident, $ShowSaveResult:ident, $BrowseShowPage:ident, $browse_shows:ident, $current_show:ident, $new_show:ident, $require_show_contributor:ident, $browse_prop:ident, $key:ident, $resource_module:ident, $sheet_page:literal, $new_page:literal, $removed_page:literal, $label:literal, $route:literal, $record_key:literal $(, $owner:ident, $owner_choices:ident, $OwnerResource:ident, $new_hotel:ident, $new_district:ident)?) => {
         use laravel::auth::Auth;
         use laravel::head::{self, Head};
         use laravel::prelude::*;
@@ -17,7 +17,7 @@ macro_rules! simple_placed_handlers {
         use crate::http::handlers::parks::{park_json, parse_park_id};
         use crate::http::handlers::placed::{
             ChangeName, ChangeNameHistory, ChangeStatus, ChangeStatusHistory, NewPlacement, area_change,
-            load_park_areas, park_change, saved,
+            load_park_areas, saved,
         };
         use crate::http::resources::destination::{BrowseContext, browse_park};
         use crate::http::resources::ride::RideParkResource;
@@ -32,6 +32,14 @@ macro_rules! simple_placed_handlers {
 
         use super::accounts::sign_in_page;
         use super::onboarding::accept_terms_page;
+
+        $(
+            use crate::http::resources::simple_placed::$OwnerResource;
+            use crate::http::handlers::parks::parse_record_id;
+            use crate::models::placed::OwnerKind;
+            use crate::models::{District, Hotel};
+            use crate::http::handlers::placed::owner_change;
+        )?
 
         #[derive(Debug, Deserialize, JsonSchema)]
         pub struct $ShowPath {
@@ -53,12 +61,14 @@ macro_rules! simple_placed_handlers {
             pub pending_revisions: u64,
             pub browse: Option<BrowseContext>,
             pub $browse_prop: $BrowseShowPage,
+            $(pub $owner_choices: Vec<OwnerResource>,)?
         }
 
         #[derive(Serialize, JsonSchema, typegen::Page)]
         #[page($new_page)]
         pub struct $ShowNewProps {
-            pub park: RideParkResource,
+            pub park: crate::http::resources::simple_placed::park_resource_type!(RideParkResource $(, $owner)?),
+            $(pub $owner: OwnerResource,)?
             pub areas: Vec<AreaResource>,
         }
 
@@ -75,6 +85,7 @@ macro_rules! simple_placed_handlers {
         #[serde(deny_unknown_fields)]
         pub struct CreateShow {
             park: Option<String>,
+            $($owner: Option<String>,)?
             area: Option<String>,
             name: Option<String>,
             status: Option<Value>,
@@ -88,6 +99,7 @@ macro_rules! simple_placed_handlers {
         #[serde(deny_unknown_fields)]
         pub struct ChangeDetails {
             park: Sometimes<Option<String>>,
+            $($owner: Sometimes<Option<String>>,)?
             area: Sometimes<Option<String>>,
             version: String,
         }
@@ -114,8 +126,13 @@ macro_rules! simple_placed_handlers {
                 }
                 return Ok(not_found::show().await.into_response());
             };
-            let park_id = Uuid::parse_str(&show.park.id)?;
-            let areas = load_park_areas(park_id).await?;
+            let park = super::simple_placed::park_ref!(show $(, $owner)?);
+            let (areas, browse, $browse_shows) = if let Some(park) = park {
+                let id = Uuid::parse_str(&park.id)?;
+                (load_park_areas(id).await?, browse_park(id).await.map_err(laravel::report).ok(), $browse_shows(id, None).await?)
+            } else {
+                (Vec::new(), None, $BrowseShowPage::default())
+            };
             let revisions = list_revisions(
                 RevisionScope::Record(RecordType::$Show, id),
                 None,
@@ -133,11 +150,13 @@ macro_rules! simple_placed_handlers {
             } else {
                 0
             };
-            let browse = browse_park(park_id)
-                .await
-                .map_err(laravel::report)
-                .ok();
-            let $browse_shows = $browse_shows(park_id, None).await?;
+            $(
+                let $owner_choices = if auth.user().await?.is_some_and(|user| user.has_completed_onboarding() && user.banned_at.is_none()) {
+                    super::simple_placed::owner_choices().await?
+                } else {
+                    Vec::new()
+                };
+            )?
             head::merge(Head::new().title(show.name.clone()));
             Ok(typegen::render($ShowShowProps {
                 $key: show,
@@ -147,6 +166,7 @@ macro_rules! simple_placed_handlers {
                 pending_revisions,
                 browse,
                 $browse_prop: $browse_shows,
+                $($owner_choices,)?
             })
             .into_response())
         }
@@ -160,15 +180,52 @@ macro_rules! simple_placed_handlers {
             };
             let areas = load_park_areas(park_id).await?;
             head::merge(Head::new().title(format!(concat!("New ", $label, " at {}"), park.name)));
+            let park = RideParkResource { id: park.id.to_string(), name: park.name };
+            $(let $owner = OwnerResource { kind: OwnerKind::Park, id: park.id.clone(), name: park.name.clone() };)?
+            $(let park = super::simple_placed::new_park!(park, $owner);)?
             Ok(typegen::render($ShowNewProps {
-                park: RideParkResource {
-                    id: park.id.to_string(),
-                    name: park.name,
-                },
+                $($owner,)?
+                park,
                 areas,
             })
             .into_response())
         }
+
+        $(
+            #[derive(Deserialize)]
+            pub struct HotelPath { pub hotel: String }
+
+            #[derive(Deserialize)]
+            pub struct DistrictPath { pub district: String }
+
+            pub async fn $new_hotel(Params(path): Params<HotelPath>) -> laravel::Result<Response> {
+                new_owned(OwnerKind::Hotel, &path.hotel).await
+            }
+
+            pub async fn $new_district(Params(path): Params<DistrictPath>) -> laravel::Result<Response> {
+                new_owned(OwnerKind::District, &path.district).await
+            }
+
+            async fn new_owned(kind: OwnerKind, path: &str) -> laravel::Result<Response> {
+                let Some(id) = parse_record_id(path) else {
+                    return Ok(not_found::show().await.into_response());
+                };
+                let name = match kind {
+                    OwnerKind::Hotel => Hotel::find(id).await?.map(|hotel| hotel.name),
+                    OwnerKind::District => District::find(id).await?.map(|district| district.name),
+                    OwnerKind::Park => None,
+                };
+                let Some(name) = name else {
+                    return Ok(not_found::show().await.into_response());
+                };
+                head::merge(Head::new().title(format!(concat!("New ", $label, " at {}"), name)));
+                Ok(typegen::render($ShowNewProps {
+                    $owner: OwnerResource { kind, id: id.to_string(), name },
+                    park: None,
+                    areas: Vec::new(),
+                }).into_response())
+            }
+        )?
 
         #[laravel::http::middleware]
         pub async fn $require_show_contributor(
@@ -219,7 +276,7 @@ macro_rules! simple_placed_handlers {
         ) -> laravel::Result<Redirect> {
             let (form, request) = form.into_parts();
             let mut raw = park_json(&request);
-            let new = NewPlacement::parse(form.park, form.area)?;
+            let new = super::simple_placed::new_placement!(form $(, $owner)?)?;
             let placement = new.with_histories(
                 RecordType::$Show,
                 &mut raw,
@@ -262,14 +319,14 @@ macro_rules! simple_placed_handlers {
             form: ValidRequest<ChangeDetails>,
         ) -> laravel::Result<Redirect> {
             let (form, _) = form.into_parts();
-            let park_id = park_change(RecordType::$Show, form.park)?;
+            let owner = super::simple_placed::details_owner!(RecordType::$Show, form $(, $owner)?)?;
             let area_id = area_change(form.area)?;
             edit_show(
                 user.id,
                 &path.$key,
                 &form.version,
                 $ShowSave::Details {
-                    park_id,
+                    owner,
                     area_id,
                     fields: (),
                 },
@@ -320,3 +377,69 @@ macro_rules! simple_placed_handlers {
 }
 
 pub(super) use simple_placed_handlers;
+
+macro_rules! park_ref {
+    ($show:ident) => {
+        Some(&$show.park)
+    };
+    ($show:ident, $owner:ident) => {
+        $show.park.as_ref()
+    };
+}
+
+macro_rules! new_placement {
+    ($form:ident) => {
+        NewPlacement::parse($form.park, $form.area)
+    };
+    ($form:ident, $owner:ident) => {
+        NewPlacement::owned($form.park, $form.$owner, $form.area)
+    };
+}
+
+macro_rules! details_owner {
+    ($kind:expr, $form:ident) => {
+        crate::http::handlers::placed::park_change($kind, $form.park)
+            .map(|park| park.map(crate::models::placed::OwnerChange::KeepPark))
+    };
+    ($kind:expr, $form:ident, $owner:ident) => {
+        owner_change($kind, $form.park, $form.$owner)
+    };
+}
+
+macro_rules! new_park {
+    ($park:ident, $owner:ident) => {
+        Some($park)
+    };
+}
+
+pub(super) use {details_owner, new_park, new_placement, park_ref};
+
+pub(super) async fn owner_choices()
+-> laravel::Result<Vec<crate::http::resources::simple_placed::OwnerResource>> {
+    use crate::http::resources::simple_placed::OwnerResource;
+    use crate::models::placed::OwnerKind;
+    use crate::models::{District, Hotel, Park};
+
+    let mut choices = Vec::new();
+    macro_rules! append {
+        ($model:ident) => {
+            choices.extend(
+                $model::query()
+                    .order_by($model::name)
+                    .order_by($model::id)
+                    .get()
+                    .await?
+                    .into_iter()
+                    .map(|record| OwnerResource {
+                        kind: OwnerKind::$model,
+                        id: record.id.to_string(),
+                        name: record.name,
+                    }),
+            );
+        };
+    }
+    append!(Park);
+    append!(Hotel);
+    append!(District);
+    Ok(choices)
+}

@@ -512,6 +512,12 @@ impl RevisionRecord for DistrictRevisionRecord {
 
     fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
         Box::pin(async move {
+            super::placed::Owner {
+                kind: super::placed::OwnerKind::District,
+                id,
+            }
+            .check_remove()
+            .await?;
             District::query()
                 .filter(District::id.eq(id))
                 .delete()
