@@ -397,6 +397,63 @@ async fn members_are_part_of_the_occurrences_list_field_in_review(
 }
 
 #[laravel::test]
+async fn businesses_cannot_change_owner_while_listed_in_an_occurrence(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("newcomer", Role::Contributor).await?;
+    let moderator = contributor("moderator", Role::Moderator).await?;
+    let home = park(&app, &moderator, "Home Park").await?;
+    let destination = park(&app, &moderator, "Other Park").await?;
+    let owner = format!("park:{destination}");
+
+    for kind in &KINDS[4..] {
+        let id = record(&app, &moderator, kind, home).await?.record_id;
+        let details = format!("/{}/{id}/details", kind.path);
+        let api = format!("/api/v1/{}/{id}", kind.path);
+        let edit = json!({"version": "0", "owner": owner});
+        app.post(&details)
+            .acting_as(&author)
+            .json(edit.clone())
+            .await
+            .assert_redirect();
+        let pending = latest(&author, kind.record_type).await?;
+
+        let night = event(
+            &app,
+            &moderator,
+            home,
+            "Fright Nights",
+            json!([{"start": "2024", "members": [member(kind, id)]}]),
+        )
+        .await?;
+        let message = format!(
+            "Occurrences of these Events still list this {}: Fright Nights. Remove it from them before changing its owner.",
+            kind.label
+        );
+        app.post(&details)
+            .acting_as(&moderator)
+            .json(edit)
+            .await
+            .assert_status(422)
+            .assert_json_path("errors.owner.0", json!(message));
+        app.post(format!("/revisions/{}/accept", pending.id))
+            .acting_as(&moderator)
+            .json(json!({}))
+            .await
+            .assert_status(422)
+            .assert_json_path("errors.revision.0", json!(message));
+        assert_eq!(read(&app, api.clone()).await["owner"]["id"], json!(home));
+
+        save(&app, &moderator, night, json!([]))
+            .await
+            .assert_redirect();
+        review(&app, &moderator, &pending, "accept").await;
+        assert_eq!(read(&app, api).await["owner"]["id"], json!(destination));
+    }
+    Ok(())
+}
+
+#[laravel::test]
 async fn undoing_an_unlisting_leaves_a_since_removed_member_out(
     app: Application,
 ) -> laravel::Result<()> {

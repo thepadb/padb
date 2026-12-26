@@ -6,7 +6,7 @@ use laravel::db::{self, col};
 use laravel::model::{create, model};
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
-use laravel::validation::invalid;
+use laravel::validation::{InvalidInput, invalid};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -310,16 +310,37 @@ pub(crate) async fn memberships(
 
 /// Refuses removing a record that Occurrences still list, naming their Events.
 pub(crate) async fn check_not_member(kind: MemberKind, id: Uuid) -> laravel::Result<()> {
-    let listed = memberships(kind, vec![id]).await?.remove(&id);
-    if let Some(listed) = listed {
-        let mut names: Vec<_> = listed.into_iter().map(|(event, _)| event.name).collect();
-        names.sort();
-        names.dedup();
+    if let Some(names) = listing_event_names(kind, id).await? {
         let label = kind.record_type().label();
         invalid!(revision => format!(
-            "Occurrences of these Events still list this {label}: {}. Remove it from them before removing it.",
-            names.join(", ")
+            "Occurrences of these Events still list this {label}: {names}. Remove it from them before removing it.",
         ));
     }
     Ok(())
+}
+
+pub(crate) async fn check_owner_change(
+    kind: MemberKind,
+    id: Uuid,
+    field: &str,
+) -> laravel::Result<()> {
+    if let Some(names) = listing_event_names(kind, id).await? {
+        let label = kind.record_type().label();
+        return Err(InvalidInput::new().with(field, format!(
+            "Occurrences of these Events still list this {label}: {names}. Remove it from them before changing its owner.",
+        )).into());
+    }
+    Ok(())
+}
+
+async fn listing_event_names(kind: MemberKind, id: Uuid) -> laravel::Result<Option<String>> {
+    Ok(memberships(kind, vec![id])
+        .await?
+        .remove(&id)
+        .map(|listed| {
+            let mut names: Vec<_> = listed.into_iter().map(|(event, _)| event.name).collect();
+            names.sort();
+            names.dedup();
+            names.join(", ")
+        }))
 }

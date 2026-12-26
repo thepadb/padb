@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::models::User;
 
-use super::super::occurrence_member::check_not_member;
+use super::super::occurrence_member::{check_not_member, check_owner_change};
 use super::super::revision::{
     CurrentRecord, Direction, LockedRecord, RecordQuery, RecordType, Revision, RevisionDescription,
     RevisionRecord,
@@ -291,6 +291,13 @@ pub(crate) async fn save<K: Kind>(
             Ok(placement) => placement,
             Err(refusal) => return Ok(SaveResult::Refused(refusal)),
         };
+        if K::MULTI_OWNER
+            && record
+                .as_ref()
+                .is_some_and(|record| record.owner() != placement.owner)
+        {
+            check_owner_change(K::MEMBER, id, "owner").await?;
+        }
         let mut write = match K::prepare(record.as_ref(), fields) {
             Ok(write) => write,
             Err(refusal) => return Ok(SaveResult::KindRefused(refusal)),
@@ -559,6 +566,13 @@ impl<K: Kind> LockedRecord for Locked<K> {
                 )
                 .await?;
             let owner = plan.placed.owner(record.as_ref());
+            if K::MULTI_OWNER
+                && record
+                    .as_ref()
+                    .is_some_and(|record| Some(record.owner()) != owner)
+            {
+                check_owner_change(K::MEMBER, id, "revision").await?;
+            }
             K::check_plan(
                 &mut plan.own,
                 id,
