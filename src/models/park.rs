@@ -12,6 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::operator::{lock_operators, name_operators, resolve_operators};
 use crate::http::resources::ParkResource;
 use crate::http::resources::resort::ResortRefResource;
 use crate::models::placed::Placed;
@@ -22,8 +23,8 @@ use crate::models::revision::{
     RevisionState, planned,
 };
 use crate::models::{
-    Country, DatePrecision, Event, MeetAndGreet, Operator, PartialDate, Restaurant, Ride, Shop,
-    Show, User, WalkThrough,
+    Country, DatePrecision, Event, MeetAndGreet, OperatorHistoryEntry, OperatorHistorySave,
+    PartialDate, Restaurant, Ride, Shop, Show, User, WalkThrough,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -31,36 +32,6 @@ use crate::models::{
 pub struct StatusHistoryEntry {
     pub status: ParkStatus,
     pub began: Option<PartialDate>,
-}
-
-/// An Operator as a Revision recorded it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct OperatorRef {
-    pub id: Uuid,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct OperatorHistoryEntry {
-    pub operator: OperatorRef,
-    pub took_over: Option<PartialDate>,
-}
-
-// An Operator's rename leaves the entry the same, so earlier diffs still fit
-impl PartialEq for OperatorHistoryEntry {
-    fn eq(&self, other: &Self) -> bool {
-        self.operator.id == other.operator.id && self.took_over == other.took_over
-    }
-}
-
-/// An Operator History entry as sent to be saved.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OperatorHistorySave {
-    pub operator: Uuid,
-    pub took_over: Option<PartialDate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -276,7 +247,9 @@ impl ParkDetails {
             .order_by(ParkOperatorHistory::position)
             .get()
             .await?;
-        for (park_id, entry) in name_operators(entries).await? {
+        for (park_id, entry) in
+            name_operators(entries.into_iter().map(operator_entry).collect()).await?
+        {
             details.entry(park_id).or_default().operators.push(entry);
         }
         Ok(details)
@@ -564,22 +537,14 @@ impl Park {
                 } else {
                     Vec::new()
                 };
-                let locked = lock_operators(wanted.iter().map(|entry| entry.operator)).await?;
-                let mut entries = Vec::with_capacity(wanted.len());
-                for (index, entry) in wanted.into_iter().enumerate() {
-                    let Some(name) = locked.get(&entry.operator) else {
+                let entries = match resolve_operators(wanted).await? {
+                    Ok(entries) => entries,
+                    Err(index) => {
                         return Ok(ParkSaveResult::Invalid(InvalidParkSave::UnknownOperator(
                             index,
                         )));
-                    };
-                    entries.push(OperatorHistoryEntry {
-                        operator: OperatorRef {
-                            id: entry.operator,
-                            name: name.clone(),
-                        },
-                        took_over: entry.took_over,
-                    });
-                }
+                    }
+                };
                 (before, Some(entries))
             } else {
                 (Vec::new(), None)
@@ -780,64 +745,23 @@ async fn read_operators(id: Uuid) -> laravel::Result<Vec<OperatorHistoryEntry>> 
         .order_by(ParkOperatorHistory::position)
         .get()
         .await?;
-    Ok(name_operators(entries)
-        .await?
-        .into_iter()
-        .map(|(_, entry)| entry)
-        .collect())
+    Ok(
+        name_operators(entries.into_iter().map(operator_entry).collect())
+            .await?
+            .into_iter()
+            .map(|(_, entry)| entry)
+            .collect(),
+    )
 }
 
-/// Each entry with its Operator's current name, beside its Park's ID, in the order given.
-async fn name_operators(
-    entries: Vec<ParkOperatorHistory>,
-) -> laravel::Result<Vec<(Uuid, OperatorHistoryEntry)>> {
-    if entries.is_empty() {
-        return Ok(Vec::new());
-    }
-    let ids: HashSet<Uuid> = entries.iter().map(|entry| entry.operator_id).collect();
-    let names: HashMap<_, _> = Operator::query()
-        .find_many(ids)
-        .await?
-        .into_iter()
-        .map(|operator| (operator.id, operator.name))
-        .collect();
-    Ok(entries
-        .into_iter()
-        .filter_map(|entry| {
-            let name = names.get(&entry.operator_id)?.clone();
-            let took_over =
-                PartialDate::read_stored(entry.took_over_date, entry.took_over_precision);
-            Some((
-                entry.park_id,
-                OperatorHistoryEntry {
-                    operator: OperatorRef {
-                        id: entry.operator_id,
-                        name,
-                    },
-                    took_over,
-                },
-            ))
-        })
-        .collect())
-}
-
-/// The names of those of `ids` that exist, held so none is Removed before the save ends.
-async fn lock_operators(
-    ids: impl IntoIterator<Item = Uuid>,
-) -> laravel::Result<HashMap<Uuid, String>> {
-    let ids: HashSet<Uuid> = ids.into_iter().collect();
-    if ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    Ok(Operator::query()
-        .filter(Operator::id.is_in(ids.into_iter().collect::<Vec<_>>()))
-        .order_by(Operator::id)
-        .shared_lock()
-        .get()
-        .await?
-        .into_iter()
-        .map(|operator| (operator.id, operator.name))
-        .collect())
+fn operator_entry(entry: ParkOperatorHistory) -> (Uuid, OperatorHistorySave) {
+    (
+        entry.park_id,
+        OperatorHistorySave {
+            operator: entry.operator_id,
+            took_over: PartialDate::read_stored(entry.took_over_date, entry.took_over_precision),
+        },
+    )
 }
 
 // See ADR 0008 and ADR 0012.

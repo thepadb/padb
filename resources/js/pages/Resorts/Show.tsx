@@ -8,7 +8,7 @@ import {
     ParkNameEditor,
     useParkStatusEditor,
 } from '@/components/park-editors';
-import { NameHistory, StatusHistory } from '@/components/park-list-editors';
+import { NameHistory, OperatorHistory, StatusHistory } from '@/components/park-list-editors';
 import { ResortRevisions } from '@/components/resort-revisions';
 import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
@@ -20,6 +20,7 @@ import {
     change_country,
     change_name,
     change_name_history,
+    change_operator_history,
     change_status,
     change_status_history,
 } from '@/generated/routes/resorts';
@@ -40,6 +41,7 @@ export default function ResortShow({
     version,
     revisions,
     pending_revisions: pending,
+    operators,
 }: ResortShowProps) {
     const { props, url } = usePage<SharedProps>();
     const { whenAccepted } = useTermsGate();
@@ -205,6 +207,12 @@ export default function ResortShow({
                     <EmptyNote>No Districts yet.</EmptyNote>
                 )}
             </Section>
+            <OperatorHistory
+                {...history}
+                entries={resort.operator_history}
+                operators={operators}
+                action={change_operator_history.url(route)}
+            />
             <StatusHistory {...history} entries={resort.status_history} action={change_status_history.url(route)} />
             <NameHistory
                 {...history}

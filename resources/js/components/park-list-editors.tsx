@@ -31,17 +31,13 @@ import { compactText, quietNote, textLink, touchTarget } from '@/components/text
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-    change_areas,
-    change_name_history,
-    change_operator_history,
-    change_status_history,
-} from '@/generated/routes/parks';
+import { change_areas, change_name_history, change_status_history } from '@/generated/routes/parks';
 import { change_occurrences } from '@/generated/routes/events';
 import type {
     AreaResource,
     EventResource,
     NameHistoryEntryResource,
+    OperatorHistoryEntryResource,
     ParkMemberResource,
     OperatorRefResource,
     ParkResource,
@@ -550,30 +546,31 @@ function OccurrenceTable({ occurrences }: { occurrences: EventResource['occurren
     );
 }
 
-export function ParkOperatorHistory({
-    park,
+export function OperatorHistory({
+    entries,
     operators,
-    parkParam,
+    action,
     ...edit
-}: SectionEdit & {
-    park: Pick<ParkResource, 'operator_history'>;
+}: Omit<SectionEdit, 'parkParam'> & {
+    entries: ReadonlyArray<OperatorHistoryEntryResource>;
     operators: ReadonlyArray<OperatorRefResource>;
+    action: string;
     className?: string;
 }) {
     const operatorName = (id: string | null) =>
         operators.find(operator => operator.id === id)?.name
-        ?? park.operator_history.find(entry => entry.operator.id === id)?.operator.name
+        ?? entries.find(entry => entry.operator.id === id)?.operator.name
         ?? 'No Operator';
     return (
         <ListSection<OperatorDraft>
             {...edit}
-            action={change_operator_history.url({ park: parkParam })}
+            action={action}
             title="Operator History"
-            entries={park.operator_history.map(({ operator, took_over }) => ({ operator: operator.id, took_over }))}
+            entries={entries.map(({ operator, took_over }) => ({ operator: operator.id, took_over }))}
             view={
                 <HistoryTable
                     headings={['Operator', 'From']}
-                    rows={park.operator_history.map(({ operator, took_over }) => [
+                    rows={entries.map(({ operator, took_over }) => [
                         <Link key="operator" href={operatorUrl(operator)} className={cn(textLink, touchTarget)}>
                             {operator.name}
                         </Link>,

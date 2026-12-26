@@ -8,7 +8,7 @@ import {
     ParkNameEditor,
     useParkStatusEditor,
 } from '@/components/park-editors';
-import { ParkAreas, ParkNameHistory, ParkOperatorHistory, ParkStatusHistory } from '@/components/park-list-editors';
+import { OperatorHistory, ParkAreas, ParkNameHistory, ParkStatusHistory } from '@/components/park-list-editors';
 import { ParkResortEditor } from '@/components/park-resort-editor';
 import { ParkRevisions } from '@/components/park-revisions';
 import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section, StatusName } from '@/components/sheet';
@@ -25,6 +25,7 @@ import {
 import {
     change_country,
     change_name,
+    change_operator_history,
     change_resort,
     change_status,
     index as parksIndex,
@@ -319,7 +320,14 @@ export default function ParkShow({
                     </ul>
                 )}
             </Section>
-            <ParkOperatorHistory {...sections} operators={operators} className={firstColumn} />
+            <OperatorHistory
+                version={version}
+                editable={canEdit}
+                entries={park.operator_history}
+                operators={operators}
+                action={change_operator_history.url({ park: parkParam })}
+                className={firstColumn}
+            />
             <div className={cn(firstColumn, 'grid gap-x-8 md:grid-cols-2')}>
                 <ParkStatusHistory {...sections} />
                 <ParkNameHistory {...sections} />

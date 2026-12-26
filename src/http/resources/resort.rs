@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::district::{DistrictResource, resort_districts};
 use super::hotel::{HotelResource, resort_hotels};
+use super::park::OperatorHistoryEntryResource;
 use super::{
     NameHistoryEntryResource, ParkResource, StatusHistoryEntryResource, load_park_resources,
 };
@@ -34,6 +35,8 @@ pub struct ResortResource {
     pub country: String,
     pub name_history: Vec<NameHistoryEntryResource>,
     pub status_history: Vec<StatusHistoryEntryResource>,
+    /// Every Operator in the order recorded; the last is the current Operator.
+    pub operator_history: Vec<OperatorHistoryEntryResource>,
 }
 
 impl ResortResource {
@@ -58,6 +61,7 @@ impl ResortResource {
                     began: entry.began,
                 })
                 .collect(),
+            operator_history: details.operators.iter().map(Into::into).collect(),
         }
     }
 }
