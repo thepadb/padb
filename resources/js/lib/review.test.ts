@@ -121,6 +121,17 @@ it('shows a Hotel’s Resort in review and resolves Hotel revision links', () =>
     ]);
 });
 
+it('shows a District’s Resort in review and resolves District revision links', () => {
+    const district = recordReviews.district;
+    expect(district.recordUrl({ id: 'district', name: null })).toBe('/districts/district');
+    expect(district.recordUrl({ id: 'district', name: 'Lakeside District' })).toBe(
+        '/districts/district-lakeside-district',
+    );
+    expect(district.fields({ resort_id: { from: null, to: 'resort' } }, null)).toEqual([
+        { key: 'resort_id', rows: [{ key: 'resort_id', before: null, proposed: 'resort' }], current: null },
+    ]);
+});
+
 it('shows a Park’s Resort being set and cleared in review', () => {
     const resort = { id: 'resort', name: 'Resort' };
     expect(reviewFields({ resort: { from: null, to: resort.id } }, park)).toEqual([

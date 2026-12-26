@@ -17,7 +17,8 @@ use super::revision::{
     RevisionState,
 };
 use super::{
-    Country, DatePrecision, Hotel, Park, ParkStatus, PartialDate, StatusHistoryEntry, User,
+    Country, DatePrecision, District, Hotel, Park, ParkStatus, PartialDate, StatusHistoryEntry,
+    User,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -541,6 +542,15 @@ impl RevisionRecord for ResortRevisionRecord {
             {
                 laravel::validation::invalid!(
                     revision => "This Resort still has Hotels. Remove them before removing the Resort."
+                );
+            }
+            if District::query()
+                .filter(District::resort_id.eq(id))
+                .exists()
+                .await?
+            {
+                laravel::validation::invalid!(
+                    revision => "This Resort still has Districts. Remove them before removing the Resort."
                 );
             }
             Resort::query().filter(Resort::id.eq(id)).delete().await?;

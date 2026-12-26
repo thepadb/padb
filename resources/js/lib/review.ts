@@ -1,5 +1,6 @@
 import type {
     Category,
+    DistrictResource,
     EventResource,
     HotelResource,
     ManufacturerResource,
@@ -18,6 +19,7 @@ import type {
 import { show as showHotel } from '@/generated/routes/hotels';
 import { show as showResort } from '@/generated/routes/resorts';
 import { countryName } from './country';
+import { districtUrl } from './district';
 import { eventUrl, occurrenceDates, seasonNames } from './event';
 import { manufacturerUrl } from './manufacturer';
 import { operatorUrl } from './operator';
@@ -46,7 +48,7 @@ type OperatorEntry = { operator: { id: string; name: string }; took_over: string
 type ResortPayload = ManufacturerPayload & {
     status_history?: History<StatusHistoryEntryResource>;
 };
-type HotelPayload = Omit<ResortPayload, 'country'> & {
+type ResortChildPayload = Omit<ResortPayload, 'country'> & {
     resort_id?: Change<string>;
 };
 type ParkPayload = ResortPayload & {
@@ -82,7 +84,7 @@ const resortFieldNames = {
     ...manufacturerFieldNames,
     status_history: 'Status History',
 };
-const hotelFieldNames = {
+const resortChildFieldNames = {
     name: 'Name',
     name_history: 'Name History',
     status_history: 'Status History',
@@ -208,13 +210,13 @@ function resortFields(
     return fields;
 }
 
-function hotelFields(changes: HotelPayload, hotel: HotelResource | null): Array<Field> {
-    const fields = resortFields(changes, hotel);
+function resortChildFields(changes: ResortChildPayload, record: HotelResource | DistrictResource | null): Array<Field> {
+    const fields = resortFields(changes, record);
     if (changes.resort_id)
         fields.push({
             key: 'resort_id',
             rows: [{ key: 'resort_id', before: changes.resort_id.from, proposed: changes.resort_id.to }],
-            current: hotel?.resort_id ?? null,
+            current: record?.resort_id ?? null,
         });
     return fields;
 }
@@ -453,10 +455,18 @@ export const recordReviews: Record<RecordType, RecordReview> = {
     },
     hotel: {
         label: 'Hotel',
-        fieldNames: hotelFieldNames,
-        fields: (payload, current) => hotelFields(payload as HotelPayload, current as HotelResource | null),
+        fieldNames: resortChildFieldNames,
+        fields: (payload, current) => resortChildFields(payload as ResortChildPayload, current as HotelResource | null),
         url: current => (current ? showHotel.url({ hotel: (current as HotelResource).id }) : null),
         recordUrl: ({ id }) => showHotel.url({ hotel: id }),
+    },
+    district: {
+        label: 'District',
+        fieldNames: resortChildFieldNames,
+        fields: (payload, current) =>
+            resortChildFields(payload as ResortChildPayload, current as DistrictResource | null),
+        url: current => (current ? districtUrl(current as DistrictResource) : null),
+        recordUrl: ({ id, name }) => districtUrl({ id, name: name ?? '' }),
     },
     ride: {
         label: 'Ride',

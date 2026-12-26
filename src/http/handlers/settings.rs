@@ -190,6 +190,7 @@ pub async fn show(
             Some("pending") => Some(RecordType::Park),
             Some("resort") => Some(RecordType::Resort),
             Some("hotel") => Some(RecordType::Hotel),
+            Some("district") => Some(RecordType::District),
             Some("manufacturer") => Some(RecordType::Manufacturer),
             Some("ride") => Some(RecordType::Ride),
             Some("ride_model") => Some(RecordType::RideModel),

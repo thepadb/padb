@@ -204,6 +204,33 @@ export type DestinationsIndexProps = {
   next: string | null
 }
 
+export type DistrictNewProps = {
+  resort: ResortLink
+}
+
+export type DistrictRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+export type DistrictResource = {
+  id: string
+  name: string
+  resort_id: string
+  name_history: NameHistoryEntryResource[]
+  status_history: StatusHistoryEntryResource[]
+}
+
+export type DistrictShowProps = {
+  district: DistrictResource
+  resort: ResortLink
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+  removal_revision: string | null
+}
+
 export type EventNewProps = {
   park: RideParkResource
 }
@@ -549,7 +576,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'resort' | 'hotel' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
+export type RecordType = 'park' | 'resort' | 'hotel' | 'district' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
 
 export type ResetPasswordProps = {
   email: string
@@ -587,6 +614,7 @@ export type ResortShowProps = {
   resort: ResortResource
   parks: ParkResource[]
   hotels: HotelResource[]
+  districts: DistrictResource[]
   browse: BrowseContext | null
   version: string
   revisions: RevisionPage

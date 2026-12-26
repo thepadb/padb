@@ -1,6 +1,7 @@
 pub mod contributor;
 pub mod country;
 pub mod destination;
+pub mod district;
 pub mod event;
 pub mod hotel;
 pub mod manufacturer;

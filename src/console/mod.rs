@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use laravel::Application;
 use laravel::console::{clap, commands};
 
+mod districts;
 mod events;
 mod hotels;
 mod manufacturers;
