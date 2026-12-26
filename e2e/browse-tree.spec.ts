@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './browser-errors';
 import type { ParkResource } from '@/generated/types';
-import { expectAccessible } from './expectations';
-import { addPark } from './seed';
+import { expectAccessible, shown } from './expectations';
+import { addPark, fixtureSql } from './seed';
 
 // The browse tree beside the sheet: first page server-rendered, "Load more" over cursors, and Browse on mobile.
 
@@ -11,7 +11,7 @@ const pageSize = 50;
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Browse' });
 const parkLinks = (page: Page) => tree(page).getByRole('list', { name: 'Parks' }).getByRole('link');
 const highlighted = (page: Page) => tree(page).locator('[aria-current="page"]');
-const parksApi = (url: URL) => url.pathname === '/api/v1/parks';
+const parksApi = (url: URL) => url.pathname === '/browse/parks';
 
 let beyond: ParkResource;
 
@@ -161,3 +161,107 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expectAccessible(page);
     });
 }
+
+test.describe('Rides in the browse tree', () => {
+    let park: ParkResource;
+    let ride: string;
+
+    test.beforeAll(async () => {
+        park = await addPark({ name: 'Park with Rides', country: 'GB' });
+        ride = fixtureSql(
+            `WITH created AS (
+                INSERT INTO rides (id, park_id, name, category, created_at, updated_at)
+                VALUES (uuidv7(), :'park', 'Carousel', 'flat', now(), now()) RETURNING id
+             ) SELECT id FROM created;`,
+            { park: park.id },
+        );
+    });
+
+    const ridesAt = (page: Page) => tree(page).getByRole('button', { name: `Rides at ${park.name}` });
+    const carousel = (page: Page) => tree(page).getByRole('link', { name: 'Carousel' });
+
+    test('opens a Ride on desktop using only the keyboard', async ({ page }) => {
+        await page.goto(`/parks/${park.id}`);
+        const branch = ridesAt(page);
+        await expect(branch).toHaveAttribute('aria-expanded', 'false');
+        await expect(carousel(page)).toHaveCount(0);
+        await branch.focus();
+        await page.keyboard.press('Space');
+        await expect(branch).toHaveAttribute('aria-expanded', 'true');
+        await expect(carousel(page)).toBeVisible();
+        await expectAccessible(page);
+        await page.keyboard.press('Tab');
+        await expect(tree(page).getByRole('link', { name: park.name })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(carousel(page)).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('heading', { name: 'Carousel', level: 1 })).toBeVisible();
+        await expect(carousel(page)).toHaveAttribute('aria-current', 'page');
+        await expect(highlighted(page)).toHaveCount(1);
+    });
+
+    test('opens a Ride from Browse on mobile', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(`/parks/${park.id}`);
+        await openBrowse(page);
+        const dialog = page.getByRole('dialog', { name: 'Browse' });
+        await shown(dialog);
+        await ridesAt(page).click();
+        await expect(carousel(page)).toBeVisible();
+        await expectAccessible(page);
+        await carousel(page).click();
+        await expect(dialog).toBeHidden();
+        await expect(page.getByRole('heading', { name: 'Carousel', level: 1 })).toBeVisible();
+        await openBrowse(page);
+        await expect(carousel(page)).toHaveAttribute('aria-current', 'page');
+    });
+
+    test('keeps an expanded Park when paging reaches it', async ({ page }) => {
+        await page.goto(`/parks/${park.id}`);
+        const gap = tree(page).getByText('⋯', { exact: true });
+        await expect(gap).toBeVisible();
+        const branch = ridesAt(page);
+        await branch.click();
+        await expect(carousel(page)).toBeVisible();
+        const loadMore = tree(page).getByRole('button', { name: 'Load more' });
+        while (true) {
+            // biome-ignore lint/performance/noAwaitInLoops: each page follows the one before it
+            if (!(await gap.isVisible())) break;
+            const count = await parkLinks(page).count();
+            await loadMore.click();
+            await expect
+                .poll(async () => !(await gap.isVisible()) || (await parkLinks(page).count()) > count)
+                .toBe(true);
+        }
+        await expect(branch).toHaveAttribute('aria-expanded', 'true');
+        await expect(carousel(page)).toBeVisible();
+    });
+
+    test('renders the current Ride and its Park on a direct visit without JavaScript', async ({ browser }) => {
+        const context = await browser.newContext({ javaScriptEnabled: false });
+        const page = await context.newPage();
+        await page.goto(`/rides/${ride}`);
+        await expect(tree(page).getByRole('link', { name: park.name })).toBeVisible();
+        await expect(carousel(page)).toHaveAttribute('aria-current', 'page');
+        await expect(highlighted(page)).toHaveCount(1);
+        await context.close();
+    });
+
+    test('does not offer expansion for a Park with no Rides', async ({ page }) => {
+        const empty = await addPark({ name: 'Park without Rides', country: 'GB' });
+        await page.goto(`/parks/${empty.id}`);
+        await expect(tree(page).getByRole('link', { name: empty.name })).toBeVisible();
+        await expect(tree(page).getByRole('button', { name: `Rides at ${empty.name}` })).toHaveCount(0);
+    });
+
+    test('reports a failed Ride fetch and lets the reader retry', async ({ browserErrors, page }) => {
+        const endpoint = (url: URL) => url.pathname === `/browse/parks/${park.id}/rides`;
+        await page.goto(`/parks/${park.id}`);
+        await browserErrors.failRoute(page, endpoint, 503, { times: 1 });
+        await ridesAt(page).click();
+        await expect(tree(page).getByText('Rides could not be loaded.')).toBeVisible();
+        await tree(page).getByRole('button', { name: 'Try again' }).click();
+        await expect(carousel(page)).toBeVisible();
+        await expect(tree(page).getByText('Rides could not be loaded.')).toHaveCount(0);
+    });
+});
