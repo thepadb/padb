@@ -319,8 +319,10 @@ export type RevisionRecord = {
 export type RevisionResource = {
   id: string
   record: RevisionRecord
-  author: string
-  created_at: string
+  /** Not exposed after the record is Deleted. */
+  author: string | null
+  /** Not exposed after the record is Deleted. */
+  created_at: string | null
   state: RevisionState
   withdrawn: boolean
   rejected_reason: string | null

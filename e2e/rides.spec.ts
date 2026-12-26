@@ -299,6 +299,37 @@ test('a Pending Ride appears in Your Revisions and can be accepted from Review',
         await author.goto(rideUrl);
         await expect(heading(author)).toHaveText(rideName);
         await expectAccessible(author);
+
+        const details = section(author, 'Details');
+        await details.getByRole('button', { name: 'Edit details' }).click();
+        const edit = details.getByRole('form', { name: 'Edit Ride details' });
+        await edit.getByLabel('Minimum height (cm)').fill('140');
+        await edit.getByRole('button', { name: 'Save' }).click();
+        await expect(edit).toHaveCount(0);
+
+        await page.goto('/review');
+        const reason = 'The minimum height could not be verified.';
+        await card.getByRole('button', { name: 'Reject', exact: true }).click();
+        await card.getByRole('textbox', { name: 'Reason' }).fill(reason);
+        await card.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+        await expect(card).toHaveCount(0);
+
+        const guestContext = await browser.newContext({ baseURL });
+        try {
+            const guest = await guestContext.newPage();
+            await guest.goto(rideUrl);
+            await expect(heading(guest)).toHaveText(rideName);
+            const rejected = section(guest, 'Revisions').getByRole('listitem').filter({ hasText: reason });
+            await expect(rejected.getByText('rejected', { exact: true })).toBeVisible();
+            await expect(rejected.getByText(reason, { exact: true })).toBeVisible();
+            await expectShell(guest);
+            await guest.emulateMedia({ colorScheme: 'light' });
+            await expectAccessible(guest);
+            await guest.emulateMedia({ colorScheme: 'dark' });
+            await expectAccessible(guest);
+        } finally {
+            await guestContext.close();
+        }
     } finally {
         await context.close();
     }
