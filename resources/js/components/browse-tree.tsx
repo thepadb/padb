@@ -1,10 +1,11 @@
-// The browse tree beside the sheet. Country and Destination levels join with their own specs.
+// The browse tree beside the sheet.
 // See docs/agents/design.md and ADR 0009
 import { Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
 import { ChevronRightIcon, LoaderIcon } from 'lucide-react';
 import type * as React from 'react';
 import { createContext, useContext, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { touchHeight } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import {
@@ -30,6 +31,7 @@ import type {
     ShowShowProps,
     WalkThroughShowProps,
 } from '@/generated/types';
+import { countries, countryName } from '@/lib/country';
 import { eventUrl } from '@/lib/event';
 import { parkUrl } from '@/lib/park';
 import { rideUrl } from '@/lib/ride';
@@ -104,15 +106,7 @@ function useViewedRecords() {
     const restaurant = component === 'Restaurants/Show' ? props.restaurant : undefined;
     const shop = component === 'Shops/Show' ? props.shop : undefined;
     const event = component === 'Events/Show' ? props.event : undefined;
-    const park =
-        ride?.park
-        ?? show?.park
-        ?? meet_and_greet?.park
-        ?? walk_through?.park
-        ?? restaurant?.park
-        ?? shop?.park
-        ?? event?.park
-        ?? (component === 'Parks/Show' ? props.park : undefined);
+    const park = component === 'Parks/Show' ? props.park : undefined;
     const child: ViewedChild | undefined = [
         ride && {
             kind: 'rides' as const,
@@ -156,6 +150,7 @@ function useViewedRecords() {
             ?? (park && {
                 id: park.id,
                 name: park.name,
+                country: park.country,
                 has_rides: !!ride || !!props.rides?.length,
                 has_shows: !!show || !!props.shows?.length,
                 has_meet_and_greets: !!meet_and_greet || !!props.meet_and_greets?.length,
@@ -165,6 +160,7 @@ function useViewedRecords() {
                 has_events: !!event || !!props.events?.length,
             }),
         child,
+        firstPage: props.browse_parks,
     };
 }
 
@@ -173,47 +169,114 @@ async function fetchPage<T>(url: string): Promise<T | null> {
     return response.ok ? ((await response.json()) as T) : null;
 }
 
-function useTreePages(firstPage: BrowseParkPage | null) {
-    return usePages<TreePark>({
-        firstPage: firstPage && { items: firstPage.parks, next: firstPage.next },
-        fetchPage: async after => {
-            const page = await fetchPage<BrowseParkPage>(browseParks.url({ query: { after } }));
-            return page && { items: page.parks, next: page.next };
-        },
-        announce: count => `${count} more ${count === 1 ? 'Park' : 'Parks'} loaded.`,
-        focusable: '[data-browse-park]',
-    });
+type CountryPage = {
+    open?: boolean;
+    page?: BrowseParkPage;
+    loading?: boolean;
+    failed?: boolean;
+    announcement?: string;
+};
+
+type TreePages = {
+    codes: Array<string>;
+    viewed: ReturnType<typeof useViewedRecords>;
+    pages: Partial<Record<string, CountryPage>>;
+    toggle: (code: string) => void;
+    load: (code: string, list: HTMLUListElement | null) => Promise<void>;
+};
+
+const TreePages = createContext<TreePages | null>(null);
+
+export function BrowseTreePages({ codes, children }: { codes: Array<string> | null; children: React.ReactNode }) {
+    const viewed = useViewedRecords();
+    const code = viewed.park?.country;
+    const activeId = viewed.child?.record.id ?? viewed.park?.id;
+    const firstPage = viewed.firstPage ?? undefined;
+    const [active, setActive] = useState({ id: activeId, code });
+    const [pages, setPages] = useState<TreePages['pages']>(() =>
+        code ? { [code]: { open: true, page: firstPage } } : {},
+    );
+    if (activeId !== active.id || code !== active.code) {
+        setActive({ id: activeId, code });
+        if (code) {
+            const country = pages[code];
+            setPages({ ...pages, [code]: { ...country, open: true, page: country?.page ?? firstPage } });
+        }
+    }
+
+    function update(code: string, change: CountryPage) {
+        setPages(previous => ({ ...previous, [code]: { ...previous[code], ...change } }));
+    }
+
+    async function load(code: string, list: HTMLUListElement | null) {
+        const country = pages[code];
+        if (country?.loading || country?.page?.next === null) return;
+        const after = country?.page?.next ?? undefined;
+        update(code, { loading: true });
+        const page = await fetchPage<BrowseParkPage>(browseParks.url({ query: { country: code, after } })).catch(
+            () => null,
+        );
+        if (!page) {
+            update(code, { loading: false, failed: true });
+            return;
+        }
+        const previous = country?.page?.parks ?? [];
+        const added = page.parks.filter(park => !previous.some(item => item.id === park.id));
+        flushSync(() =>
+            update(code, {
+                page: { parks: [...previous, ...added], next: page.next },
+                loading: false,
+                failed: false,
+                announcement: after ? `${added.length} more ${added.length === 1 ? 'Park' : 'Parks'} loaded.` : '',
+            }),
+        );
+        if (!page.next && added.length) {
+            list?.querySelectorAll<HTMLElement>('[data-browse-park]')[previous.length]?.focus();
+        }
+    }
+
+    function toggle(code: string) {
+        const country = pages[code];
+        update(code, { open: !country?.open });
+        if (!country?.open && !country?.page && !country?.failed) void load(code, null);
+    }
+
+    const listed = new Set(codes);
+    if (code) listed.add(code);
+    const ordered = countries.filter(country => listed.has(country.code)).map(country => country.code);
+    return <TreePages.Provider value={{ codes: ordered, viewed, pages, toggle, load }}>{children}</TreePages.Provider>;
 }
 
-const TreePages = createContext<ReturnType<typeof useTreePages> | null>(null);
-
-/**
- * The tree's Parks, starting from the first page, which the server renders with the page. Shared by every
- * `BrowseTree` within, so the one beside the sheet and the one in Browse show the same Parks.
- */
-export function BrowseTreePages({
-    firstPage,
-    children,
-}: {
-    firstPage: BrowseParkPage | null;
-    children: React.ReactNode;
-}) {
-    return <TreePages.Provider value={useTreePages(firstPage)}>{children}</TreePages.Provider>;
-}
-
-/** The tree, showing the Parks of the `BrowseTreePages` it is within. */
 export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
-    const pages = useContext(TreePages);
-    if (!pages) throw new Error('BrowseTree must be within BrowseTreePages');
+    const tree = useContext(TreePages);
+    if (!tree) throw new Error('BrowseTree must be within BrowseTreePages');
+    return (
+        <nav aria-label="Browse" className="p-3 text-sm">
+            <ul aria-label="Countries" className="space-y-px">
+                {tree.codes.map(code => (
+                    <CountryBranch key={code} code={code} tree={tree} onSelect={onSelect} />
+                ))}
+            </ul>
+            {tree.codes.length === 0 && <p className="px-2 py-1 text-muted-foreground">No Parks yet.</p>}
+        </nav>
+    );
+}
+
+function CountryBranch({ code, tree, onSelect }: { code: string; tree: TreePages; onSelect?: () => void }) {
+    const branch = useId();
     const list = useRef<HTMLUListElement>(null);
     const hydrated = useHydrated();
-    const viewed = useViewedRecords();
-    const { items: parks, hasMore, loading, failed, announcement, load } = pages;
+    const name = countryName(code);
+    const { open = false, page, loading, failed, announcement } = tree.pages[code] ?? {};
+    const activePark = tree.viewed.park;
+    const parks = page?.parks.filter(park => park.id !== activePark?.id || activePark.country === code) ?? [];
+    const hasMore = page?.next !== null;
+    const viewed = activePark?.country === code ? tree.viewed : undefined;
     // Parks come oldest first, so one not loaded yet belongs after the gap "Load more" fills
-    const pinned = viewed.park && !parks.some(park => park.id === viewed.park?.id) ? viewed.park : undefined;
+    const pinned = viewed?.park && !parks.some(park => park.id === viewed.park?.id) ? viewed.park : undefined;
 
     const row = (park: TreePark) => {
-        const currentPark = viewed.park?.id === park.id ? viewed.park : undefined;
+        const currentPark = viewed?.park?.id === park.id ? viewed.park : undefined;
         const mergedPark = currentPark
             ? {
                   ...park,
@@ -231,8 +294,8 @@ export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
             <ParkRow
                 key={park.id}
                 park={mergedPark}
-                current={!!currentPark && !viewed.child}
-                child={currentPark ? viewed.child : undefined}
+                current={!!currentPark && !viewed?.child}
+                child={currentPark ? viewed?.child : undefined}
                 hydrated={hydrated}
                 onSelect={onSelect}
             />
@@ -250,29 +313,43 @@ export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
     }
 
     return (
-        <nav aria-label="Browse" className="p-3 text-sm">
-            <ul aria-label="Parks" ref={list} className="space-y-px">
-                {rows}
-            </ul>
-            {parks.length === 0 && !hasMore && <p className="px-2 py-1 text-muted-foreground">No Parks yet.</p>}
-            <p role="status" className={failed ? 'px-2 py-1 text-destructive' : 'sr-only'}>
-                {failed ? 'Parks could not be loaded.' : announcement}
-            </p>
-            {/* Only once hydrated: pressed before then, it would do nothing */}
-            {hydrated && hasMore && (
+        <li>
+            {hydrated ? (
                 <Button
                     variant="ghost"
-                    onClick={() => load(list.current)}
-                    // Focusable while disabled, so focus stays put while the page loads
-                    disabled={loading}
-                    focusableWhenDisabled
-                    className="mt-1 justify-start px-2 font-normal text-primary"
+                    className={cn(touchHeight, 'group h-auto w-full justify-start gap-1.5 px-2 font-normal')}
+                    aria-expanded={open}
+                    aria-controls={branch}
+                    onClick={() => tree.toggle(code)}
                 >
-                    {loading && <LoaderIcon aria-hidden="true" className="size-3.5 animate-spin" />}
-                    {failed ? 'Try again' : 'Load more'}
+                    <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 group-aria-expanded:rotate-90" />
+                    <span className="truncate">{name}</span>
                 </Button>
+            ) : (
+                <span className={treeRow}>{name}</span>
             )}
-        </nav>
+            <div id={branch} hidden={!open} className="ms-5 border-s ps-2">
+                <ul aria-label={`Parks in ${name}`} ref={list} className="space-y-px">
+                    {rows}
+                </ul>
+                {parks.length === 0 && !hasMore && <p className="px-2 py-1 text-muted-foreground">No Parks yet.</p>}
+                <p role="status" className={failed ? 'px-2 py-1 text-destructive' : 'sr-only'}>
+                    {failed ? 'Parks could not be loaded.' : announcement}
+                </p>
+                {hydrated && hasMore && (
+                    <Button
+                        variant="ghost"
+                        onClick={() => tree.load(code, list.current)}
+                        disabled={loading}
+                        focusableWhenDisabled
+                        className="mt-1 justify-start px-2 font-normal text-primary"
+                    >
+                        {loading && <LoaderIcon aria-hidden="true" className="size-3.5 animate-spin" />}
+                        {failed ? 'Try again' : loading && !page ? 'Loading Parks' : 'Load more'}
+                    </Button>
+                )}
+            </div>
+        </li>
     );
 }
 

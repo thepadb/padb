@@ -42,7 +42,9 @@ test('Browse opens the tree full-screen', async ({ page }) => {
     await page.goto('/');
     await openBrowse(page);
     const dialog = browseDialog(page);
-    await expect(dialog.getByRole('navigation', { name: 'Browse' }).getByRole('list', { name: 'Parks' })).toBeVisible();
+    await expect(
+        dialog.getByRole('navigation', { name: 'Browse' }).getByRole('list', { name: 'Countries' }),
+    ).toBeVisible();
     expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 640 });
 });
 
@@ -73,7 +75,7 @@ test('Browse closes when the screen widens past the tree breakpoint', async ({ p
 test('choosing a Park in Browse opens it and closes Browse', async ({ page }) => {
     await page.goto(`/parks/${park.id}`);
     await openBrowse(page);
-    const first = browseDialog(page).getByRole('list', { name: 'Parks' }).getByRole('link').first();
+    const first = browseDialog(page).getByRole('list', { name: 'Parks in United Kingdom' }).getByRole('link').first();
     const name = (await first.textContent()) ?? '';
     await first.tap();
     await expect(browseDialog(page)).toBeHidden();

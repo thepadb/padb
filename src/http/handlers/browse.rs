@@ -12,6 +12,13 @@ use crate::http::resources::ride::{BrowseRidePage, browse_rides};
 use crate::http::resources::shop::{BrowseShopPage, browse_shops};
 use crate::http::resources::show::{BrowseShowPage, browse_shows};
 use crate::http::resources::walk_through::{BrowseWalkThroughPage, browse_walk_throughs};
+use crate::models::Country;
+
+#[derive(Deserialize)]
+pub struct BrowseParksQuery {
+    country: Option<Country>,
+    after: Option<Uuid>,
+}
 
 #[derive(Deserialize)]
 pub struct BrowseQuery {
@@ -23,8 +30,10 @@ pub struct BrowseParkPath {
     park: Uuid,
 }
 
-pub async fn parks(Query(query): Query<BrowseQuery>) -> laravel::Result<Json<BrowseParkPage>> {
-    Ok(Json(browse_parks(query.after).await?))
+pub async fn parks(Query(query): Query<BrowseParksQuery>) -> laravel::Result<Json<BrowseParkPage>> {
+    Ok(Json(
+        browse_parks(query.country.as_ref().map(Country::as_str), query.after).await?,
+    ))
 }
 
 pub async fn rides(
