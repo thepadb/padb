@@ -17,6 +17,7 @@ use crate::http::handlers::placed::{
     ChangeName, ChangeNameHistory, ChangeStatus, ChangeStatusHistory, NewPlacement, area_change,
     load_park_areas, park_change, saved,
 };
+use crate::http::resources::park::{BrowsePark, browse_park};
 use crate::http::resources::ride::RideParkResource;
 use crate::http::resources::show::{BrowseShowPage, ShowResource, browse_shows, current_show};
 use crate::http::resources::{
@@ -48,6 +49,7 @@ pub struct ShowShowProps {
     pub version: String,
     pub revisions: RevisionPage,
     pub pending_revisions: u64,
+    pub browse_park: Option<BrowsePark>,
     pub browse_shows: BrowseShowPage,
 }
 
@@ -129,6 +131,10 @@ pub async fn show(auth: Auth<User>, Params(path): Params<ShowPath>) -> laravel::
     } else {
         0
     };
+    let browse_park = browse_park(park_id, show.park.name.clone())
+        .await
+        .map_err(laravel::report)
+        .ok();
     let browse_shows = browse_shows(park_id, None).await?;
     head::merge(Head::new().title(show.name.clone()));
     Ok(typegen::render(ShowShowProps {
@@ -137,6 +143,7 @@ pub async fn show(auth: Auth<User>, Params(path): Params<ShowPath>) -> laravel::
         version: version.to_string(),
         revisions,
         pending_revisions,
+        browse_park,
         browse_shows,
     })
     .into_response())

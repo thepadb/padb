@@ -139,6 +139,23 @@ pub async fn browse_parks(after: Option<Uuid>) -> laravel::Result<BrowseParkPage
     Ok(BrowseParkPage { parks, next })
 }
 
+pub async fn browse_park(id: Uuid, name: String) -> laravel::Result<BrowsePark> {
+    let has_rides = db::table("rides")
+        .filter(col("park_id").eq(id))
+        .exists()
+        .await?;
+    let has_shows = db::table("shows")
+        .filter(col("park_id").eq(id))
+        .exists()
+        .await?;
+    Ok(BrowsePark {
+        id: id.to_string(),
+        name,
+        has_rides,
+        has_shows,
+    })
+}
+
 /// Loads a single Park with its Areas, Status History, Name History and Operator History.
 pub async fn find_park(id: Uuid) -> laravel::Result<Option<ParkResource>> {
     let Some(park) = Park::query().filter(Park::id.eq(id)).first().await? else {

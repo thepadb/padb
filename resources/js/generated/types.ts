@@ -461,6 +461,7 @@ export type RideResource = {
 
 export type RideShowProps = {
   ride: RideResource
+  browse_park: BrowsePark | null
   browse_rides: BrowseRidePage | null
   areas: AreaResource[]
   manufacturers: ManufacturerRefResource[]
@@ -535,6 +536,7 @@ export type ShowShowProps = {
   version: string
   revisions: RevisionPage
   pending_revisions: number
+  browse_park: BrowsePark | null
   browse_shows: BrowseShowPage
 }
 

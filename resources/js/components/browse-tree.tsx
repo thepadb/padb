@@ -38,12 +38,14 @@ function useViewedRecords() {
     const show = component === 'Shows/Show' ? props.show : undefined;
     const park = ride?.park ?? show?.park ?? (component === 'Parks/Show' ? props.park : undefined);
     return {
-        park: park && {
-            id: park.id,
-            name: park.name,
-            has_rides: !!ride || !!props.rides?.length,
-            has_shows: !!show || !!props.shows?.length,
-        },
+        park:
+            props.browse_park
+            ?? (park && {
+                id: park.id,
+                name: park.name,
+                has_rides: !!ride || !!props.rides?.length,
+                has_shows: !!show || !!props.shows?.length,
+            }),
         ride,
         rides:
             ride && props.browse_rides ? { items: props.browse_rides.rides, next: props.browse_rides.next } : undefined,
