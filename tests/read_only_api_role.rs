@@ -40,6 +40,8 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
     app.get("/api/v1/rides").await.assert_ok();
     app.get("/api/v1/ride-models").await.assert_ok();
     app.get("/api/v1/shows").await.assert_ok();
+    app.get("/api/v1/meet-and-greets").await.assert_ok();
+    app.get("/api/v1/walk-throughs").await.assert_ok();
     app.get("/api/v1/contributors/system").await.assert_ok();
     app.get("/api/v1/contributors/system/revisions")
         .await
@@ -114,6 +116,16 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
             db::query!("SELECT count(*) AS count FROM show_status_histories")
                 .statement()
                 .await?;
+            for table in [
+                "meet_and_greets",
+                "meet_and_greet_name_histories",
+                "meet_and_greet_status_histories",
+                "walk_throughs",
+                "walk_through_name_histories",
+                "walk_through_status_histories",
+            ] {
+                db::table(table).exists().await?;
+            }
 
             let private_err = db::query!("SELECT count(*) FROM sessions")
                 .statement()

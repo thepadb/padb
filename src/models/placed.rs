@@ -26,6 +26,11 @@ pub(crate) trait Placed: Sync {
     fn area_id(&self) -> Option<Uuid>;
     fn version(&self) -> i64;
 
+    fn area_tags(ids: &[Uuid])
+    -> impl Future<Output = laravel::Result<Vec<(Uuid, String)>>> + Send;
+
+    fn names_at_park(id: Uuid) -> impl Future<Output = laravel::Result<Vec<String>>> + Send;
+
     fn lock_row(id: Uuid) -> impl Future<Output = laravel::Result<Option<Self>>> + Send
     where
         Self: Sized;
@@ -91,6 +96,31 @@ macro_rules! placed_record {
 
             fn version(&self) -> i64 {
                 self.version
+            }
+
+            async fn area_tags(
+                ids: &[laravel::str::Uuid],
+            ) -> laravel::Result<Vec<(laravel::str::Uuid, String)>> {
+                Ok($record::query()
+                    .filter($record::area_id.is_in(ids.to_vec()))
+                    .order_by($record::name)
+                    .get()
+                    .await?
+                    .into_iter()
+                    .filter_map(|record| record.area_id.map(|id| (id, record.name)))
+                    .collect())
+            }
+
+            async fn names_at_park(id: laravel::str::Uuid) -> laravel::Result<Vec<String>> {
+                Ok($record::query()
+                    .filter($record::park_id.eq(id))
+                    .order_by($record::name)
+                    .order_by($record::id)
+                    .get()
+                    .await?
+                    .into_iter()
+                    .map(|record| record.name)
+                    .collect())
             }
 
             async fn lock_row(id: laravel::str::Uuid) -> laravel::Result<Option<Self>> {

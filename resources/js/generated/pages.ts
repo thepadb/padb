@@ -3,7 +3,7 @@
  * Do not edit manually.
  */
 
-import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
+import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, MeetAndGreetNewProps, MeetAndGreetRemovedProps, MeetAndGreetShowProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WalkThroughNewProps, WalkThroughRemovedProps, WalkThroughShowProps, WelcomeProps } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
@@ -25,6 +25,9 @@ export type Pages = {
   'Manufacturers/New': ManufacturerNewProps
   'Manufacturers/Removed': ManufacturerRemovedProps
   'Manufacturers/Show': ManufacturerShowProps
+  'MeetAndGreets/New': MeetAndGreetNewProps
+  'MeetAndGreets/Removed': MeetAndGreetRemovedProps
+  'MeetAndGreets/Show': MeetAndGreetShowProps
   NotFound: NotFoundProps
   'Operators/Index': OperatorsIndexProps
   'Operators/New': OperatorNewProps
@@ -45,6 +48,9 @@ export type Pages = {
   'Shows/New': ShowNewProps
   'Shows/Removed': ShowRemovedProps
   'Shows/Show': ShowShowProps
+  'WalkThroughs/New': WalkThroughNewProps
+  'WalkThroughs/Removed': WalkThroughRemovedProps
+  'WalkThroughs/Show': WalkThroughShowProps
 }
 
 export type PageName = keyof Pages

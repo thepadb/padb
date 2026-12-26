@@ -17,7 +17,7 @@ import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
 import { categoryName, coasterFields, coasterKeys, formatCoasterValue, formatHeightCm, rideUrl } from './ride';
 import { rideModelUrl } from './ride-model';
-import { showUrl } from './show';
+import { meet_and_greetUrl, showUrl, walk_throughUrl } from './simple-placed';
 import { statusName } from './status';
 
 /** The longest reason a Rejection may give; the server refuses longer (`MAX_REASON_LENGTH` in `src/models/review.rs`). */
@@ -377,6 +377,20 @@ export const recordReviews: Record<RecordType, RecordReview> = {
         fields: (payload, current) => rideFields(payload, current as ShowResource | null),
         url: current => (current ? showUrl(current as ShowResource) : null),
         recordUrl: ({ id }) => showUrl({ id }),
+    },
+    meet_and_greet: {
+        label: 'Meet & Greet',
+        fieldNames: rideFieldNames,
+        fields: (payload, current) => rideFields(payload, current as ShowResource | null),
+        url: current => (current ? meet_and_greetUrl(current as ShowResource) : null),
+        recordUrl: ({ id }) => meet_and_greetUrl({ id }),
+    },
+    walk_through: {
+        label: 'Walk-through',
+        fieldNames: rideFieldNames,
+        fields: (payload, current) => rideFields(payload, current as ShowResource | null),
+        url: current => (current ? walk_throughUrl(current as ShowResource) : null),
+        recordUrl: ({ id }) => walk_throughUrl({ id }),
     },
 };
 
