@@ -1,21 +1,25 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './browser-errors';
 import type { ParkResource } from '@/generated/types';
 import { expectAccessible, shown } from './expectations';
 import { addPark, fixtureSql } from './seed';
 
-// The browse tree beside the sheet: first page server-rendered, "Load more" over cursors, and Browse on mobile.
+// Country branches beside the sheet and in Browse on mobile.
 
 const pageSize = 50;
 
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Browse' });
-const parkLinks = (page: Page) => tree(page).getByRole('list', { name: 'Parks' }).getByRole('link');
+const country = (scope: Locator) => scope.getByRole('button', { name: 'United Kingdom' });
+const parkList = (scope: Locator) => scope.getByRole('list', { name: 'Parks in United Kingdom' });
+const parkLinks = (page: Page) => parkList(tree(page)).getByRole('link');
 const highlighted = (page: Page) => tree(page).locator('[aria-current="page"]');
 const parksApi = (url: URL) => url.pathname === '/browse/parks';
 
 let beyond: ParkResource;
+let irishPark: ParkResource;
 
 test.beforeAll(async () => {
+    irishPark = await addPark({ name: 'Tree Park in Ireland', country: 'IE' });
     await Promise.all(
         Array.from({ length: pageSize + 1 }, (_, n) => addPark({ name: `Tree Park ${n}`, country: 'GB' })),
     );
@@ -24,18 +28,41 @@ test.beforeAll(async () => {
 });
 
 for (const path of ['/', '/parks', '/no-such-page']) {
-    test(`shows on ${path} with the first page of Parks from the server`, async ({ browser }) => {
+    test(`shows Countries on ${path} from the server`, async ({ browser }) => {
         // Without JavaScript, only what the server rendered is there
         const context = await browser.newContext({ javaScriptEnabled: false });
         const page = await context.newPage();
         await page.goto(path);
-        await expect(parkLinks(page)).toHaveCount(pageSize);
+        const countries = tree(page).getByRole('list', { name: 'Countries' });
+        await expect(countries.getByText('Ireland', { exact: true })).toBeVisible();
+        await expect(countries.getByText('United Kingdom', { exact: true })).toBeVisible();
+        await expect(parkLinks(page)).toHaveCount(0);
         await context.close();
     });
 }
 
+test('opens Countries by full name and lists only their Parks', async ({ page }) => {
+    await page.goto('/');
+    const ireland = tree(page).getByRole('button', { name: 'Ireland' });
+    await expect(
+        tree(page)
+            .getByRole('list', { name: 'Countries' })
+            .getByRole('button', { name: /^(Ireland|United Kingdom)$/ }),
+    ).toHaveText(['Ireland', 'United Kingdom']);
+    await expect(ireland).toHaveAttribute('aria-expanded', 'false');
+    await ireland.click();
+    const irishLinks = tree(page).getByRole('list', { name: 'Parks in Ireland' }).getByRole('link');
+    await expect(irishLinks.filter({ hasText: irishPark.name })).toHaveCount(1);
+    await expect(irishLinks.filter({ hasText: 'Tree Park 0' })).toHaveCount(0);
+    await country(tree(page)).click();
+    await expect(parkLinks(page)).toHaveCount(pageSize);
+    await expect(parkLinks(page).filter({ hasText: irishPark.name })).toHaveCount(0);
+});
+
 test('"Load more" appends the next page', async ({ page }) => {
     await page.goto('/');
+    await country(tree(page)).click();
+    await expect(parkLinks(page)).toHaveCount(pageSize);
     const first = await parkLinks(page).allTextContents();
     await tree(page).getByRole('button', { name: 'Load more' }).click();
     await expect(parkLinks(page)).not.toHaveCount(pageSize);
@@ -46,6 +73,7 @@ test('"Load more" appends the next page', async ({ page }) => {
 
 test('highlights the Park being viewed, and keeps loaded Parks as you move between them', async ({ page }) => {
     await page.goto('/');
+    await country(tree(page)).click();
     await tree(page).getByRole('button', { name: 'Load more' }).click();
     const later = parkLinks(page).nth(pageSize);
     const name = await later.textContent();
@@ -77,6 +105,8 @@ test('keeps a Park beyond the loaded pages once as more load', async ({ page }) 
 
 test('says when Parks could not be loaded, and tries again', async ({ browserErrors, page }) => {
     await page.goto('/');
+    await country(tree(page)).click();
+    await expect(parkLinks(page)).toHaveCount(pageSize);
     // Deliberately aborted to exercise the retry.
     await browserErrors.failRoute(page, parksApi, 'aborted');
     await tree(page).getByRole('button', { name: 'Load more' }).click();
@@ -89,6 +119,16 @@ test('says when Parks could not be loaded, and tries again', async ({ browserErr
     await expect(tree(page).getByRole('status')).toHaveText(/more Parks? loaded/);
 });
 
+test('can retry loading a Country for the first time', async ({ browserErrors, page }) => {
+    await page.goto('/');
+    await browserErrors.failRoute(page, parksApi, 'aborted');
+    await country(tree(page)).click();
+    await expect(tree(page).getByRole('status')).toHaveText('Parks could not be loaded.');
+    await page.unroute(parksApi);
+    await tree(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(parkLinks(page)).toHaveCount(pageSize);
+});
+
 test('can be used with a keyboard', async ({ page }) => {
     await page.route(
         url => parksApi(url) && url.searchParams.has('after'),
@@ -99,6 +139,11 @@ test('can be used with a keyboard', async ({ page }) => {
         { times: 1 },
     );
     await page.goto('/');
+    await expect(country(tree(page))).toBeVisible();
+    await country(tree(page)).focus();
+    await page.keyboard.press('Space');
+    await expect(country(tree(page))).toHaveAttribute('aria-expanded', 'true');
+    await expect(parkLinks(page)).toHaveCount(pageSize);
     const loadMore = tree(page).getByRole('button', { name: 'Load more' });
     await loadMore.focus();
     await page.keyboard.press('Enter');
@@ -110,8 +155,8 @@ test('can be used with a keyboard', async ({ page }) => {
     await expect(page.getByRole('main').getByRole('heading', { level: 1, name: name ?? '' })).toBeVisible();
 });
 
-const browseLinks = (page: Page) =>
-    page.getByRole('dialog', { name: 'Browse' }).getByRole('list', { name: 'Parks' }).getByRole('link');
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Browse' });
+const browseLinks = (page: Page) => parkList(dialog(page)).getByRole('link');
 
 async function openBrowse(page: Page) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Browse' }).click();
@@ -119,6 +164,7 @@ async function openBrowse(page: Page) {
 
 test('keeps the Parks it has loaded when the screen narrows to Browse', async ({ page }) => {
     await page.goto('/');
+    await country(tree(page)).click();
     await tree(page).getByRole('button', { name: 'Load more' }).click();
     await expect(parkLinks(page)).not.toHaveCount(pageSize);
     const loaded = await parkLinks(page).allTextContents();
@@ -131,6 +177,7 @@ test('keeps the Parks Browse has loaded when the screen widens to the tree', asy
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await openBrowse(page);
+    await country(dialog(page)).click();
     await page.getByRole('dialog', { name: 'Browse' }).getByRole('button', { name: 'Load more' }).click();
     await expect(browseLinks(page)).not.toHaveCount(pageSize);
     const loaded = await browseLinks(page).allTextContents();
@@ -142,6 +189,7 @@ test('moves focus in Browse to the first Park of the last page, as "Load more" g
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await openBrowse(page);
+    await country(dialog(page)).click();
     const loadMore = page.getByRole('dialog', { name: 'Browse' }).getByRole('button', { name: 'Load more' });
     let shown = pageSize;
     while (true) {

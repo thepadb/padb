@@ -14,20 +14,17 @@ async fn home_is_an_inertia_page(app: Application) {
 }
 
 #[laravel::test]
-async fn browse_shares_compact_park_rows_and_can_be_omitted_on_partial_reload(
+async fn browse_shares_country_codes_and_can_be_omitted_on_partial_reload(
     app: Application,
 ) -> laravel::Result<()> {
-    let park = create!(Park {
+    create!(Park {
         name: "Browse Park",
         country: "GB"
     })
     .await?;
     let response = app.get("/").await;
     let page = response.assert_ok().assert_inertia();
-    page.has_count("tree.parks", 1).equals(
-        "tree.parks.0",
-        serde_json::json!({ "id": park.id, "name": "Browse Park", "has_rides": false, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false, "has_restaurants": false, "has_shops": false, "has_events": false }),
-    );
+    page.has_count("tree", 1).equals("tree.0", "GB");
     page.reload_only(&["viewer"])
         .await
         .has("viewer")
@@ -53,14 +50,26 @@ async fn browse_endpoints_scope_ride_pages_to_their_park(app: Application) -> la
         category: Category::Flat,
     })
     .await?;
-    app.get(format!("/browse/parks?after={}", first.id))
+    create!(Park {
+        name: "Irish Park",
+        country: "IE"
+    })
+    .await?;
+    app.get(format!("/browse/parks?country=GB&after={}", first.id))
         .await
         .assert_ok()
         .assert_json_count_at("parks", 1)
         .assert_json_path(
             "parks.0",
-            serde_json::json!({ "id": second.id, "name": "Second Park", "has_rides": true, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false, "has_restaurants": false, "has_shops": false, "has_events": false }),
+            serde_json::json!({ "id": second.id, "name": "Second Park", "country": "GB", "has_rides": true, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false, "has_restaurants": false, "has_shops": false, "has_events": false }),
         );
+    app.get("/browse/parks?country=AQ")
+        .await
+        .assert_ok()
+        .assert_exact_json(serde_json::json!({ "parks": [], "next": null }));
+    app.get("/browse/parks?country=XX")
+        .await
+        .assert_bad_request();
     app.get(format!("/browse/parks/{}/rides", first.id))
         .await
         .assert_ok()

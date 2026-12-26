@@ -15,7 +15,7 @@ use serde_json::Value;
 use crate::http::resources::event::{
     BrowseEventPage, EventResource, ParkMemberResource, browse_events, current_event, park_members,
 };
-use crate::http::resources::park::{BrowsePark, browse_park};
+use crate::http::resources::park::{BrowsePark, BrowseParkPage, browse_park};
 use crate::http::resources::ride::RideParkResource;
 use crate::http::resources::{
     DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions, record_removed_at,
@@ -49,6 +49,7 @@ pub struct EventShowProps {
     revisions: RevisionPage,
     pending_revisions: u64,
     browse_park: Option<BrowsePark>,
+    browse_parks: Option<BrowseParkPage>,
     browse_events: BrowseEventPage,
     /// What the Occurrence editor picks members from.
     park_members: Vec<ParkMemberResource>,
@@ -157,10 +158,11 @@ pub async fn show(Params(path): Params<EventPath>, auth: Auth<User>) -> laravel:
         0
     };
     let park_id = Uuid::parse_str(&event.park.id)?;
-    let browse_park = browse_park(park_id, event.park.name.clone())
+    let (browse_park, browse_parks) = browse_park(park_id)
         .await
+        .map(|(park, page)| (Some(park), Some(page)))
         .map_err(laravel::report)
-        .ok();
+        .unwrap_or_default();
     let browse_events = browse_events(park_id, None).await?;
     let park_members = park_members(park_id).await?;
     head::merge(Head::new().title(event.name.clone()));
@@ -170,6 +172,7 @@ pub async fn show(Params(path): Params<EventPath>, auth: Auth<User>) -> laravel:
         revisions,
         pending_revisions,
         browse_park,
+        browse_parks,
         browse_events,
         park_members,
     }))

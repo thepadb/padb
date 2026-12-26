@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::http::resources::manufacturer::ManufacturerRefResource;
-use crate::http::resources::park::{BrowsePark, browse_park};
+use crate::http::resources::park::{BrowsePark, BrowseParkPage, browse_park};
 use crate::http::resources::ride::{
     BrowseRidePage, RideParkResource, RideResource, browse_rides, current_ride,
 };
@@ -45,6 +45,7 @@ pub struct RidePath {
 pub struct RideShowProps {
     ride: RideResource,
     browse_park: Option<BrowsePark>,
+    browse_parks: Option<BrowseParkPage>,
     browse_rides: Option<BrowseRidePage>,
     areas: Vec<AreaResource>,
     manufacturers: Vec<ManufacturerRefResource>,
@@ -190,10 +191,11 @@ pub async fn show(Params(path): Params<RidePath>, auth: Auth<User>) -> laravel::
         0
     };
     head::merge(Head::new().title(ride.name.clone()));
-    let browse_park = browse_park(park_id, ride.park.name.clone())
+    let (browse_park, browse_parks) = browse_park(park_id)
         .await
+        .map(|(park, page)| (Some(park), Some(page)))
         .map_err(laravel::report)
-        .ok();
+        .unwrap_or_default();
     let browse_rides = browse_rides(park_id, None)
         .await
         .map_err(laravel::report)
@@ -201,6 +203,7 @@ pub async fn show(Params(path): Params<RidePath>, auth: Auth<User>) -> laravel::
     Ok(typegen::render(RideShowProps {
         ride,
         browse_park,
+        browse_parks,
         browse_rides,
         areas,
         manufacturers,

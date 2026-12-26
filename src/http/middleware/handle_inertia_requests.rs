@@ -3,7 +3,7 @@ use laravel::prelude::Request;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::http::resources::park::{BrowseParkPage, browse_parks};
+use crate::http::resources::country::list_countries;
 use crate::models::CURRENT_TERMS_VERSION;
 use crate::models::User;
 
@@ -19,7 +19,7 @@ pub struct Viewer {
 #[derive(Serialize, JsonSchema, typegen::SharedProps)]
 pub struct SharedProps {
     pub name: &'static str,
-    pub tree: Option<BrowseParkPage>,
+    pub tree: Option<Vec<String>>,
     pub viewer: Option<Viewer>,
     #[serde(rename = "termsVersion")]
     pub terms_version: &'static str,
@@ -49,8 +49,13 @@ impl inertia::Middleware for HandleInertiaRequests {
         .into_props()?;
         props.insert(
             "tree",
-            inertia::lazy(async || match browse_parks(None).await {
-                Ok(page) => Some(page),
+            inertia::lazy(async || match list_countries().await {
+                Ok(list) => Some(
+                    list.countries
+                        .into_iter()
+                        .map(|country| country.code)
+                        .collect::<Vec<_>>(),
+                ),
                 Err(error) => {
                     laravel::report(error);
                     None
