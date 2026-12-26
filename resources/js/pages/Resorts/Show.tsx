@@ -13,6 +13,7 @@ import { ResortRevisions } from '@/components/resort-revisions';
 import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
+import { new_hotel } from '@/generated/routes/hotels';
 import { index as parksIndex } from '@/generated/routes/parks';
 import {
     change_country,
@@ -22,13 +23,21 @@ import {
     change_status_history,
 } from '@/generated/routes/resorts';
 import type { ResortShowProps, SharedProps } from '@/generated/types';
+import { hotelUrl } from '@/lib/hotel';
 import { parkUrl } from '@/lib/park';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
 const firstColumn = 'xl:col-start-1';
 
-export default function ResortShow({ resort, parks, version, revisions, pending_revisions: pending }: ResortShowProps) {
+export default function ResortShow({
+    resort,
+    parks,
+    hotels,
+    version,
+    revisions,
+    pending_revisions: pending,
+}: ResortShowProps) {
     const { props, url } = usePage<SharedProps>();
     const { whenAccepted } = useTermsGate();
     const route = { resort: url.split('?')[0].slice('/resorts/'.length) };
@@ -139,6 +148,32 @@ export default function ResortShow({ resort, parks, version, revisions, pending_
                     </ul>
                 ) : (
                     <EmptyNote>No Parks yet.</EmptyNote>
+                )}
+            </Section>
+            <Section
+                title="Hotels"
+                count={hotels.length}
+                className={firstColumn}
+                action={
+                    editable && (
+                        <Link href={new_hotel.url(route)} className={cn(textLink, touchTarget)}>
+                            Add a Hotel
+                        </Link>
+                    )
+                }
+            >
+                {hotels.length ? (
+                    <ul aria-label="Hotels in this Resort">
+                        {hotels.map(hotel => (
+                            <li key={hotel.id}>
+                                <Link href={hotelUrl(hotel)} className={cn(textLink, touchTarget)}>
+                                    {hotel.name}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <EmptyNote>No Hotels yet.</EmptyNote>
                 )}
             </Section>
             <StatusHistory {...history} entries={resort.status_history} action={change_status_history.url(route)} />
