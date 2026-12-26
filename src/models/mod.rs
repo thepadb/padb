@@ -1,6 +1,7 @@
 mod coaster;
 mod country;
 pub(crate) mod event;
+pub(crate) mod hotel;
 pub(crate) mod manufacturer;
 pub(crate) mod meet_and_greet;
 pub(crate) mod moderation;
@@ -27,6 +28,7 @@ pub use event::{
     Event, EventName, EventSave, EventSaveResult, Occurrence, OccurrenceEntry, OccurrenceSave,
     Season,
 };
+pub use hotel::{Hotel, HotelNameHistory, HotelStatusHistory};
 pub use manufacturer::{
     Manufacturer, ManufacturerNameHistory, ManufacturerSave, ManufacturerSaveResult,
 };

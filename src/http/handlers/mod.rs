@@ -6,6 +6,7 @@ pub mod destinations;
 pub mod dev_components;
 pub mod events;
 pub mod home;
+pub mod hotels;
 pub mod manufacturers;
 pub mod meet_and_greets;
 pub mod moderation;

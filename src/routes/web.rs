@@ -10,9 +10,9 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, browse, contributors, destinations, dev_components, home, manufacturers,
-    moderation, not_found, onboarding, operators, parks, passkeys, resorts, review, ride_models,
-    rides, settings, shows,
+    accounts, api::health, browse, contributors, destinations, dev_components, home, hotels,
+    manufacturers, moderation, not_found, onboarding, operators, parks, passkeys, resorts, review,
+    ride_models, rides, settings, shows,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -113,6 +113,7 @@ fn onboarded_routes(route: &mut Router) {
     route.get("/parks/{park}", parks::show);
     route.get("/destinations", destinations::index);
     route.get("/resorts/{resort}", resorts::show);
+    route.get("/hotels/{hotel}", hotels::show);
     route
         .without_middleware::<TrimStrings>()
         .without_middleware::<ConvertEmptyStringsToNull>()
@@ -122,11 +123,20 @@ fn onboarded_routes(route: &mut Router) {
         .group(|route| {
             route.post("/resorts", resorts::store);
             route.post("/resorts/{resort}/name", resorts::change_name);
+            route.post("/resorts/{resort}/hotels", hotels::store);
+            route.post("/hotels/{hotel}/name", hotels::change_name);
         });
     route
         .middleware(parks::require_park_contributor)
         .group(|route| {
             route.get("/resorts/new", resorts::new_resort);
+            route.get("/resorts/{resort}/hotels/new", hotels::new_hotel);
+            route.post("/hotels/{hotel}/status", hotels::change_status);
+            route.post("/hotels/{hotel}/name-history", hotels::change_name_history);
+            route.post(
+                "/hotels/{hotel}/status-history",
+                hotels::change_status_history,
+            );
             route.post("/resorts/{resort}/country", resorts::change_country);
             route.post("/resorts/{resort}/status", resorts::change_status);
             route.post(

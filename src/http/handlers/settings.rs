@@ -189,6 +189,7 @@ pub async fn show(
         pending_creation_type: match query.created.as_deref() {
             Some("pending") => Some(RecordType::Park),
             Some("resort") => Some(RecordType::Resort),
+            Some("hotel") => Some(RecordType::Hotel),
             Some("manufacturer") => Some(RecordType::Manufacturer),
             Some("ride") => Some(RecordType::Ride),
             Some("ride_model") => Some(RecordType::RideModel),

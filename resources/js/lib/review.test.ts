@@ -111,6 +111,16 @@ it('shows Resort history and resolves Resort revision links', () => {
     ]);
 });
 
+it('shows a Hotel’s Resort in review and resolves Hotel revision links', () => {
+    const hotel = recordReviews.hotel;
+    expect(hotel.fields({}, null)).toEqual([]);
+    expect(hotel.url(null)).toBeNull();
+    expect(hotel.recordUrl({ id: 'hotel', name: null })).toBe('/hotels/hotel');
+    expect(hotel.fields({ resort_id: { from: null, to: 'resort' } }, null)).toEqual([
+        { key: 'resort_id', rows: [{ key: 'resort_id', before: null, proposed: 'resort' }], current: null },
+    ]);
+});
+
 it('shows a Park’s Resort being set and cleared in review', () => {
     const resort = { id: 'resort', name: 'Resort' };
     expect(reviewFields({ resort: { from: null, to: resort.id } }, park)).toEqual([

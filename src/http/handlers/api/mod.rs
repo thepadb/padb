@@ -3,6 +3,7 @@ pub mod countries;
 pub mod destinations;
 pub mod events;
 pub mod health;
+pub mod hotels;
 pub mod manufacturers;
 pub mod meet_and_greets;
 pub mod operators;
