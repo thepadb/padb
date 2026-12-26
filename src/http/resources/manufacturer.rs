@@ -1,5 +1,7 @@
 //! Public view structs and read queries for Manufacturers. See ADR 0025.
 
+use std::collections::{HashMap, HashSet};
+
 use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,6 +9,32 @@ use serde::{Deserialize, Serialize};
 use crate::http::resources::NameHistoryEntryResource;
 use crate::models::manufacturer::load_names;
 use crate::models::{Manufacturer, NameHistoryEntry};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ManufacturerRefResource {
+    pub id: String,
+    pub name: String,
+}
+
+impl From<Manufacturer> for ManufacturerRefResource {
+    fn from(manufacturer: Manufacturer) -> Self {
+        Self {
+            id: manufacturer.id.to_string(),
+            name: manufacturer.name,
+        }
+    }
+}
+
+pub(crate) async fn manufacturer_names(
+    ids: HashSet<Uuid>,
+) -> laravel::Result<HashMap<Uuid, String>> {
+    Ok(Manufacturer::query()
+        .find_many(ids)
+        .await?
+        .into_iter()
+        .map(|record| (record.id, record.name))
+        .collect())
+}
 
 /// A Manufacturer as exposed by the public API and Inertia pages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

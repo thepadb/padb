@@ -1,18 +1,21 @@
 // Ride form fields and inline details editor. See ADR 0004 and docs/agents/design.md.
 import { Form } from '@base-ui/react/form';
+import { Link } from '@inertiajs/react';
+import { cn } from 'cn';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Pencil } from '@/components/park-editors';
 import { SaveButtons } from '@/components/save-buttons';
 import { EmptyNote, Facts } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate, useTermsSubmission } from '@/components/terms-gate';
+import { textLink, touchTarget } from '@/components/text';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { AreaResource, Category, RideResource } from '@/generated/types';
+import type { AreaResource, Category, ManufacturerRefResource, RideResource } from '@/generated/types';
+import { manufacturerUrl } from '@/lib/manufacturer';
 import { categories, categoryNames, formatHeightCm } from '@/lib/ride';
 
 const categoryItems = categories.map(value => ({ value, label: categoryNames[value] }));
-const NONE_AREA = '';
 
 export function CategorySelect({
     value,
@@ -47,36 +50,27 @@ export function CategorySelect({
     );
 }
 
-export function AreaSelect({
-    areas,
+export function OptionalRecordSelect({
+    records,
+    emptyLabel,
     value,
     onValueChange,
-    name,
-    defaultValue,
     triggerRef,
 }: {
-    areas: ReadonlyArray<AreaResource>;
-    value?: string | null;
-    onValueChange?: (value: string | null) => void;
-    name?: string;
-    defaultValue?: string | null;
+    records: ReadonlyArray<{ id: string; name: string }>;
+    emptyLabel: string;
+    value: string | null;
+    onValueChange: (value: string | null) => void;
     triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
     const items = [
-        { value: NONE_AREA, label: 'No Area' },
-        ...areas.map(area => ({ value: area.id, label: area.name })),
+        { value: '', label: emptyLabel },
+        ...records.map(record => ({ value: record.id, label: record.name })),
     ];
-    const controlled = value !== undefined;
     return (
-        <Select
-            items={items}
-            value={controlled ? (value ?? NONE_AREA) : undefined}
-            defaultValue={controlled ? undefined : (defaultValue ?? NONE_AREA)}
-            onValueChange={next => onValueChange?.(next === NONE_AREA ? null : next)}
-            name={name}
-        >
+        <Select items={items} value={value ?? ''} onValueChange={next => onValueChange(next || null)}>
             <SelectTrigger ref={triggerRef}>
-                <SelectValue placeholder="No Area" />
+                <SelectValue placeholder={emptyLabel} />
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>
                 {items.map(item => (
@@ -93,6 +87,7 @@ export function RideDetailsEditor({
     action,
     ride,
     areas,
+    manufacturers,
     version,
     canEdit,
     parkLink,
@@ -101,6 +96,7 @@ export function RideDetailsEditor({
     action: string;
     ride: RideResource;
     areas: ReadonlyArray<AreaResource>;
+    manufacturers: ReadonlyArray<ManufacturerRefResource>;
     version: string;
     canEdit: boolean;
     parkLink: React.ReactNode;
@@ -111,17 +107,19 @@ export function RideDetailsEditor({
     const { submit, errors, setErrors, processing } = useTermsSubmission(action);
     const [editing, setEditing] = useState(false);
     const [areaId, setAreaId] = useState<string | null>(ride.area?.id ?? null);
+    const [manufacturerId, setManufacturerId] = useState<string | null>(ride.manufacturer?.id ?? null);
     const [minHeight, setMinHeight] = useState(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
     const [maxHeight, setMaxHeight] = useState(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
     const [baseVersion, setBaseVersion] = useState(version);
     const editButton = useRef<HTMLButtonElement>(null);
     const areaTrigger = useRef<HTMLButtonElement>(null);
+    const manufacturerTrigger = useRef<HTMLButtonElement>(null);
     const minHeightInput = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
         if (!data) return;
-        const draftArea = draftText(data, 'area');
-        setAreaId(draftArea && draftArea !== NONE_AREA ? draftArea : null);
+        setAreaId(draftText(data, 'area') || null);
+        setManufacturerId(draftText(data, 'manufacturer') || null);
         setMinHeight(draftText(data, 'min_height_cm') ?? '');
         setMaxHeight(draftText(data, 'max_height_cm') ?? '');
         setBaseVersion(draftText(data, 'version') ?? version);
@@ -131,11 +129,12 @@ export function RideDetailsEditor({
     useEffect(() => {
         if (!editing) {
             setAreaId(ride.area?.id ?? null);
+            setManufacturerId(ride.manufacturer?.id ?? null);
             setMinHeight(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
             setMaxHeight(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
             setBaseVersion(version);
         }
-    }, [editing, ride.area?.id, ride.min_height_cm, ride.max_height_cm, version]);
+    }, [editing, ride.area?.id, ride.manufacturer?.id, ride.min_height_cm, ride.max_height_cm, version]);
 
     const close = () => {
         discard();
@@ -150,11 +149,14 @@ export function RideDetailsEditor({
             whenAccepted(() => {
                 setErrors({});
                 setAreaId(ride.area?.id ?? null);
+                setManufacturerId(ride.manufacturer?.id ?? null);
                 setMinHeight(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
                 setMaxHeight(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
                 setBaseVersion(version);
                 setEditing(true);
-                requestAnimationFrame(() => (areas.length > 0 ? areaTrigger.current : minHeightInput.current)?.focus());
+                requestAnimationFrame(() =>
+                    (areaTrigger.current ?? manufacturerTrigger.current ?? minHeightInput.current)?.focus(),
+                );
             });
     };
 
@@ -164,6 +166,16 @@ export function RideDetailsEditor({
         {
             label: 'Area',
             value: ride.area ? ride.area.name : <EmptyNote>Not assigned to an Area</EmptyNote>,
+        },
+        {
+            label: 'Manufacturer',
+            value: ride.manufacturer ? (
+                <Link href={manufacturerUrl(ride.manufacturer)} className={cn(textLink, touchTarget)}>
+                    {ride.manufacturer.name}
+                </Link>
+            ) : (
+                <EmptyNote>None recorded</EmptyNote>
+            ),
         },
         {
             label: 'Minimum height',
@@ -199,6 +211,7 @@ export function RideDetailsEditor({
                         submit(
                             {
                                 area: areaId ?? '',
+                                manufacturer: manufacturerId ?? '',
                                 min_height_cm: minHeight.trim(),
                                 max_height_cm: maxHeight.trim(),
                                 version: baseVersion,
@@ -217,10 +230,32 @@ export function RideDetailsEditor({
                 {areas.length > 0 && (
                     <Field name="area">
                         <FieldLabel>Area</FieldLabel>
-                        <AreaSelect areas={areas} value={areaId} onValueChange={setAreaId} triggerRef={areaTrigger} />
+                        <OptionalRecordSelect
+                            records={areas}
+                            emptyLabel="No Area"
+                            value={areaId}
+                            onValueChange={setAreaId}
+                            triggerRef={areaTrigger}
+                        />
                         <FieldError />
                     </Field>
                 )}
+                <Field name="manufacturer">
+                    <FieldLabel>Manufacturer</FieldLabel>
+                    {ride.manufacturer && (
+                        <p className="text-sm text-muted-foreground">
+                            Currently <del>{ride.manufacturer.name}</del>
+                        </p>
+                    )}
+                    <OptionalRecordSelect
+                        records={manufacturers}
+                        emptyLabel="No Manufacturer"
+                        value={manufacturerId}
+                        onValueChange={setManufacturerId}
+                        triggerRef={manufacturerTrigger}
+                    />
+                    <FieldError />
+                </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field name="min_height_cm">
                         <FieldLabel>Minimum height (cm)</FieldLabel>

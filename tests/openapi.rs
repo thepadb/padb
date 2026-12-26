@@ -66,6 +66,14 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     assert_eq!(limit["schema"]["minimum"], 1);
     assert_eq!(limit["schema"]["maximum"], 100);
     assert_eq!(limit["schema"]["default"], 50);
+    let ride_params = doc["paths"]["/rides"]["get"]["parameters"]
+        .as_array()
+        .expect("list rides parameters");
+    assert!(
+        ride_params
+            .iter()
+            .any(|param| param["name"] == "manufacturer" && param["in"] == "query")
+    );
     assert_eq!(
         doc["paths"]["/parks/{park}"]["get"]["responses"]["410"]["description"],
         "The Park was removed"
@@ -78,6 +86,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     for expected in [
         "ContributorProfile",
         "ManufacturerResource",
+        "ManufacturerRefResource",
         "ManufacturerPageResource",
         "ManufacturerRemoved",
         "ParkResource",

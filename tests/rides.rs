@@ -1,5 +1,6 @@
 use app::models::{
-    Area, CURRENT_TERMS_VERSION, Park, RecordType, Revision, RevisionState, Ride, Role, User,
+    Area, CURRENT_TERMS_VERSION, Manufacturer, Park, RecordType, Revision, RevisionState, Ride,
+    Role, User,
 };
 use laravel::hash::Password;
 use laravel::model::create;
@@ -98,6 +99,228 @@ async fn create_ride(
         .await
         .assert_status(302);
     latest_revision(RecordType::Ride, author).await
+}
+
+async fn create_manufacturer(
+    app: &Application,
+    author: &User,
+    name: &str,
+) -> laravel::Result<Revision> {
+    app.post("/manufacturers")
+        .acting_as(author)
+        .json(json!({ "name": name }))
+        .await
+        .assert_status(302);
+    latest_revision(RecordType::Manufacturer, author).await
+}
+
+#[laravel::test]
+async fn ride_manufacturer_is_optional_filterable_and_can_be_reviewed(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("manufacturer_ride_author", Role::Contributor, true).await?;
+    let pending_author = contributor("manufacturer_ride_pending", Role::Contributor, false).await?;
+    let reviewer = contributor("manufacturer_ride_reviewer", Role::Moderator, true).await?;
+    let (park, _) = create_park(&app, &author, "Test Park", &[]).await?;
+    let first = create_manufacturer(&app, &author, "First Foundry")
+        .await?
+        .record_id;
+    let second = create_manufacturer(&app, &author, "Second Foundry")
+        .await?
+        .record_id;
+    let ride = create_ride(
+        &app,
+        &author,
+        json!({ "park": park.record_id, "name": "Coaster", "category": "coaster", "manufacturer": first }),
+    )
+    .await?;
+    let unlinked = create_ride(
+        &app,
+        &author,
+        json!({ "park": park.record_id, "name": "Flume", "category": "water" }),
+    )
+    .await?;
+    let id = ride.record_id;
+    assert_eq!(
+        ride.changes.0["manufacturer"],
+        json!({
+            "from": null, "to": { "id": first, "name": "First Foundry" }
+        })
+    );
+    app.get(format!("/api/v1/rides/{}", unlinked.record_id))
+        .await
+        .assert_ok()
+        .assert_json_path("manufacturer", Value::Null);
+    app.get(format!(
+        "/api/v1/rides?manufacturer={first}&park={}&category=coaster",
+        park.record_id
+    ))
+    .await
+    .assert_ok()
+    .assert_json_count_at("rides", 1)
+    .assert_json_path("rides.0.id", id.to_string())
+    .assert_json_path(
+        "rides.0.manufacturer",
+        json!({ "id": first, "name": "First Foundry" }),
+    );
+    app.get(format!("/api/v1/rides?manufacturer={second}"))
+        .await
+        .assert_ok()
+        .assert_json_count_at("rides", 0);
+    app.get("/api/v1/rides?manufacturer=invalid")
+        .await
+        .assert_status(400);
+    app.get(format!("/manufacturers/{first}"))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("rides", json!([{ "id": id, "name": "Coaster" }]));
+
+    let details = format!("/rides/{id}/details");
+    app.post(&details)
+        .acting_as(&pending_author)
+        .json(json!({ "version": "0", "manufacturer": second }))
+        .await
+        .assert_status(302);
+    let pending = latest_revision(RecordType::Ride, &pending_author).await?;
+    assert_eq!(pending.state, RevisionState::Pending);
+    assert_eq!(Ride::find_or_fail(id).await?.manufacturer_id, Some(first));
+    app.post(format!("/revisions/{}/accept", pending.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review");
+    assert_eq!(Ride::find_or_fail(id).await?.manufacturer_id, Some(second));
+    app.post(format!("/revisions/{}/reject", pending.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    assert_eq!(Ride::find_or_fail(id).await?.manufacturer_id, Some(first));
+
+    app.post(&details)
+        .acting_as(&author)
+        .json(json!({ "version": "2", "manufacturer": null }))
+        .await
+        .assert_status(302);
+    assert_eq!(Ride::find_or_fail(id).await?.manufacturer_id, None);
+    app.get(format!("/manufacturers/{first}"))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("rides", json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn ride_refuses_unknown_pending_and_removed_manufacturers(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("invalid_manufacturer_ride", Role::Contributor, true).await?;
+    let pending_author = contributor("pending_manufacturer_ride", Role::Contributor, false).await?;
+    let reviewer = contributor("invalid_manufacturer_reviewer", Role::Moderator, true).await?;
+    let (park, _) = create_park(&app, &author, "Test Park", &[]).await?;
+    let pending = create_manufacturer(&app, &pending_author, "Pending Foundry").await?;
+    let removed = create_manufacturer(&app, &author, "Removed Foundry").await?;
+    let ride = create_ride(
+        &app,
+        &author,
+        json!({ "park": park.record_id, "name": "Coaster", "category": "coaster" }),
+    )
+    .await?;
+    let details = format!("/rides/{}/details", ride.record_id);
+    app.post(&details)
+        .acting_as(&pending_author)
+        .json(json!({ "version": "0", "manufacturer": removed.record_id }))
+        .await
+        .assert_status(302);
+    let pending_edit = latest_revision(RecordType::Ride, &pending_author).await?;
+    app.post(format!("/revisions/{}/reject", removed.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review?tab=recent");
+
+    for manufacturer in [uuid7(), pending.record_id, removed.record_id] {
+        for (url, payload) in [
+            (
+                "/rides",
+                json!({ "park": park.record_id, "name": "Invalid Ride", "category": "coaster", "manufacturer": manufacturer }),
+            ),
+            (
+                details.as_str(),
+                json!({ "version": "0", "manufacturer": manufacturer }),
+            ),
+        ] {
+            let response = app.post(url).acting_as(&author).json(payload).await;
+            assert_field_error(
+                response.session("errors"),
+                Some(response.json()),
+                "manufacturer",
+            );
+        }
+    }
+    let response = app
+        .post(format!("/revisions/{}/accept", pending_edit.id))
+        .acting_as(&reviewer)
+        .form([("unused", "")])
+        .await;
+    assert_field_error(response.session("errors"), None, "manufacturer");
+    assert_eq!(
+        Revision::find_or_fail(pending_edit.id).await?.state,
+        RevisionState::Pending
+    );
+    assert_eq!(
+        Ride::find_or_fail(ride.record_id).await?.manufacturer_id,
+        None
+    );
+    assert_eq!(Ride::query().count().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejecting_a_manufacturer_creation_with_rides_is_refused(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("manufacturer_guard_author", Role::Contributor, true).await?;
+    let reviewer = contributor("manufacturer_guard_reviewer", Role::Moderator, true).await?;
+    let (park, _) = create_park(&app, &author, "Test Park", &[]).await?;
+    let manufacturer = create_manufacturer(&app, &author, "Guarded Foundry").await?;
+    let id = manufacturer.record_id;
+    let mut rides = Vec::new();
+    for name in ["Alpha Coaster", "Beta Coaster"] {
+        rides.push(create_ride(
+            &app,
+            &author,
+            json!({ "park": park.record_id, "name": name, "category": "coaster", "manufacturer": id }),
+        )
+        .await?.record_id);
+    }
+    let response = app
+        .post(format!("/revisions/{}/reject", manufacturer.id))
+        .acting_as(&reviewer)
+        .form([("reason", "should not be removed")])
+        .await;
+    let message = assert_field_error(response.session("errors"), None, "revision");
+    assert!(
+        message.contains("Alpha Coaster") && message.contains("Beta Coaster"),
+        "{message}"
+    );
+    assert!(Manufacturer::find(id).await?.is_some());
+    assert_eq!(
+        Revision::find_or_fail(manufacturer.id).await?.state,
+        RevisionState::Accepted
+    );
+    for ride in rides {
+        assert_eq!(Ride::find_or_fail(ride).await?.manufacturer_id, Some(id));
+    }
+    let error = Manufacturer::query()
+        .filter(Manufacturer::id.eq(id))
+        .delete()
+        .await
+        .expect_err("database must refuse to delete a Manufacturer that Rides name");
+    assert!(
+        error.to_string().contains("rides_manufacturer_id_foreign"),
+        "{error}"
+    );
+    Ok(())
 }
 
 #[laravel::test]
