@@ -199,8 +199,21 @@ export function BrowseTreePages({ codes, children }: { codes: Array<string> | nu
     if (activeId !== active.id || code !== active.code) {
         setActive({ id: activeId, code });
         if (code) {
-            const country = pages[code];
-            setPages({ ...pages, [code]: { ...country, open: true, page: country?.page ?? firstPage } });
+            const parkId = viewed.park?.id;
+            const nextPages: TreePages['pages'] = { ...pages };
+            if (parkId) {
+                for (const [otherCode, entry] of Object.entries(nextPages)) {
+                    if (otherCode !== code && entry?.page?.parks.some(park => park.id === parkId)) {
+                        nextPages[otherCode] = {
+                            ...entry,
+                            page: { ...entry.page, parks: entry.page.parks.filter(park => park.id !== parkId) },
+                        };
+                    }
+                }
+            }
+            const country = nextPages[code];
+            nextPages[code] = { ...country, open: true, page: country?.page ?? firstPage };
+            setPages(nextPages);
         }
     }
 
