@@ -1,5 +1,6 @@
 pub mod contributor;
 pub mod manufacturer;
+pub mod meet_and_greet;
 pub mod operator;
 pub mod park;
 pub mod placed;
@@ -7,6 +8,8 @@ pub mod revision;
 pub mod ride;
 pub mod ride_model;
 pub mod show;
+mod simple_placed;
+pub mod walk_through;
 
 pub use contributor::{ContributorProfile, ModerationResource, find_contributor, load_moderation};
 pub use park::{

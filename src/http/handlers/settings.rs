@@ -193,6 +193,8 @@ pub async fn show(
             Some("ride_model") => Some(RecordType::RideModel),
             Some("operator") => Some(RecordType::Operator),
             Some("show") => Some(RecordType::Show),
+            Some("meet_and_greet") => Some(RecordType::MeetAndGreet),
+            Some("walk_through") => Some(RecordType::WalkThrough),
             _ => None,
         },
         revision_record: filters.record.map(|record| record.to_string()),

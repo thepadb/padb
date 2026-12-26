@@ -26,7 +26,7 @@ async fn browse_shares_compact_park_rows_and_can_be_omitted_on_partial_reload(
     let page = response.assert_ok().assert_inertia();
     page.has_count("tree.parks", 1).equals(
         "tree.parks.0",
-        serde_json::json!({ "id": park.id, "name": "Browse Park", "has_rides": false, "has_shows": false }),
+        serde_json::json!({ "id": park.id, "name": "Browse Park", "has_rides": false, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false }),
     );
     page.reload_only(&["viewer"])
         .await
@@ -59,7 +59,7 @@ async fn browse_endpoints_scope_ride_pages_to_their_park(app: Application) -> la
         .assert_json_count_at("parks", 1)
         .assert_json_path(
             "parks.0",
-            serde_json::json!({ "id": second.id, "name": "Second Park", "has_rides": true, "has_shows": false }),
+            serde_json::json!({ "id": second.id, "name": "Second Park", "has_rides": true, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false }),
         );
     app.get(format!("/browse/parks/{}/rides", first.id))
         .await

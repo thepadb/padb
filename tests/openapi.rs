@@ -46,6 +46,9 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /manufacturers",
             "GET /manufacturers/{manufacturer}",
             "GET /manufacturers/{manufacturer}/revisions",
+            "GET /meet-and-greets",
+            "GET /meet-and-greets/{meet_and_greet}",
+            "GET /meet-and-greets/{meet_and_greet}/revisions",
             "GET /operators",
             "GET /operators/{operator}",
             "GET /operators/{operator}/revisions",
@@ -60,7 +63,10 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /rides/{ride}/revisions",
             "GET /shows",
             "GET /shows/{show}",
-            "GET /shows/{show}/revisions"
+            "GET /shows/{show}/revisions",
+            "GET /walk-throughs",
+            "GET /walk-throughs/{walk_through}",
+            "GET /walk-throughs/{walk_through}/revisions",
         ]
     );
 
@@ -104,6 +110,17 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             .iter()
             .any(|param| param["name"] == "park" && param["in"] == "query")
     );
+    for path in ["/meet-and-greets", "/walk-throughs"] {
+        let params = paths[path]["get"]["parameters"].as_array().unwrap();
+        for name in ["park", "after", "limit"] {
+            assert!(
+                params
+                    .iter()
+                    .any(|param| param["name"] == name && param["in"] == "query"),
+                "{path}: {name}"
+            );
+        }
+    }
     assert_eq!(
         doc["paths"]["/parks/{park}"]["get"]["responses"]["410"]["description"],
         "The Park was removed"
@@ -117,6 +134,8 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "/ride-models/{ride_model}/revisions",
         "/rides/{ride}/revisions",
         "/shows/{show}/revisions",
+        "/meet-and-greets/{meet_and_greet}/revisions",
+        "/walk-throughs/{walk_through}/revisions",
     ] {
         assert_eq!(
             &paths[path]["get"]["responses"]["200"]["content"]["application/json"]["schema"],
@@ -153,6 +172,12 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "ShowResource",
         "ShowPageResource",
         "ShowRemoved",
+        "MeetAndGreetResource",
+        "MeetAndGreetPageResource",
+        "MeetAndGreetRemoved",
+        "WalkThroughResource",
+        "WalkThroughPageResource",
+        "WalkThroughRemoved",
         "Category",
         "CoasterStatsResource",
         "RevisionPage",

@@ -4,9 +4,11 @@ use laravel::routing::Params;
 use laravel::str::Uuid;
 use serde::Deserialize;
 
+use crate::http::resources::meet_and_greet::{BrowseMeetAndGreetPage, browse_meet_and_greets};
 use crate::http::resources::park::{BrowseParkPage, browse_parks};
 use crate::http::resources::ride::{BrowseRidePage, browse_rides};
 use crate::http::resources::show::{BrowseShowPage, browse_shows};
+use crate::http::resources::walk_through::{BrowseWalkThroughPage, browse_walk_throughs};
 
 #[derive(Deserialize)]
 pub struct BrowseQuery {
@@ -34,4 +36,18 @@ pub async fn shows(
     Query(query): Query<BrowseQuery>,
 ) -> laravel::Result<Json<BrowseShowPage>> {
     Ok(Json(browse_shows(path.park, query.after).await?))
+}
+
+pub async fn walk_throughs(
+    Params(path): Params<BrowseParkPath>,
+    Query(query): Query<BrowseQuery>,
+) -> laravel::Result<Json<BrowseWalkThroughPage>> {
+    Ok(Json(browse_walk_throughs(path.park, query.after).await?))
+}
+
+pub async fn meet_and_greets(
+    Params(path): Params<BrowseParkPath>,
+    Query(query): Query<BrowseQuery>,
+) -> laravel::Result<Json<BrowseMeetAndGreetPage>> {
+    Ok(Json(browse_meet_and_greets(path.park, query.after).await?))
 }
