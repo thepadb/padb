@@ -55,6 +55,38 @@ export type ForgotPasswordProps = {
 
 export type HomeProps = Record<string, unknown>
 
+export type ManufacturerNewProps = Record<string, unknown>
+
+export type ManufacturerRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** A Manufacturer as exposed by the public API and Inertia pages. */
+export type ManufacturerResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name. */
+  name: string
+  /** ISO 3166-1 alpha-2 country code, or null if unknown. */
+  country: string | null
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type ManufacturerShowProps = {
+  manufacturer: ManufacturerResource
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+}
+
+export type ManufacturersIndexProps = {
+  manufacturers: ManufacturerResource[]
+  next: string | null
+}
+
 /** What only a Moderator or Admin sees of an account on its profile, and what they may do to it. See ADR 0013 */
 export type ModerationResource = {
   banned_at: string | null
@@ -130,7 +162,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park'
+export type RecordType = 'park' | 'manufacturer'
 
 export type ResetPasswordProps = {
   email: string
@@ -205,7 +237,7 @@ export type SettingsProps = {
   username: string | null
   passkeys: PasskeyView[]
   revisions: RevisionPage
-  creation_pending: boolean
+  pending_creation_type: RecordType | null
   revision_record: string | null
   revision_state: string | null
 }

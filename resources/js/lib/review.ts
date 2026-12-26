@@ -1,5 +1,12 @@
-import type { NameHistoryEntryResource, ParkResource, RecordType, StatusHistoryEntryResource } from '@/generated/types';
+import type {
+    ManufacturerResource,
+    NameHistoryEntryResource,
+    ParkResource,
+    RecordType,
+    StatusHistoryEntryResource,
+} from '@/generated/types';
 import { countryName } from './country';
+import { manufacturerUrl } from './manufacturer';
 import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
 import { statusName } from './status';
@@ -13,10 +20,12 @@ type History<T> = {
     removed?: Array<T & { position: number }>;
     changed?: Array<{ position: number; from: T; to: T }>;
 };
-type ParkPayload = {
+type ManufacturerPayload = {
     name?: Change<string>;
     country?: Change<string>;
     name_history?: History<NameHistoryEntryResource>;
+};
+type ParkPayload = ManufacturerPayload & {
     status_history?: History<StatusHistoryEntryResource>;
     areas?: {
         added?: Array<{ id: string; name: string }>;
@@ -25,10 +34,13 @@ type ParkPayload = {
     };
 };
 
-const parkFieldNames: Record<string, string> = {
+const manufacturerFieldNames = {
     name: 'Name',
     country: 'Country',
     name_history: 'Name History',
+};
+const parkFieldNames = {
+    ...manufacturerFieldNames,
     status_history: 'Status History',
     areas: 'Areas',
 };
@@ -67,34 +79,52 @@ function statusEntry({ status, began }: StatusHistoryEntryResource): string {
     return `${statusName(status)}, ${began ? partialDateName(began) : 'date unknown'}`;
 }
 
-function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
-    const changes = payload as ParkPayload;
+function basicFields(changes: ManufacturerPayload, record: ManufacturerResource | ParkResource | null): Array<Field> {
     const fields: Array<Field> = [];
     const country = (code: string | null) => (code ? countryName(code) : null);
     if (changes.name)
         fields.push({
             key: 'name',
             rows: [{ key: 'name', before: changes.name.from, proposed: changes.name.to }],
-            current: park?.name ?? null,
+            current: record?.name ?? null,
         });
     if (changes.country)
         fields.push({
             key: 'country',
             rows: [{ key: 'country', before: country(changes.country.from), proposed: country(changes.country.to) }],
-            current: country(park?.country ?? null),
+            current: country(record?.country ?? null),
         });
+    return fields;
+}
+
+function nameHistoryField(
+    changes: History<NameHistoryEntryResource>,
+    current?: Array<NameHistoryEntryResource>,
+): Field {
+    return {
+        key: 'name_history',
+        rows: historyRows(changes, nameEntry),
+        current: current?.map(nameEntry).join('; ') ?? null,
+    };
+}
+
+function manufacturerFields(payload: unknown, manufacturer: ManufacturerResource | null): Array<Field> {
+    const changes = payload as ManufacturerPayload;
+    const fields = basicFields(changes, manufacturer);
+    if (changes.name_history) fields.push(nameHistoryField(changes.name_history, manufacturer?.name_history));
+    return fields;
+}
+
+function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
+    const changes = payload as ParkPayload;
+    const fields = basicFields(changes, park);
     if (changes.status_history)
         fields.push({
             key: 'status_history',
             rows: historyRows(changes.status_history, statusEntry),
             current: park?.status_history.map(statusEntry).join('; ') ?? null,
         });
-    if (changes.name_history)
-        fields.push({
-            key: 'name_history',
-            rows: historyRows(changes.name_history, nameEntry),
-            current: park?.name_history.map(nameEntry).join('; ') ?? null,
-        });
+    if (changes.name_history) fields.push(nameHistoryField(changes.name_history, park?.name_history));
     if (changes.areas) {
         const { added = [], removed = [], changed = [] } = changes.areas;
         fields.push({
@@ -125,6 +155,13 @@ type RecordReview = {
 
 // See ADR 0012.
 export const recordReviews: Record<RecordType, RecordReview> = {
+    manufacturer: {
+        label: 'Manufacturer',
+        fieldNames: manufacturerFieldNames,
+        fields: (payload, current) => manufacturerFields(payload, current as ManufacturerResource | null),
+        url: current => (current ? manufacturerUrl(current as ManufacturerResource) : null),
+        recordUrl: manufacturerUrl,
+    },
     park: {
         label: 'Park',
         fieldNames: parkFieldNames,

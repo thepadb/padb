@@ -1,35 +1,9 @@
 import type { Page } from '@playwright/test';
+import { signInContributor } from './contributor-fixture';
 import { expect, test } from './browser-errors';
 import { expectAccessible } from './expectations';
 import { sheet } from './park-sheet';
-import { addPark, deletePark, fixtureSql, setReviewFixture } from './seed';
-
-async function signInContributor(
-    page: Page,
-    role: 'contributor' | 'trusted_contributor' | 'moderator' | 'admin' = 'contributor',
-) {
-    const username = `Review-${crypto.randomUUID().slice(0, 8)}`;
-    const email = `${username.toLowerCase()}@example.test`;
-    const password = 'a different test password';
-    fixtureSql(
-        `INSERT INTO users (public_id, name, email, email_verified_at, username, password, terms_version,
-                            terms_accepted_at, joined_at, created_at, updated_at)
-         VALUES (uuidv7(), '', :'email', now(), :'username', :'password_hash', '2026-12-01', now(), now(), now(), now());`,
-        {
-            email,
-            username,
-            password_hash: '$2y$12$abcdefghijklmnopqrstuuHckPXH/4xKEGzqViUZGE/fbtrl3x2pG',
-        },
-    );
-    await page.goto('/sign-in');
-    const signIn = sheet(page).getByRole('form', { name: 'Sign in' });
-    await signIn.getByLabel('Email address').fill(email);
-    await signIn.getByLabel('Password', { exact: true }).fill(password);
-    await signIn.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL('/');
-    if (role !== 'contributor') setReviewFixture(username, role, true);
-    return { username };
-}
+import { addPark, deletePark, fixtureSql } from './seed';
 
 async function editCountry(page: Page, name: string) {
     await sheet(page).getByRole('button', { name: 'Edit country' }).click();
@@ -169,7 +143,7 @@ test('Your Revisions retries a failed page and appends the next page with focus 
     const park = await addPark({ name: 'Revision Pages Park', country: 'GB' });
     fixtureSql(
         `INSERT INTO revisions (id, record_type, record_id, contributor_id, changes, schema_version, created_at, accepted_at)
-         SELECT uuidv7(interval '-5 years'), 'park', :'record', id, '{}', 1, now() - interval '5 years', now() - interval '5 years'
+         SELECT gen_random_uuid(), 'park', :'record', id, '{}', 1, now() - interval '5 years', now() - interval '5 years'
          FROM users CROSS JOIN generate_series(1, 101) WHERE username = :'username';`,
         { record: park.id, username },
     );

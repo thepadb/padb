@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use laravel::Application;
 use laravel::console::{clap, commands};
 
+mod manufacturers;
 mod migrate_isolated;
 mod moderation;
 mod parks;

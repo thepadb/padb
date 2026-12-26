@@ -26,16 +26,18 @@ import {
     sign_out_everywhere,
 } from '@/generated/routes/settings';
 import type { SettingsProps } from '@/generated/types';
+import { recordReviews } from '@/lib/review';
 import { useHydrated } from '@/lib/use-hydrated';
 
 export default function Settings({
     username,
     passkeys,
     revisions,
-    creation_pending,
+    pending_creation_type,
     revision_record,
     revision_state,
 }: SettingsProps) {
+    const pendingLabel = pending_creation_type && recordReviews[pending_creation_type].label;
     const action = renameUsername.url();
     const hydrated = useHydrated();
     const { ask, whenAccepted } = useTermsGate();
@@ -135,16 +137,16 @@ export default function Settings({
                 <Section title="Your Revisions">
                     <div id="your-revisions">
                         <AccountStatus>
-                            {creation_pending
-                                && 'Your new Park is awaiting review. It appears on PADB once it’s accepted.'}
+                            {pendingLabel
+                                && `Your new ${pendingLabel} is awaiting review. It appears on PADB once it’s accepted.`}
                         </AccountStatus>
-                        {/* A Pending creation's Park doesn't exist yet, so its Revisions aren't public. See ADR 0013 */}
+                        {/* A Pending creation's record doesn't exist yet, so its Revisions aren't public. See ADR 0013 */}
                         <p className={`${quietNote} mb-4`}>
                             Anyone can read these on{' '}
                             <Link className={textLink} href={showContributor.url({ username })}>
                                 your profile
                             </Link>
-                            , except a new Park’s until it’s accepted.
+                            , except revisions proposing a new record until it’s accepted.
                         </p>
                         <RevisionList
                             key={`${revision_record ?? ''}:${revision_state ?? ''}:${revisions.revisions[0]?.id ?? ''}`}

@@ -259,7 +259,7 @@ type SectionEdit = { parkParam: string; version: string; editable: boolean };
  * place of `view`, to add, change and remove them, and to reorder them when `reorderable`.
  */
 function ListSection<T extends Record<string, string | null>>({
-    parkParam,
+    action,
     version,
     title,
     entries,
@@ -268,7 +268,7 @@ function ListSection<T extends Record<string, string | null>>({
     className,
     ...editing
 }: {
-    parkParam: string;
+    action: string;
     version: string;
     title: string;
     entries: ReadonlyArray<T>;
@@ -281,8 +281,6 @@ function ListSection<T extends Record<string, string | null>>({
 >) {
     const hydrated = useHydrated();
     const { whenAccepted } = useTermsGate();
-    const routes = { areas: change_areas, name_history: change_name_history, status_history: change_status_history };
-    const action = routes[editing.list].url({ park: parkParam });
     const { submit, errors, setErrors, processing: busy } = useTermsSubmission(action);
     const { data, discard } = useTermsDraft(action);
     const pencil = useRef<HTMLButtonElement>(null);
@@ -354,12 +352,14 @@ type AreaDraft = Pick<AreaResource, 'name'> & { id?: string };
 /** The Park's Areas as chips; someone who may edit gets a pencil to add, rename and remove them in place. */
 export function ParkAreas({
     park,
+    parkParam,
     className,
     ...edit
 }: SectionEdit & { park: Pick<ParkResource, 'areas'>; className?: string }) {
     return (
         <ListSection<AreaDraft>
             {...edit}
+            action={change_areas.url({ park: parkParam })}
             title="Areas"
             entries={park.areas}
             className={className}
@@ -405,10 +405,15 @@ const dated = (words: string, date: PartialDate | null) => (date ? `${words}, ${
 /** A history's entries, by position. */
 const historyEntry = (position: number) => `entry ${position}`;
 
-export function ParkStatusHistory({ park, ...edit }: SectionEdit & { park: Pick<ParkResource, 'status_history'> }) {
+export function ParkStatusHistory({
+    park,
+    parkParam,
+    ...edit
+}: SectionEdit & { park: Pick<ParkResource, 'status_history'> }) {
     return (
         <ListSection<StatusDraft>
             {...edit}
+            action={change_status_history.url({ park: parkParam })}
             title="Status History"
             entries={park.status_history}
             view={
@@ -447,16 +452,40 @@ export function ParkStatusHistory({ park, ...edit }: SectionEdit & { park: Pick<
     );
 }
 
-export function ParkNameHistory({ park, ...edit }: SectionEdit & { park: Pick<ParkResource, 'name_history'> }) {
+export function ParkNameHistory({
+    park,
+    parkParam,
+    ...edit
+}: SectionEdit & { park: Pick<ParkResource, 'name_history'> }) {
+    return (
+        <NameHistory
+            {...edit}
+            entries={park.name_history}
+            action={change_name_history.url({ park: parkParam })}
+            recordType="Park"
+        />
+    );
+}
+
+export function NameHistory({
+    entries,
+    recordType,
+    ...edit
+}: Omit<SectionEdit, 'parkParam'> & {
+    entries: ReadonlyArray<NameHistoryEntryResource>;
+    recordType: string;
+    action: string;
+    className?: string;
+}) {
     return (
         <ListSection<NameHistoryEntryResource>
             {...edit}
             title="Name History"
-            entries={park.name_history}
+            entries={entries}
             view={
                 <HistoryTable
                     headings={['Name', 'First used']}
-                    rows={park.name_history.map(entry => [entry.name, entry.first_used])}
+                    rows={entries.map(entry => [entry.name, entry.first_used])}
                     empty="No Name History yet."
                 />
             }
@@ -467,7 +496,7 @@ export function ParkNameHistory({ park, ...edit }: SectionEdit & { park: Pick<Pa
             // Histories keep the order saved, so it's theirs to set. See ADR 0010
             reorderable
             // Its last entry is its name. See ADR 0018
-            keepOne="A Park needs a name, so its last one can’t be removed."
+            keepOne={`A ${recordType} needs a name, so its last one can’t be removed.`}
             blank={() => ({ name: '', first_used: null })}
             summarise={entry => dated(entry.name, entry.first_used)}
             fields={(entry, set, name) => (

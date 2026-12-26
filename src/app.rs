@@ -5,8 +5,10 @@ use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
+use crate::http::handlers::manufacturers::ManufacturerPath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
+use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::{
     ContributorProfile, ErrorBody, ParkPageResource, ParkResource, RevisionPage,
 };
@@ -84,6 +86,46 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid cursor or limit")
                             .response_with::<ErrorBody>(404, "No Park with that ID")
+                    })
+                    .operation(api::manufacturers::index, |operation| {
+                        operation
+                            .summary("List Manufacturers")
+                            .tag("Manufacturers")
+                            .unauthenticated()
+                            .query::<api::manufacturers::ListManufacturersQuery>()
+                            .response_with::<ManufacturerPageResource>(
+                                200,
+                                "A page of Manufacturers",
+                            )
+                            .response_with::<ErrorBody>(400, "Invalid cursor or limit")
+                    })
+                    .operation(api::manufacturers::show, |operation| {
+                        operation
+                            .summary("Get a Manufacturer")
+                            .tag("Manufacturers")
+                            .unauthenticated()
+                            .path::<ManufacturerPath>()
+                            .response_with::<ManufacturerResource>(
+                                200,
+                                "The requested Manufacturer",
+                            )
+                            .response_with::<ErrorBody>(400, "Not a Manufacturer ID")
+                            .response_with::<ErrorBody>(404, "No Manufacturer with that ID")
+                            .response_with::<api::manufacturers::ManufacturerRemoved>(
+                                410,
+                                "The Manufacturer was removed",
+                            )
+                    })
+                    .operation(api::manufacturers::revisions, |operation| {
+                        operation
+                            .summary("List a Manufacturer's Revisions")
+                            .tag("Manufacturers")
+                            .unauthenticated()
+                            .path::<ManufacturerPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Manufacturer with that ID")
                     })
                     .operation(api::contributors::show, |operation| {
                         operation
