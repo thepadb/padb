@@ -109,6 +109,18 @@ async fn districts_are_paged_and_filtered_by_resort(app: Application) -> laravel
 }
 
 #[laravel::test]
+async fn guests_return_to_the_district_creation_form_after_signing_in(app: Application) {
+    let resort = uuid7();
+    let base = format!("/resorts/{resort}-hollowmere-resort/districts");
+    let sign_in =
+        format!("/sign-in?redirect=%2Fresorts%2F{resort}-hollowmere-resort%2Fdistricts%2Fnew");
+    app.get(format!("{base}/new"))
+        .await
+        .assert_redirect_to(&sign_in);
+    app.post(&base).await.assert_redirect_to(&sign_in);
+}
+
+#[laravel::test]
 async fn district_creation_and_in_place_edits_follow_review(
     app: Application,
 ) -> laravel::Result<()> {
