@@ -4,7 +4,7 @@ import { signInContributor } from './contributor-fixture';
 import { expectAccessible, expectShell } from './expectations';
 import { heading, section, sheet } from './park-sheet';
 
-async function addFromPark(page: Page, kind: 'Ride' | 'Show') {
+async function addFromPark(page: Page, kind: 'Ride' | 'Show' | 'Meet & Greet' | 'Walk-through') {
     await section(page, 'In this Park').getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: kind, exact: true }).click();
 }
@@ -151,4 +151,48 @@ test('a Pending Show appears in Your Revisions and can be accepted from Review',
     } finally {
         await context.close();
     }
+});
+
+test('Meet & Greets and Walk-throughs can be added from a Park and found in Browse', async ({ page }) => {
+    await signInContributor(page, 'trusted_contributor');
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const parkName = `Attraction Park ${suffix}`;
+    const parkUrl = await createParkWithAreas(page, parkName, ['Main Square']);
+    const kinds = [
+        { singular: 'Meet & Greet', plural: 'Meet & Greets', name: `Meet the Mascot ${suffix}` },
+        { singular: 'Walk-through', plural: 'Walk-throughs', name: `Fairy Garden ${suffix}` },
+    ] as const;
+
+    await kinds.reduce(async (previous, kind) => {
+        await previous;
+        await page.goto(parkUrl);
+        await addFromPark(page, kind.singular);
+        const form = sheet(page).getByRole('form', { name: `New ${kind.singular}` });
+        await form.getByLabel('Name', { exact: true }).fill(kind.name);
+        await form.getByRole('combobox', { name: 'Area' }).click();
+        await page.getByRole('option', { name: 'Main Square', exact: true }).click();
+        await expectAccessible(page);
+        await form.getByRole('button', { name: 'Save' }).click();
+
+        await expect(heading(page)).toHaveText(kind.name);
+        await expect(section(page, 'Name History')).toContainText(kind.name);
+        await expect(section(page, 'Status History')).toBeVisible();
+        await expectAccessible(page);
+    }, Promise.resolve());
+
+    await page.goto(parkUrl);
+    const attractions = section(page, 'In this Park');
+    await expect(attractions.getByRole('heading', { level: 3 })).toHaveText(kinds.map(kind => kind.plural));
+    await Promise.all(kinds.map(kind => expect(attractions.getByRole('link', { name: kind.name })).toBeVisible()));
+    const tree = page.getByRole('navigation', { name: 'Browse' });
+    await tree.getByRole('button', { name: `Contents of ${parkName}` }).click();
+    await kinds.reduce(async (previous, kind) => {
+        await previous;
+        await tree.getByRole('button', { name: `${kind.plural} at ${parkName}` }).click();
+        await expect(tree.getByRole('link', { name: kind.name })).toBeVisible();
+    }, Promise.resolve());
+    await expectAccessible(page);
+    await tree.getByRole('link', { name: kinds[1].name }).click();
+    await expect(heading(page)).toHaveText(kinds[1].name);
+    await expect(tree.getByRole('button', { name: `${kinds[0].plural} at ${parkName}` })).toBeVisible();
 });

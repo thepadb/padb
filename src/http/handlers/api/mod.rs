@@ -1,11 +1,14 @@
 pub mod contributors;
 pub mod health;
 pub mod manufacturers;
+pub mod meet_and_greets;
 pub mod operators;
 pub mod parks;
 pub mod ride_models;
 pub mod rides;
 pub mod shows;
+mod simple_placed;
+pub mod walk_throughs;
 
 use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
 use laravel::http::{Json, StatusCode};

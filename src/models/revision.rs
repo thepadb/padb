@@ -14,12 +14,14 @@ use serde_json::{Map, Value};
 
 use super::PartialDate;
 use super::manufacturer::ManufacturerRevisionRecord;
+use super::meet_and_greet::MeetAndGreet;
 use super::operator::OperatorRevisionRecord;
 use super::park::ParkRevisionRecord;
 use super::placed::Records;
 use super::ride::Ride;
 use super::ride_model::RideModelRevisionRecord;
 use super::show::Show;
+use super::walk_through::WalkThrough;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -30,6 +32,8 @@ pub enum RecordType {
     RideModel,
     Operator,
     Show,
+    MeetAndGreet,
+    WalkThrough,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -135,6 +139,8 @@ impl RecordType {
             Self::RideModel => &RideModelRevisionRecord,
             Self::Operator => &OperatorRevisionRecord,
             Self::Show => &Records::<Show>(PhantomData),
+            Self::MeetAndGreet => &Records::<MeetAndGreet>(PhantomData),
+            Self::WalkThrough => &Records::<WalkThrough>(PhantomData),
         }
     }
 

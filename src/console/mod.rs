@@ -4,6 +4,7 @@ use laravel::Application;
 use laravel::console::{clap, commands};
 
 mod manufacturers;
+mod meet_and_greets;
 mod migrate_isolated;
 mod moderation;
 mod operators;
@@ -12,6 +13,7 @@ mod ride_models;
 mod rides;
 mod seed_parks;
 mod shows;
+mod walk_throughs;
 
 pub fn run(app: Application) -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().collect();

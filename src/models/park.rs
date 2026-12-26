@@ -13,12 +13,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::http::resources::ParkResource;
+use crate::models::placed::Placed;
 use crate::models::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
     NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
     RevisionState,
 };
-use crate::models::{Country, DatePrecision, Operator, PartialDate, User};
+use crate::models::{
+    Country, DatePrecision, MeetAndGreet, Operator, PartialDate, Ride, Show, User, WalkThrough,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -814,26 +817,15 @@ async fn write_areas(park_id: Uuid, changes: AreasChange) -> laravel::Result<()>
             .map(|area| (area.id, area.name.as_str()))
             .collect();
         let removed_ids: Vec<Uuid> = changes.removed.iter().map(|area| area.id).collect();
-        let blocking_rides = crate::models::Ride::query()
-            .filter(crate::models::Ride::area_id.is_in(removed_ids.clone()))
-            .order_by(crate::models::Ride::name)
-            .get()
-            .await?;
-        let blocking_shows = crate::models::Show::query()
-            .filter(crate::models::Show::area_id.is_in(removed_ids))
-            .order_by(crate::models::Show::name)
-            .get()
-            .await?;
         let mut by_area: HashMap<Uuid, Vec<String>> = HashMap::new();
-        for ride in blocking_rides {
-            if let Some(area_id) = ride.area_id {
-                by_area.entry(area_id).or_default().push(ride.name);
-            }
-        }
-        for show in blocking_shows {
-            if let Some(area_id) = show.area_id {
-                by_area.entry(area_id).or_default().push(show.name);
-            }
+        for (area_id, name) in Ride::area_tags(&removed_ids)
+            .await?
+            .into_iter()
+            .chain(Show::area_tags(&removed_ids).await?)
+            .chain(MeetAndGreet::area_tags(&removed_ids).await?)
+            .chain(WalkThrough::area_tags(&removed_ids).await?)
+        {
+            by_area.entry(area_id).or_default().push(name);
         }
         if !by_area.is_empty() {
             let mut details = Vec::new();
@@ -910,26 +902,21 @@ impl RevisionRecord for ParkRevisionRecord {
 
     fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
         Box::pin(async move {
-            let rides = crate::models::Ride::query()
-                .filter(crate::models::Ride::park_id.eq(id))
-                .order_by(crate::models::Ride::name)
-                .order_by(crate::models::Ride::id)
-                .get()
-                .await?;
-            let shows = crate::models::Show::query()
-                .filter(crate::models::Show::park_id.eq(id))
-                .order_by(crate::models::Show::name)
-                .order_by(crate::models::Show::id)
-                .get()
-                .await?;
-            if !rides.is_empty() || !shows.is_empty() {
-                let mut names: Vec<&str> = rides.iter().map(|ride| ride.name.as_str()).collect();
-                names.extend(shows.iter().map(|show| show.name.as_str()));
-                let what = match (!rides.is_empty(), !shows.is_empty()) {
-                    (true, false) => "Rides",
-                    (false, true) => "Shows",
+            let groups: Vec<_> = [
+                ("Rides", Ride::names_at_park(id).await?),
+                ("Shows", Show::names_at_park(id).await?),
+                ("Meet & Greets", MeetAndGreet::names_at_park(id).await?),
+                ("Walk-throughs", WalkThrough::names_at_park(id).await?),
+            ]
+            .into_iter()
+            .filter(|(_, names)| !names.is_empty())
+            .collect();
+            if !groups.is_empty() {
+                let what = match groups.as_slice() {
+                    [(kind, _)] => *kind,
                     _ => "records",
                 };
+                let names: Vec<_> = groups.into_iter().flat_map(|(_, names)| names).collect();
                 laravel::validation::invalid!(
                     revision => format!(
                         "This Park still has {what}: {}. Remove them before removing the Park.",

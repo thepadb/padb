@@ -1,3 +1,5 @@
+use crate::http::handlers::meet_and_greets;
+use crate::http::handlers::walk_throughs;
 use laravel::http::middleware::{
     ConvertEmptyStringsToNull, PreventRequestForgery, Throttle, TrimStrings, ValidateSignature,
 };
@@ -18,6 +20,11 @@ pub fn routes(route: &mut Router, development: bool) {
     route.get("/browse/parks", browse::parks);
     route.get("/browse/parks/{park}/rides", browse::rides);
     route.get("/browse/parks/{park}/shows", browse::shows);
+    route.get(
+        "/browse/parks/{park}/meet-and-greets",
+        browse::meet_and_greets,
+    );
+    route.get("/browse/parks/{park}/walk-throughs", browse::walk_throughs);
     route.middleware(require_onboarding).group(|route| {
         // See ADR 0025.
         route.get("/docs/api", laravel_openapi::docs_ui);
@@ -68,6 +75,18 @@ fn onboarded_routes(route: &mut Router) {
     route
         .get("/parks/{park}/shows/new", shows::new_show)
         .middleware(shows::require_show_contributor);
+    route
+        .get(
+            "/parks/{park}/meet-and-greets/new",
+            meet_and_greets::new_meet_and_greet,
+        )
+        .middleware(meet_and_greets::require_meet_and_greet_contributor);
+    route
+        .get(
+            "/parks/{park}/walk-throughs/new",
+            walk_throughs::new_walk_through,
+        )
+        .middleware(walk_throughs::require_walk_through_contributor);
     route
         .post(
             "/parks/{park}/operator-history",
@@ -121,6 +140,82 @@ fn onboarded_routes(route: &mut Router) {
         .post("/shows/{show}/status-history", shows::change_status_history)
         .middleware(shows::require_show_contributor);
     route.get("/shows/{show}", shows::show);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(meet_and_greets::require_meet_and_greet_contributor)
+        .group(|route| {
+            route.post("/meet-and-greets", meet_and_greets::store);
+            route.post(
+                "/meet-and-greets/{meet_and_greet}/name",
+                meet_and_greets::change_name,
+            );
+        });
+    route
+        .post(
+            "/meet-and-greets/{meet_and_greet}/status",
+            meet_and_greets::change_status,
+        )
+        .middleware(meet_and_greets::require_meet_and_greet_contributor);
+    route
+        .post(
+            "/meet-and-greets/{meet_and_greet}/details",
+            meet_and_greets::change_details,
+        )
+        .middleware(meet_and_greets::require_meet_and_greet_contributor);
+    route
+        .post(
+            "/meet-and-greets/{meet_and_greet}/name-history",
+            meet_and_greets::change_name_history,
+        )
+        .middleware(meet_and_greets::require_meet_and_greet_contributor);
+    route
+        .post(
+            "/meet-and-greets/{meet_and_greet}/status-history",
+            meet_and_greets::change_status_history,
+        )
+        .middleware(meet_and_greets::require_meet_and_greet_contributor);
+    route.get("/meet-and-greets/{meet_and_greet}", meet_and_greets::show);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(walk_throughs::require_walk_through_contributor)
+        .group(|route| {
+            route.post("/walk-throughs", walk_throughs::store);
+            route.post(
+                "/walk-throughs/{walk_through}/name",
+                walk_throughs::change_name,
+            );
+        });
+    route
+        .post(
+            "/walk-throughs/{walk_through}/status",
+            walk_throughs::change_status,
+        )
+        .middleware(walk_throughs::require_walk_through_contributor);
+    route
+        .post(
+            "/walk-throughs/{walk_through}/details",
+            walk_throughs::change_details,
+        )
+        .middleware(walk_throughs::require_walk_through_contributor);
+    route
+        .post(
+            "/walk-throughs/{walk_through}/name-history",
+            walk_throughs::change_name_history,
+        )
+        .middleware(walk_throughs::require_walk_through_contributor);
+    route
+        .post(
+            "/walk-throughs/{walk_through}/status-history",
+            walk_throughs::change_status_history,
+        )
+        .middleware(walk_throughs::require_walk_through_contributor);
+    route.get("/walk-throughs/{walk_through}", walk_throughs::show);
     route.get("/manufacturers", manufacturers::index);
     route
         .get("/manufacturers/new", manufacturers::new_manufacturer)
