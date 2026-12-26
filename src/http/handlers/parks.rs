@@ -294,13 +294,19 @@ pub async fn require_park_contributor(
     request: Request,
     next: laravel::http::Next,
 ) -> laravel::Result<Response> {
-    let create_path = match request.path() {
-        "/parks" | "/parks/new" => Some("/parks/new"),
-        "/resorts" | "/resorts/new" => Some("/resorts/new"),
+    let create_path: Option<String> = match request.path() {
+        "/parks" | "/parks/new" => Some("/parks/new".to_string()),
+        "/resorts" | "/resorts/new" => Some("/resorts/new".to_string()),
+        path if path.starts_with("/resorts/") && path.ends_with("/hotels/new") => {
+            Some(path.to_string())
+        }
+        path if path.starts_with("/resorts/") && path.ends_with("/hotels") => {
+            Some(format!("{path}/new"))
+        }
         _ => None,
     };
     let Some(user) = auth.user().await? else {
-        let path = create_path.unwrap_or_else(|| {
+        let path = create_path.as_deref().unwrap_or_else(|| {
             request
                 .path()
                 .rsplit_once('/')
@@ -308,7 +314,7 @@ pub async fn require_park_contributor(
         });
         return Ok(Redirect::to(url::route(sign_in_page, [("redirect", path)])?).into_response());
     };
-    if create_path == Some(request.path())
+    if create_path.as_deref() == Some(request.path())
         && user.needs_terms()
         && !request.session()?.has("errors")
     {
