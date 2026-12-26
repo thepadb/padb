@@ -1,5 +1,6 @@
 pub mod contributors;
 pub mod countries;
+pub mod destinations;
 pub mod events;
 pub mod health;
 pub mod manufacturers;
@@ -15,13 +16,16 @@ pub mod shows;
 mod simple_placed;
 pub mod walk_throughs;
 
+use std::collections::HashSet;
+
 use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
-use laravel::http::{Json, StatusCode};
+use laravel::http::{Json, Request, StatusCode};
 use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::http::resources::{DEFAULT_LIMIT, ErrorBody, MAX_LIMIT};
+use crate::models::Country;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct RevisionQuery {
@@ -87,4 +91,31 @@ fn paging(after: Option<String>, limit: Option<String>) -> Result<(Option<Uuid>,
             })?,
     };
     Ok((after, limit))
+}
+
+fn country_paging<T>(
+    query: Result<RawQuery<T>, QueryRejection>,
+    request: &Request,
+    fields: impl FnOnce(T) -> (Option<String>, Option<String>, Option<String>),
+) -> Result<(Option<Uuid>, u64, Option<Country>), ApiError> {
+    if let Some(raw_query) = request.uri().query() {
+        let mut seen = HashSet::new();
+        for pair in raw_query.split('&').filter(|part| !part.is_empty()) {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            if !seen.insert(key) {
+                return Err(bad_request(format!("repeated parameter {key:?}")));
+            }
+            if matches!(key, "after" | "limit" | "country") && value.is_empty() {
+                return Err(bad_request(format!("{key} must not be blank")));
+            }
+        }
+    }
+    let RawQuery(params) = query.map_err(|error| bad_request(error.body_text()))?;
+    let (after, limit, country) = fields(params);
+    let (after, limit) = paging(after, limit)?;
+    let country = country
+        .map(Country::try_from)
+        .transpose()
+        .map_err(bad_request)?;
+    Ok((after, limit, country))
 }

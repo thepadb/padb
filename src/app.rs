@@ -18,6 +18,7 @@ use crate::http::handlers::walk_throughs::WalkThroughPath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
 use crate::http::resources::country::CountriesResource;
+use crate::http::resources::destination::DestinationPageResource;
 use crate::http::resources::event::{EventPageResource, EventResource};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::meet_and_greet::{MeetAndGreetPageResource, MeetAndGreetResource};
@@ -85,6 +86,15 @@ pub fn configure() -> ApplicationBuilder {
                                 200,
                                 "Countries and Destination counts",
                             )
+                    })
+                    .operation(api::destinations::index, |operation| {
+                        operation
+                            .summary("List Destinations")
+                            .tag("Destinations")
+                            .unauthenticated()
+                            .query::<api::destinations::ListDestinationsQuery>()
+                            .response_with::<DestinationPageResource>(200, "A page of Resorts with their Parks and standalone Parks, oldest first")
+                            .response_with::<ErrorBody>(400, "Invalid cursor, limit or country")
                     })
                     .operation(api::parks::index, |operation| {
                         operation
