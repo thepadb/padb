@@ -1,11 +1,12 @@
 use app::models::{
-    CURRENT_TERMS_VERSION, RecordType, Revision, RevisionState, Ride, RideModel, Role, User,
+    CURRENT_TERMS_VERSION, RecordType, Revision, RevisionState, Ride, RideModel, RideModelCoaster,
+    Role, User,
 };
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::str::uuid7;
 use laravel::testing::prelude::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 async fn contributor(username: &str, role: Role, passed: bool) -> laravel::Result<User> {
     create!(User {
@@ -39,6 +40,121 @@ async fn manufacturer(app: &Application, author: &User, name: &str) -> laravel::
         .await
         .assert_status(302);
     latest(RecordType::Manufacturer).await
+}
+
+#[laravel::test]
+async fn coaster_ride_model_stats_clear_on_category_change_and_return_on_rejection(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("model_editor", Role::Contributor, true).await?;
+    let reviewer = contributor("model_reviewer", Role::Moderator, true).await?;
+    let maker = manufacturer(&app, &author, "Foundry").await?.record_id;
+    app.post("/ride-models").acting_as(&author)
+        .json(json!({"name": "Invalid", "manufacturer": maker, "category": "flat", "coaster": {"height_m": 40}}))
+        .await.assert_status(422);
+    app.post("/ride-models")
+        .acting_as(&author)
+        .json(json!({"name": "Undefined Category", "manufacturer": maker}))
+        .await
+        .assert_status(302);
+    let uncategorised = latest(RecordType::RideModel).await?.record_id;
+    let error = laravel::db::query!(
+        "INSERT INTO ride_model_coasters (ride_model_id) VALUES ({uncategorised})"
+    )
+    .statement()
+    .await
+    .expect_err("a Ride Model without a Category cannot have a coaster row");
+    assert!(
+        error.to_string().contains("foreign key constraint"),
+        "{error}"
+    );
+
+    app.post("/ride-models").acting_as(&author)
+        .json(json!({"name": "Coaster Model", "manufacturer": maker, "category": "coaster", "coaster": {"height_m": 61.3, "launched": false}}))
+        .await.assert_status(302);
+    let id = latest(RecordType::RideModel).await?.record_id;
+    let api = format!("/api/v1/ride-models/{id}");
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("coaster.height_m", 61.3)
+        .assert_json_path("coaster.launched", false);
+
+    app.post(format!("/ride-models/{id}/details"))
+        .acting_as(&author)
+        .json(json!({"version": "0", "category": "flat"}))
+        .await
+        .assert_status(302);
+    let edit = latest(RecordType::RideModel).await?;
+    assert_eq!(
+        edit.changes.0["height_m"],
+        json!({"from": 61.3, "to": null})
+    );
+    assert_eq!(
+        edit.changes.0["launched"],
+        json!({"from": false, "to": null})
+    );
+    assert!(RideModelCoaster::find(id).await?.is_none());
+    let body: Value = serde_json::from_str(&app.get(&api).await.text())?;
+    assert_eq!(body["category"], "flat");
+    assert!(body.get("coaster").is_none());
+
+    app.post(format!("/revisions/{}/reject", edit.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_status(302);
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("category", "coaster")
+        .assert_json_path("coaster.height_m", 61.3)
+        .assert_json_path("coaster.launched", false);
+    Ok(())
+}
+
+#[laravel::test]
+async fn blocked_ride_model_reclassification_preserves_all_coaster_stats(
+    app: Application,
+) -> laravel::Result<()> {
+    let pending = contributor("pending_reclassification", Role::Contributor, false).await?;
+    let reviewer = contributor("reclassification_reviewer", Role::Moderator, true).await?;
+    let maker = manufacturer(&app, &reviewer, "Foundry").await?.record_id;
+    app.post("/ride-models")
+        .acting_as(&reviewer)
+        .json(json!({"name": "Coaster Model", "manufacturer": maker, "category": "coaster", "coaster": {"height_m": 61.3, "launched": false}}))
+        .await
+        .assert_status(302);
+    let id = latest(RecordType::RideModel).await?.record_id;
+    let details = format!("/ride-models/{id}/details");
+    app.post(&details)
+        .acting_as(&pending)
+        .json(json!({"version": "0", "category": "flat"}))
+        .await
+        .assert_status(302);
+    let reclassification = latest(RecordType::RideModel).await?;
+    app.post(&details)
+        .acting_as(&reviewer)
+        .json(json!({"version": "0", "category": "coaster", "coaster": {"height_m": 70.5, "launched": false}}))
+        .await
+        .assert_status(302);
+
+    app.post(format!("/revisions/{}/accept", reclassification.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_status(302);
+
+    app.get(format!("/api/v1/ride-models/{id}"))
+        .await
+        .assert_ok()
+        .assert_json_path("category", "coaster")
+        .assert_json_path("coaster.height_m", 70.5)
+        .assert_json_path("coaster.launched", false);
+    let revision = Revision::find_or_fail(reclassification.id).await?;
+    assert_eq!(
+        revision.superseded_fields.0,
+        ["category", "height_m", "launched"]
+    );
+    Ok(())
 }
 
 #[laravel::test]

@@ -3,6 +3,7 @@ import { Form } from '@base-ui/react/form';
 import { Link } from '@inertiajs/react';
 import { cn } from 'cn';
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { CoasterStatsFields, coasterFacts } from '@/components/coaster-stats';
 import { Pencil } from '@/components/park-editors';
 import { SaveButtons } from '@/components/save-buttons';
 import { EmptyNote, Facts } from '@/components/sheet';
@@ -13,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { AreaResource, Category, ManufacturerRefResource, RideModelOption, RideResource } from '@/generated/types';
 import { manufacturerUrl } from '@/lib/manufacturer';
-import { categories, categoryName, categoryNames, copyRideModelStats, formatHeightCm } from '@/lib/ride';
+import { categories, categoryName, categoryNames, coasterDraft, copyRideModelStats, formatHeightCm } from '@/lib/ride';
 import { rideModelUrl } from '@/lib/ride-model';
 
 const categoryItems = categories.map(value => ({ value, label: categoryNames[value] }));
@@ -140,6 +141,7 @@ export function RideDetailsEditor({
     const [modelId, setModelId] = useState<string | null>(ride.ride_model?.id ?? null);
     const [minHeight, setMinHeight] = useState(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
     const [maxHeight, setMaxHeight] = useState(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
+    const [coaster, setCoaster] = useState(() => coasterDraft(ride.coaster));
     const [baseVersion, setBaseVersion] = useState(version);
     const editButton = useRef<HTMLButtonElement>(null);
     const areaTrigger = useRef<HTMLButtonElement>(null);
@@ -153,6 +155,7 @@ export function RideDetailsEditor({
         setModelId(draftText(data, 'ride_model') || null);
         setMinHeight(draftText(data, 'min_height_cm') ?? '');
         setMaxHeight(draftText(data, 'max_height_cm') ?? '');
+        setCoaster(coasterDraft(undefined, draftText(data, 'coaster')));
         setBaseVersion(draftText(data, 'version') ?? version);
         setEditing(true);
     }, [data, version]);
@@ -193,6 +196,7 @@ export function RideDetailsEditor({
                 setModelId(ride.ride_model?.id ?? null);
                 setMinHeight(ride.min_height_cm === null ? '' : String(ride.min_height_cm));
                 setMaxHeight(ride.max_height_cm === null ? '' : String(ride.max_height_cm));
+                setCoaster(coasterDraft(ride.coaster));
                 setBaseVersion(version);
                 setEditing(true);
                 requestAnimationFrame(() =>
@@ -207,9 +211,10 @@ export function RideDetailsEditor({
         if (!model) return;
         setManufacturerId(manufacturerId || model.manufacturer.id);
         // See ADR 0004: the Category of an existing Ride cannot change.
-        const stats = copyRideModelStats({ category: ride.category, minHeight, maxHeight }, model);
+        const stats = copyRideModelStats({ category: ride.category, minHeight, maxHeight, coaster }, model, true);
         setMinHeight(stats.minHeight);
         setMaxHeight(stats.maxHeight);
+        setCoaster(stats.coaster);
     };
 
     const facts = [
@@ -247,6 +252,8 @@ export function RideDetailsEditor({
             label: 'Maximum height',
             value: formatHeightCm(ride.max_height_cm) ?? <EmptyNote>None recorded</EmptyNote>,
         },
+        // See ADR 0005.
+        ...(ride.category === 'coaster' ? coasterFacts(ride.coaster) : []),
     ];
 
     if (!editing) {
@@ -277,6 +284,7 @@ export function RideDetailsEditor({
                                 ride_model: modelId ?? '',
                                 min_height_cm: minHeight.trim(),
                                 max_height_cm: maxHeight.trim(),
+                                ...(ride.category === 'coaster' ? { coaster: JSON.stringify(coaster) } : {}),
                                 version: baseVersion,
                             },
                             {
@@ -355,6 +363,8 @@ export function RideDetailsEditor({
                         <FieldError />
                     </Field>
                 </div>
+                {/* See ADR 0005. */}
+                {ride.category === 'coaster' && <CoasterStatsFields value={coaster} onChange={setCoaster} />}
                 {errors.save && (
                     <p role="alert" className="text-sm text-destructive">
                         {errors.save}

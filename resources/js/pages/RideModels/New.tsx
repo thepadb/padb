@@ -10,6 +10,7 @@ import { pageHeading, textLink, touchTarget } from '@/components/text';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { index, store } from '@/generated/routes/ride_models';
 import type { RideModelNewProps } from '@/generated/types';
+import { coasterDraft, groupCoasterFields } from '@/lib/ride';
 
 export default function RideModelNew({ manufacturers }: RideModelNewProps) {
     const { url } = usePage();
@@ -28,7 +29,12 @@ export default function RideModelNew({ manufacturers }: RideModelNewProps) {
                 ]}
             </Breadcrumbs>
             <h1 className={`my-5 ${pageHeading}`}>New Ride Model</h1>
-            <ParkForm key={data ? 'restored' : 'new'} action={action} label="New Ride Model">
+            <ParkForm
+                key={data ? 'restored' : 'new'}
+                action={action}
+                label="New Ride Model"
+                transform={groupCoasterFields}
+            >
                 <ParkNameField initial={draftText(data, 'name')} />
                 <Section title="Details">
                     <div className="space-y-4">
@@ -40,6 +46,7 @@ export default function RideModelNew({ manufacturers }: RideModelNewProps) {
                             initialCategory={draftText(data, 'category') || null}
                             minHeight={draftText(data, 'min_height_cm') ?? ''}
                             maxHeight={draftText(data, 'max_height_cm') ?? ''}
+                            initialCoaster={coasterDraft(undefined, draftText(data, 'coaster'))}
                         />
                     </div>
                 </Section>

@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::http::resources::NameHistoryEntryResource;
 use crate::http::resources::manufacturer::{ManufacturerRefResource, manufacturer_names};
 use crate::models::ride_model::load_names;
-use crate::models::{Category, NameHistoryEntry, RideModel};
+use crate::models::{Category, CoasterStats, NameHistoryEntry, RideModel, RideModelCoaster};
+
+use super::ride::CoasterStatsResource;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RideModelRefResource {
@@ -17,7 +19,7 @@ pub struct RideModelRefResource {
     pub name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RideModelOption {
     pub id: String,
     pub name: String,
@@ -25,10 +27,14 @@ pub struct RideModelOption {
     pub category: Option<Category>,
     pub min_height_cm: Option<i32>,
     pub max_height_cm: Option<i32>,
+    /// Coaster stats, present only for Roller Coasters.
+    // See ADR 0005.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coaster: Option<CoasterStatsResource>,
 }
 
 /// A Ride Model as exposed by the public API and Inertia pages.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RideModelResource {
     #[serde(flatten)]
     pub details: RideModelOption,
@@ -36,14 +42,14 @@ pub struct RideModelResource {
     pub name_history: Vec<NameHistoryEntryResource>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RideModelPageResource {
     pub ride_models: Vec<RideModelResource>,
     pub next: Option<String>,
 }
 
 impl RideModelOption {
-    fn from_ride_model(record: &RideModel, manufacturer_name: &str) -> Self {
+    fn from_ride_model(record: &RideModel, manufacturer_name: &str, coaster: CoasterStats) -> Self {
         Self {
             id: record.id.to_string(),
             name: record.name.clone(),
@@ -54,6 +60,7 @@ impl RideModelOption {
             category: record.category,
             min_height_cm: record.min_height_cm,
             max_height_cm: record.max_height_cm,
+            coaster: (record.category == Some(Category::Coaster)).then(|| coaster.into()),
         }
     }
 }
@@ -63,9 +70,10 @@ impl RideModelResource {
         record: &RideModel,
         manufacturer_name: &str,
         names: &[NameHistoryEntry],
+        coaster: CoasterStats,
     ) -> Self {
         Self {
-            details: RideModelOption::from_ride_model(record, manufacturer_name),
+            details: RideModelOption::from_ride_model(record, manufacturer_name, coaster),
             name_history: names
                 .iter()
                 .map(|entry| NameHistoryEntryResource {
@@ -94,11 +102,16 @@ pub async fn list_options() -> laravel::Result<Vec<RideModelOption>> {
         .await?;
     let manufacturers =
         manufacturer_names(rows.iter().map(|record| record.manufacturer_id).collect()).await?;
+    let coasters = load_coasters(&rows).await?;
     Ok(rows
         .iter()
         .filter_map(|record| {
             let manufacturer = manufacturers.get(&record.manufacturer_id)?;
-            Some(RideModelOption::from_ride_model(record, manufacturer))
+            Some(RideModelOption::from_ride_model(
+                record,
+                manufacturer,
+                coasters.get(&record.id).copied().unwrap_or_default(),
+            ))
         })
         .collect())
 }
@@ -133,6 +146,7 @@ async fn load_resources(rows: Vec<RideModel>) -> laravel::Result<Vec<RideModelRe
     let manufacturers =
         manufacturer_names(rows.iter().map(|record| record.manufacturer_id).collect()).await?;
     let names = load_names(rows.iter().map(|record| record.id).collect()).await?;
+    let coasters = load_coasters(&rows).await?;
     Ok(rows
         .iter()
         .filter_map(|record| {
@@ -141,9 +155,20 @@ async fn load_resources(rows: Vec<RideModel>) -> laravel::Result<Vec<RideModelRe
                 record,
                 manufacturer,
                 names.get(&record.id).map_or(&[], Vec::as_slice),
+                coasters.get(&record.id).copied().unwrap_or_default(),
             ))
         })
         .collect())
+}
+
+async fn load_coasters(rows: &[RideModel]) -> laravel::Result<HashMap<Uuid, CoasterStats>> {
+    RideModelCoaster::load_stats(
+        rows.iter()
+            .filter(|record| record.category == Some(Category::Coaster))
+            .map(|record| record.id)
+            .collect(),
+    )
+    .await
 }
 
 pub async fn list_ride_models(

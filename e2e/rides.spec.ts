@@ -47,6 +47,7 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
     await page.getByRole('option', { name: 'Forbidden Valley', exact: true }).click();
     await form.getByLabel('Minimum height (cm)').fill('140');
     await form.getByLabel('Maximum height (cm)').fill('195');
+    await form.getByLabel('Height (m)', { exact: true }).fill('60');
     await form.getByRole('combobox', { name: 'Status' }).click();
     await page.getByRole('option', { name: 'Operating', exact: true }).click();
     await form.getByRole('button', { name: 'Save' }).click();
@@ -58,6 +59,7 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
     await expect(section(page, 'Details')).toContainText('Forbidden Valley');
     await expect(section(page, 'Details')).toContainText('140 cm');
     await expect(section(page, 'Details')).toContainText('195 cm');
+    await expect(section(page, 'Details')).toContainText('60 m');
     await expectAccessible(page);
 
     // Edit the Ride's details (Area + heights) and name.
@@ -67,10 +69,14 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
     await page.getByRole('option', { name: 'X-Sector', exact: true }).click();
     await detailsForm.getByLabel('Minimum height (cm)').fill('135');
     await detailsForm.getByLabel('Maximum height (cm)').fill('');
+    await detailsForm.getByLabel('Height (m)', { exact: true }).fill('61.3');
+    await detailsForm.getByLabel('Launched').selectOption('false');
     await expectAccessible(page);
     await detailsForm.getByRole('button', { name: 'Save' }).click();
     await expect(section(page, 'Details')).toContainText('X-Sector');
     await expect(section(page, 'Details')).toContainText('135 cm');
+    await expect(section(page, 'Details')).toContainText('61.3 m');
+    await expect(section(page, 'Details').getByText('No', { exact: true })).toBeVisible();
 
     const renamed = `${rideName} Reborn`;
     await sheet(page).getByRole('button', { name: 'Edit name', exact: true }).click();
@@ -86,6 +92,25 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
     const ridesSection = section(page, 'Rides');
     await expect(ridesSection).toContainText('X-Sector');
     await expect(ridesSection.getByRole('link', { name: renamed, exact: true })).toBeVisible();
+    await expectAccessible(page);
+});
+
+test('a Flat Ride has no Coaster stats on its form or sheet', async ({ page }) => {
+    await signInContributor(page, 'trusted_contributor');
+    await createParkWithAreas(page, `Flat Ride Park ${crypto.randomUUID().slice(0, 8)}`, []);
+    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    const form = sheet(page).getByRole('form', { name: 'New Ride' });
+    await form.getByLabel('Name', { exact: true }).fill('Carousel');
+    await form.getByRole('combobox', { name: 'Category' }).click();
+    await page.getByRole('option', { name: 'Flat Ride', exact: true }).click();
+    await expect(form.getByLabel('Height (m)', { exact: true })).toHaveCount(0);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText('Carousel');
+    const details = section(page, 'Details');
+    await expect(details.getByText('Launched', { exact: true })).toHaveCount(0);
+    await details.getByRole('button', { name: 'Edit details' }).click();
+    await expect(details.getByRole('form', { name: 'Edit Ride details' })).toBeVisible();
+    await expect(details.getByRole('group', { name: 'Coaster stats' })).toHaveCount(0);
     await expectAccessible(page);
 });
 

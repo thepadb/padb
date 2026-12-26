@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { cn } from 'cn';
 import { useEffect, useRef, useState } from 'react';
+import { CoasterStatsFields, coasterFacts } from '@/components/coaster-stats';
 import { ParkForm, Pencil } from '@/components/park-editors';
 import { OptionalRecordSelect } from '@/components/ride-editors';
 import { EmptyNote, Facts } from '@/components/sheet';
@@ -10,7 +11,14 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { RideModelResource } from '@/generated/types';
 import { manufacturerUrl } from '@/lib/manufacturer';
-import { categories, categoryName, formatHeightCm } from '@/lib/ride';
+import {
+    type CoasterDraft,
+    categories,
+    categoryName,
+    coasterDraft,
+    formatHeightCm,
+    groupCoasterFields,
+} from '@/lib/ride';
 
 const categoryOptions = categories.map(id => ({ id, name: categoryName(id) }));
 
@@ -18,14 +26,17 @@ export function RideModelStatsFields({
     initialCategory,
     minHeight,
     maxHeight,
+    initialCoaster,
     focus,
 }: {
     initialCategory: string | null;
     minHeight: string;
     maxHeight: string;
+    initialCoaster: CoasterDraft;
     focus?: boolean;
 }) {
     const [category, setCategory] = useState(initialCategory);
+    const [coaster, setCoaster] = useState(initialCoaster);
     const trigger = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         if (focus) trigger.current?.focus();
@@ -70,6 +81,8 @@ export function RideModelStatsFields({
                     <FieldError />
                 </Field>
             </div>
+            {/* See ADR 0005. */}
+            {category === 'coaster' && <CoasterStatsFields value={coaster} onChange={setCoaster} />}
         </div>
     );
 }
@@ -118,12 +131,14 @@ export function RideModelDetails({
                     label="Edit Ride Model details"
                     cancel={close}
                     onSuccess={close}
+                    transform={groupCoasterFields}
                 >
                     <input type="hidden" name="version" value={draftText(data, 'version') ?? baseVersion} />
                     <RideModelStatsFields
                         initialCategory={data ? draftText(data, 'category') || null : model.category}
                         minHeight={data ? (draftText(data, 'min_height_cm') ?? '') : String(model.min_height_cm ?? '')}
                         maxHeight={data ? (draftText(data, 'max_height_cm') ?? '') : String(model.max_height_cm ?? '')}
+                        initialCoaster={coasterDraft(model.coaster, draftText(data, 'coaster'))}
                         focus
                     />
                 </ParkForm>
@@ -147,6 +162,8 @@ export function RideModelDetails({
                         label: 'Maximum height',
                         value: formatHeightCm(model.max_height_cm) ?? <EmptyNote>None recorded</EmptyNote>,
                     },
+                    // See ADR 0005.
+                    ...(model.category === 'coaster' ? coasterFacts(model.coaster) : []),
                 ]}
             />
             {canEdit && <Pencil ref={editButton} label="Edit details" expanded={false} onClick={open} />}

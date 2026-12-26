@@ -30,6 +30,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await page.getByRole('option', { name: 'Roller Coaster', exact: true }).click();
             await modelForm.getByLabel('Minimum height (cm)').fill('120');
             await modelForm.getByLabel('Maximum height (cm)').fill('200');
+            await modelForm.getByLabel('Height (m)', { exact: true }).fill('61.3');
             await expectShell(page);
             await expectAccessible(page);
             await modelForm.getByRole('button', { name: 'Save' }).click();
@@ -49,6 +50,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await expect(rideForm.getByLabel('Name', { exact: true })).toHaveValue(ride);
             await expect(rideForm.getByLabel('Minimum height (cm)')).toHaveValue('120');
             await expect(rideForm.getByLabel('Maximum height (cm)')).toHaveValue('200');
+            await expect(rideForm.getByLabel('Height (m)', { exact: true })).toHaveValue('61.3');
             await rideForm.getByLabel('Minimum height (cm)').fill('135');
             await expectShell(page);
             await expectAccessible(page);
@@ -57,6 +59,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await page.reload();
             const details = section(page, 'Details');
             await expect(details).toContainText('135 cm');
+            await expect(details).toContainText('61.3 m');
             await expect(details).toContainText(park.name);
             await expect(details.getByRole('link', { name: manufacturer, exact: true })).toBeVisible();
             await expectShell(page);
@@ -71,6 +74,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await expect(details).toContainText('Roller Coaster');
             await expect(details).toContainText('120 cm');
             await expect(details).toContainText('200 cm');
+            await expect(details).toContainText('61.3 m');
             await expect(section(page, 'Name History')).toContainText(model);
             await expect(section(page, 'Revisions')).toBeVisible();
             await expect(section(page, 'Rides').getByRole('link', { name: ride, exact: true })).toBeVisible();

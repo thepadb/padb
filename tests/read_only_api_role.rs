@@ -88,6 +88,12 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
             db::query!("SELECT count(*) AS count FROM ride_model_name_histories")
                 .statement()
                 .await?;
+            db::query!("SELECT count(*) AS count FROM ride_coasters")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM ride_model_coasters")
+                .statement()
+                .await?;
 
             let private_err = db::query!("SELECT count(*) FROM sessions")
                 .statement()

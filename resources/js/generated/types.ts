@@ -42,6 +42,22 @@ export type Category = 'coaster' | 'flat' | 'dark' | 'water' | 'transport'
 
 export type CheckYourEmailProps = Record<string, unknown>
 
+/** Stats recorded only for Roller Coasters. */
+export type CoasterStatsResource = {
+  /** Height in metres, or null if not recorded. */
+  height_m: number | null
+  /** Drop in metres, or null if not recorded. */
+  drop_m: number | null
+  /** Track length in metres, or null if not recorded. */
+  length_m: number | null
+  /** Top speed in km/h, or null if not recorded. */
+  top_speed_kmh: number | null
+  /** Number of inversions, or null if not recorded. */
+  inversions: number | null
+  /** Whether the coaster is launched, or null if not recorded. */
+  launched: boolean | null
+}
+
 export type ComponentsProps = Record<string, unknown>
 
 export type ConfirmAccountSwitchProps = {
@@ -264,6 +280,8 @@ export type RideModelOption = {
   category: Category | null
   min_height_cm: number | null
   max_height_cm: number | null
+  /** Coaster stats, present only for Roller Coasters. */
+  coaster?: CoasterStatsResource | null
 }
 
 export type RideModelRefResource = {
@@ -285,6 +303,8 @@ export type RideModelResource = {
   category: Category | null
   min_height_cm: number | null
   max_height_cm: number | null
+  /** Coaster stats, present only for Roller Coasters. */
+  coaster?: CoasterStatsResource | null
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
 }
@@ -343,6 +363,8 @@ export type RideResource = {
   min_height_cm: number | null
   /** Maximum rider height in centimetres, or null if none or unknown. */
   max_height_cm: number | null
+  /** Coaster stats, present only for Roller Coasters. */
+  coaster?: CoasterStatsResource | null
   /** Status History in saved order. */
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
