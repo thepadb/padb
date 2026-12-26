@@ -73,7 +73,7 @@ pub async fn index(
 
 pub async fn show(Params(path): Params<ShowPath>) -> laravel::Result<Response> {
     let Ok(id) = Uuid::parse_str(&path.show) else {
-        return Ok(not_found("Show not found").into_response());
+        return Ok(bad_request(format!("{:?} is not a Show ID", path.show)).into_response());
     };
     if let Some((show, _)) = current_show(id).await? {
         return Ok(Json(show).into_response());
@@ -96,7 +96,10 @@ pub async fn revisions(
     query: Result<RawQuery<RevisionQuery>, QueryRejection>,
 ) -> laravel::Result<ApiResult<RevisionPage>> {
     let Ok(id) = Uuid::parse_str(&path.show) else {
-        return Ok(Err(not_found("Show not found")));
+        return Ok(Err(bad_request(format!(
+            "{:?} is not a Show ID",
+            path.show
+        ))));
     };
     let (after, limit) = match revision_paging(query) {
         Ok(paging) => paging,

@@ -138,13 +138,17 @@ async fn approved_contributor_creates_and_edits_show_live(app: Application) -> l
     assert_eq!(body["status_history"][0]["began"], "2018-05");
     assert_eq!(body["name_history"][0]["name"], "Stunt Spectacular");
 
-    // Wrong kind routes return 404.
+    // Wrong kind routes return 404; malformed IDs return 400.
     app.get(format!("/api/v1/rides/{show_id}"))
         .await
         .assert_status(404);
     app.get(format!("/api/v1/shows/{park_id}"))
         .await
         .assert_status(404);
+    app.get("/api/v1/shows/not-a-uuid").await.assert_status(400);
+    app.get("/api/v1/shows/not-a-uuid/revisions")
+        .await
+        .assert_status(400);
 
     // Rename Show, update Area, update Status.
     let show = Show::find(show_id).await?.unwrap();
