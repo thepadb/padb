@@ -5,12 +5,14 @@ use crate::http::handlers::api::walk_throughs;
 use laravel::prelude::*;
 
 use crate::http::handlers::api::{
-    contributors, events, health, manufacturers, operators, parks, ride_models, rides, shows,
+    contributors, countries, events, health, manufacturers, operators, parks, ride_models, rides,
+    shows,
 };
 
 pub fn routes(route: &mut Router) {
     route.prefix("/v1").group(|route| {
         route.get("/health", health::show);
+        route.get("/countries", countries::index);
         route.get("/parks", parks::index);
         route.get("/parks/{park}", parks::show);
         route.get("/parks/{park}/revisions", parks::revisions);

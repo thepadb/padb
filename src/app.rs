@@ -17,6 +17,7 @@ use crate::http::handlers::shows::ShowPath;
 use crate::http::handlers::walk_throughs::WalkThroughPath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
+use crate::http::resources::country::CountriesResource;
 use crate::http::resources::event::{EventPageResource, EventResource};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::meet_and_greet::{MeetAndGreetPageResource, MeetAndGreetResource};
@@ -73,6 +74,16 @@ pub fn configure() -> ApplicationBuilder {
                             .tag("System")
                             .unauthenticated()
                             .response_with::<String>(200, "Service is healthy")
+                    })
+                    .operation(api::countries::index, |operation| {
+                        operation
+                            .summary("List Countries")
+                            .tag("Countries")
+                            .unauthenticated()
+                            .response_with::<CountriesResource>(
+                                200,
+                                "Countries and Destination counts",
+                            )
                     })
                     .operation(api::parks::index, |operation| {
                         operation
