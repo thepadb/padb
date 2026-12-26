@@ -43,6 +43,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /contributors/{username}",
             "GET /contributors/{username}/revisions",
             "GET /countries",
+            "GET /destinations",
             "GET /events",
             "GET /events/{event}",
             "GET /events/{event}/revisions",

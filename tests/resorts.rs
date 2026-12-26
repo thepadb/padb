@@ -54,6 +54,85 @@ async fn set_resort(app: &Application, editor: &User, park: Uuid, resort: &str, 
 }
 
 #[laravel::test]
+async fn destinations_page_whole_resorts_and_standalone_parks(
+    app: Application,
+) -> laravel::Result<()> {
+    app.get("/api/v1/destinations")
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"destinations": [], "next": null}));
+    let admin = contributor("Admin", Role::Admin, true).await?;
+    let resort = create_record(&app, &admin, "/resorts", "Resort", "GB")
+        .await?
+        .record_id;
+    let standalone = create_record(&app, &admin, "/parks", "Standalone", "GB")
+        .await?
+        .record_id;
+    create_record(&app, &admin, "/parks", "Irish Park", "IE").await?;
+    let first = create_record(&app, &admin, "/parks", "First Park", "GB")
+        .await?
+        .record_id;
+    let second = create_record(&app, &admin, "/parks", "Second Park", "GB")
+        .await?
+        .record_id;
+    let removed_park = create_record(&app, &admin, "/parks", "Removed Park", "GB")
+        .await?
+        .record_id;
+    let removed_resort = create_record(&app, &admin, "/resorts", "Removed Resort", "GB")
+        .await?
+        .record_id;
+    for park in [first, second, removed_park] {
+        set_resort(&app, &admin, park, &resort.to_string(), "0").await;
+    }
+    app.command(&format!("delete-park {removed_park} --as Admin"))
+        .await
+        .assert_successful();
+    app.command(&format!("delete-resort {removed_resort} --as Admin"))
+        .await
+        .assert_successful();
+
+    app.get("/api/v1/destinations")
+        .await
+        .assert_ok()
+        .assert_json_count_at("destinations", 3);
+    let response = app.get("/api/v1/destinations?country=GB&limit=1").await;
+    response.assert_ok().assert_json_count_at("destinations", 1);
+    let body: Value = serde_json::from_str(&response.text())?;
+    assert_eq!(body["next"], json!(resort));
+    assert_eq!(body["destinations"][0]["type"], "resort");
+    assert_eq!(body["destinations"][0]["id"], json!(resort));
+    let parks = body["destinations"][0]["parks"].as_array().unwrap();
+    assert_eq!(
+        parks.iter().map(|park| &park["id"]).collect::<Vec<_>>(),
+        [&json!(first), &json!(second)]
+    );
+    let response = app
+        .get(format!(
+            "/api/v1/destinations?country=GB&limit=1&after={resort}"
+        ))
+        .await;
+    response.assert_ok().assert_json_count_at("destinations", 1);
+    let body: Value = serde_json::from_str(&response.text())?;
+    assert_eq!(body["destinations"][0]["type"], "park");
+    assert_eq!(body["destinations"][0]["id"], json!(standalone));
+    assert_eq!(body["destinations"][0].get("resort"), Some(&Value::Null));
+    assert!(body["next"].is_null());
+    for query in [
+        "country=XX",
+        "country=",
+        "country=GB&country=IE",
+        "limit=0",
+        "limit=101",
+        "after=invalid",
+    ] {
+        app.get(format!("/api/v1/destinations?{query}"))
+            .await
+            .assert_status(400);
+    }
+    Ok(())
+}
+
+#[laravel::test]
 async fn resort_creation_and_history_edits_follow_review(app: Application) -> laravel::Result<()> {
     let author = contributor("Author", Role::Contributor, false).await?;
     let moderator = contributor("Moderator", Role::Moderator, true).await?;
