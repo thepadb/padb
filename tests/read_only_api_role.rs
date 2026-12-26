@@ -1,5 +1,7 @@
 //! Verifies the `padb_read` database role can read published tables and refuses API writes. See ADR 0020.
 
+use std::net::Ipv6Addr;
+
 use laravel::config::database::Source;
 use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, Values};
@@ -7,6 +9,16 @@ use laravel::http::StatusCode;
 use laravel::str::{Uuid, uuid7};
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+use tokio::sync::OnceCell;
+
+async fn migrate(app: &Application) {
+    static MIGRATED: OnceCell<()> = OnceCell::const_new();
+    MIGRATED
+        .get_or_init(|| async {
+            app.command("migrate --force").await.assert_successful();
+        })
+        .await;
+}
 
 async fn attempt_write() -> (StatusCode, String) {
     let id = Uuid::new_v4();
@@ -20,6 +32,46 @@ async fn attempt_write() -> (StatusCode, String) {
         Ok(_) => (StatusCode::CREATED, "unexpectedly succeeded".to_owned()),
         Err(error) => (StatusCode::FORBIDDEN, error.to_string()),
     }
+}
+
+async fn database_role() -> laravel::Result<String> {
+    db::query!("SELECT current_user::text")
+        .scalar::<String>()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("No database role"))
+}
+
+#[tokio::test]
+async fn public_api_throttles_with_the_database_cache_before_switching_roles() {
+    let app = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "production"),
+            ("INERTIA_SSR", "false"),
+            ("CACHE_STORE", "database"),
+            ("API_REQUESTS_PER_MINUTE", "1"),
+        ])
+        .with_routing(|routing, _| {
+            routing.api(|route| {
+                route.get("/v1/_test-role", database_role);
+            });
+        })
+        .create();
+
+    migrate(&app).await;
+    let client = Ipv6Addr::from(Uuid::new_v4().as_u128());
+    let allowed = app.get("/api/v1/_test-role").with_ip(client).await;
+    allowed
+        .assert_ok()
+        .assert_header("X-RateLimit-Limit", "1")
+        .assert_header("X-RateLimit-Remaining", "0");
+    assert_eq!(allowed.text(), "padb_read");
+
+    app.get("/api/v1/_test-role")
+        .with_ip(client)
+        .await
+        .assert_status(429)
+        .assert_header_present("Retry-After");
 }
 
 #[tokio::test]

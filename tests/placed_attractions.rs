@@ -436,7 +436,13 @@ async fn business_owners(
     ))
 }
 
-#[laravel::test]
+fn high_api_allowance() -> Application {
+    app::testing::configure()
+        .with_env("API_REQUESTS_PER_MINUTE", "120")
+        .create()
+}
+
+#[laravel::test(app = high_api_allowance)]
 async fn approved_contributor_creates_and_edits_each_kind_live(
     app: Application,
 ) -> laravel::Result<()> {
