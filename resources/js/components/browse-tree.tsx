@@ -7,20 +7,26 @@ import type * as React from 'react';
 import { createContext, useContext, useId, useRef, useState } from 'react';
 import { touchHeight } from '@/components/text';
 import { Button } from '@/components/ui/button';
-import { parks as browseParks, rides as browseRides, shows as browseShows } from '@/generated/routes/browse';
+import {
+    meet_and_greets as browseMeetAndGreets,
+    parks as browseParks,
+    rides as browseRides,
+    shows as browseShows,
+    walk_throughs as browseWalkThroughs,
+} from '@/generated/routes/browse';
 import type {
     BrowsePark as TreePark,
     BrowseParkPage,
-    BrowseRidePage,
-    BrowseShowPage,
+    MeetAndGreetShowProps,
     ParkShowProps,
     RideShowProps,
     SharedProps,
     ShowShowProps,
+    WalkThroughShowProps,
 } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import { rideUrl } from '@/lib/ride';
-import { showUrl } from '@/lib/show';
+import { meet_and_greetUrl, showUrl, walk_throughUrl } from '@/lib/simple-placed';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usePages } from '@/lib/use-pages';
 
@@ -32,11 +38,71 @@ const treeRow = cn(
 type BrowseItem = { id: string; name: string };
 type ItemPage = { items: Array<BrowseItem>; next: string | null };
 
+const kinds = [
+    { key: 'rides', flag: 'has_rides', singular: 'Ride', plural: 'Rides', url: rideUrl, browse: browseRides },
+    { key: 'shows', flag: 'has_shows', singular: 'Show', plural: 'Shows', url: showUrl, browse: browseShows },
+    {
+        key: 'meet_and_greets',
+        flag: 'has_meet_and_greets',
+        singular: 'Meet & Greet',
+        plural: 'Meet & Greets',
+        url: meet_and_greetUrl,
+        browse: browseMeetAndGreets,
+    },
+    {
+        key: 'walk_throughs',
+        flag: 'has_walk_throughs',
+        singular: 'Walk-through',
+        plural: 'Walk-throughs',
+        url: walk_throughUrl,
+        browse: browseWalkThroughs,
+    },
+] as const;
+
+type Kind = (typeof kinds)[number]['key'];
+type ViewedChild = { kind: Kind; record: BrowseItem; firstPage?: ItemPage | null };
+
+function kindPage(kind: Kind, page: { next: string | null } & Partial<Record<Kind, Array<BrowseItem>>>): ItemPage {
+    return { items: page[kind] ?? [], next: page.next };
+}
+
 function useViewedRecords() {
-    const { props, component } = usePage<SharedProps & Partial<ParkShowProps & RideShowProps & ShowShowProps>>();
+    const { props, component } = usePage<
+        SharedProps &
+            Partial<ParkShowProps & RideShowProps & ShowShowProps & MeetAndGreetShowProps & WalkThroughShowProps>
+    >();
     const ride = component === 'Rides/Show' ? props.ride : undefined;
     const show = component === 'Shows/Show' ? props.show : undefined;
-    const park = ride?.park ?? show?.park ?? (component === 'Parks/Show' ? props.park : undefined);
+    const meet_and_greet = component === 'MeetAndGreets/Show' ? props.meet_and_greet : undefined;
+    const walk_through = component === 'WalkThroughs/Show' ? props.walk_through : undefined;
+    const park =
+        ride?.park
+        ?? show?.park
+        ?? meet_and_greet?.park
+        ?? walk_through?.park
+        ?? (component === 'Parks/Show' ? props.park : undefined);
+    const child: ViewedChild | undefined = [
+        ride && {
+            kind: 'rides' as const,
+            record: ride,
+            firstPage: props.browse_rides && kindPage('rides', props.browse_rides),
+        },
+        show && {
+            kind: 'shows' as const,
+            record: show,
+            firstPage: props.browse_shows && kindPage('shows', props.browse_shows),
+        },
+        meet_and_greet && {
+            kind: 'meet_and_greets' as const,
+            record: meet_and_greet,
+            firstPage: props.browse_meet_and_greets && kindPage('meet_and_greets', props.browse_meet_and_greets),
+        },
+        walk_through && {
+            kind: 'walk_throughs' as const,
+            record: walk_through,
+            firstPage: props.browse_walk_throughs && kindPage('walk_throughs', props.browse_walk_throughs),
+        },
+    ].find(item => item !== undefined);
     return {
         park:
             props.browse_park
@@ -45,13 +111,10 @@ function useViewedRecords() {
                 name: park.name,
                 has_rides: !!ride || !!props.rides?.length,
                 has_shows: !!show || !!props.shows?.length,
+                has_meet_and_greets: !!meet_and_greet || !!props.meet_and_greets?.length,
+                has_walk_throughs: !!walk_through || !!props.walk_throughs?.length,
             }),
-        ride,
-        rides:
-            ride && props.browse_rides ? { items: props.browse_rides.rides, next: props.browse_rides.next } : undefined,
-        show,
-        shows:
-            show && props.browse_shows ? { items: props.browse_shows.shows, next: props.browse_shows.next } : undefined,
+        child,
     };
 }
 
@@ -107,17 +170,16 @@ export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
                   name: currentPark.name,
                   has_rides: park.has_rides || currentPark.has_rides,
                   has_shows: park.has_shows || currentPark.has_shows,
+                  has_meet_and_greets: park.has_meet_and_greets || currentPark.has_meet_and_greets,
+                  has_walk_throughs: park.has_walk_throughs || currentPark.has_walk_throughs,
               }
             : park;
         return (
             <ParkRow
                 key={park.id}
                 park={mergedPark}
-                current={!!currentPark && !viewed.ride && !viewed.show}
-                ride={currentPark ? viewed.ride : undefined}
-                ridesPage={currentPark ? viewed.rides : undefined}
-                show={currentPark ? viewed.show : undefined}
-                showsPage={currentPark ? viewed.shows : undefined}
+                current={!!currentPark && !viewed.child}
+                child={currentPark ? viewed.child : undefined}
                 hydrated={hydrated}
                 onSelect={onSelect}
             />
@@ -164,31 +226,25 @@ export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
 function ParkRow({
     park,
     current,
-    ride,
-    ridesPage,
-    show,
-    showsPage,
+    child,
     hydrated,
     onSelect,
 }: {
     park: TreePark;
     current: boolean;
-    ride?: BrowseItem;
-    ridesPage?: ItemPage | null;
-    show?: BrowseItem;
-    showsPage?: ItemPage | null;
+    child?: ViewedChild;
     hydrated: boolean;
     onSelect?: () => void;
 }) {
     const branch = useId();
-    const activeChildId = ride?.id ?? show?.id;
+    const activeChildId = child?.record.id;
     const [open, setOpen] = useState(!!activeChildId);
     const [viewedChild, setViewedChild] = useState(activeChildId);
     if (activeChildId !== viewedChild) {
         setViewedChild(activeChildId);
         if (activeChildId) setOpen(true);
     }
-    const hasContents = park.has_rides || park.has_shows;
+    const hasContents = kinds.some(kind => park[kind.flag]);
     const expanded = hasContents && open;
 
     return (
@@ -219,42 +275,30 @@ function ParkRow({
             {hasContents && (
                 <div id={branch} hidden={!expanded} className="ms-5 border-s ps-2">
                     <ul aria-label={`Contents of ${park.name}`} className="space-y-px">
-                        {park.has_rides && (
-                            <KindBranch
-                                parkName={park.name}
-                                plural="Rides"
-                                singular="Ride"
-                                current={ride}
-                                firstPage={ridesPage}
-                                itemUrl={rideUrl}
-                                fetchKindPage={async after => {
-                                    const page = await fetchPage<BrowseRidePage>(
-                                        browseRides.url({ park: park.id }, { query: { after } }),
-                                    );
-                                    return page && { items: page.rides, next: page.next };
-                                }}
-                                hydrated={hydrated}
-                                onSelect={onSelect}
-                            />
-                        )}
-                        {park.has_shows && (
-                            <KindBranch
-                                parkName={park.name}
-                                plural="Shows"
-                                singular="Show"
-                                current={show}
-                                firstPage={showsPage}
-                                itemUrl={showUrl}
-                                fetchKindPage={async after => {
-                                    const page = await fetchPage<BrowseShowPage>(
-                                        browseShows.url({ park: park.id }, { query: { after } }),
-                                    );
-                                    return page && { items: page.shows, next: page.next };
-                                }}
-                                hydrated={hydrated}
-                                onSelect={onSelect}
-                            />
-                        )}
+                        {kinds
+                            .filter(kind => park[kind.flag])
+                            .map(kind => {
+                                const viewed = child?.kind === kind.key ? child : undefined;
+                                return (
+                                    <KindBranch
+                                        key={kind.key}
+                                        parkName={park.name}
+                                        plural={kind.plural}
+                                        singular={kind.singular}
+                                        current={viewed?.record}
+                                        firstPage={viewed?.firstPage}
+                                        itemUrl={kind.url}
+                                        fetchKindPage={async after => {
+                                            const page = await fetchPage<Parameters<typeof kindPage>[1]>(
+                                                kind.browse.url({ park: park.id }, { query: { after } }),
+                                            );
+                                            return page && kindPage(kind.key, page);
+                                        }}
+                                        hydrated={hydrated}
+                                        onSelect={onSelect}
+                                    />
+                                );
+                            })}
                     </ul>
                 </div>
             )}

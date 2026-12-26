@@ -16,11 +16,23 @@ export type AreaResource = {
   name: string
 }
 
+export type BrowseMeetAndGreet = {
+  id: string
+  name: string
+}
+
+export type BrowseMeetAndGreetPage = {
+  meet_and_greets: BrowseMeetAndGreet[]
+  next: string | null
+}
+
 export type BrowsePark = {
   id: string
   name: string
   has_rides: boolean
   has_shows: boolean
+  has_meet_and_greets: boolean
+  has_walk_throughs: boolean
 }
 
 export type BrowseParkPage = {
@@ -45,6 +57,16 @@ export type BrowseShow = {
 
 export type BrowseShowPage = {
   shows: BrowseShow[]
+  next: string | null
+}
+
+export type BrowseWalkThrough = {
+  id: string
+  name: string
+}
+
+export type BrowseWalkThroughPage = {
+  walk_throughs: BrowseWalkThrough[]
   next: string | null
 }
 
@@ -133,6 +155,51 @@ export type ManufacturerShowProps = {
 export type ManufacturersIndexProps = {
   manufacturers: ManufacturerResource[]
   next: string | null
+}
+
+export type MeetAndGreetNewProps = {
+  park: RideParkResource
+  areas: AreaResource[]
+}
+
+export type MeetAndGreetRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** The current record as exposed by the public API and Inertia pages. */
+export type MeetAndGreetResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name. */
+  name: string
+  /** The Park this record belongs to. */
+  park: RideParkResource
+  /** Optional Area within the Park. */
+  area: AreaResource | null
+  /** Status History in saved order. */
+  status_history: StatusHistoryEntryResource[]
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type MeetAndGreetShowProps = {
+  meet_and_greet: MeetAndGreetResource
+  areas: AreaResource[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+  browse_park: BrowsePark | null
+  browse_meet_and_greets: BrowseMeetAndGreetPage
+}
+
+/** Summary shown on the Park sheet. */
+export type MeetAndGreetSummaryResource = {
+  id: string
+  name: string
+  area_id: string | null
+  status: ParkStatus | null
 }
 
 /** What only a Moderator or Admin sees of an account on its profile, and what they may do to it. See ADR 0013 */
@@ -251,6 +318,8 @@ export type ParkShowProps = {
   operators: OperatorRefResource[]
   rides: RideSummaryResource[]
   shows: ShowSummaryResource[]
+  walk_throughs: WalkThroughSummaryResource[]
+  meet_and_greets: MeetAndGreetSummaryResource[]
   version: string
   revisions: RevisionPage
   pending_revisions: number
@@ -274,7 +343,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show'
+export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through'
 
 export type ResetPasswordProps = {
   email: string
@@ -514,13 +583,13 @@ export type ShowRemovedProps = {
   revisions: RevisionPage
 }
 
-/** A Show as exposed by the public API and Inertia pages. */
+/** The current record as exposed by the public API and Inertia pages. */
 export type ShowResource = {
   /** UUIDv7 identifier. */
   id: string
-  /** Current name of the Show. */
+  /** Current name. */
   name: string
-  /** The Park this Show belongs to. */
+  /** The Park this record belongs to. */
   park: RideParkResource
   /** Optional Area within the Park. */
   area: AreaResource | null
@@ -540,7 +609,7 @@ export type ShowShowProps = {
   browse_shows: BrowseShowPage
 }
 
-/** Summary of a Show shown on its Park's sheet. */
+/** Summary shown on the Park sheet. */
 export type ShowSummaryResource = {
   id: string
   name: string
@@ -578,6 +647,51 @@ export type Viewer = {
   username: string | null
   needsTerms: boolean
   can_review: boolean
+}
+
+export type WalkThroughNewProps = {
+  park: RideParkResource
+  areas: AreaResource[]
+}
+
+export type WalkThroughRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** The current record as exposed by the public API and Inertia pages. */
+export type WalkThroughResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name. */
+  name: string
+  /** The Park this record belongs to. */
+  park: RideParkResource
+  /** Optional Area within the Park. */
+  area: AreaResource | null
+  /** Status History in saved order. */
+  status_history: StatusHistoryEntryResource[]
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type WalkThroughShowProps = {
+  walk_through: WalkThroughResource
+  areas: AreaResource[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+  browse_park: BrowsePark | null
+  browse_walk_throughs: BrowseWalkThroughPage
+}
+
+/** Summary shown on the Park sheet. */
+export type WalkThroughSummaryResource = {
+  id: string
+  name: string
+  area_id: string | null
+  status: ParkStatus | null
 }
 
 export type WelcomeProps = {

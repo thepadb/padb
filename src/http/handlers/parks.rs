@@ -15,10 +15,14 @@ use serde_json::{Map, Value, json};
 
 use crate::http::handlers::not_found;
 use crate::http::handlers::operators::operator_choices;
+use crate::http::resources::meet_and_greet::{
+    MeetAndGreetSummaryResource, list_park_meet_and_greets,
+};
 use crate::http::resources::operator::OperatorRefResource;
 use crate::http::resources::park::load_current_park_resource;
 use crate::http::resources::ride::{RideSummaryResource, list_park_rides};
 use crate::http::resources::show::{ShowSummaryResource, list_park_shows};
+use crate::http::resources::walk_through::{WalkThroughSummaryResource, list_park_walk_throughs};
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_parks, list_revisions,
     record_removed_at,
@@ -59,6 +63,8 @@ pub struct ParkShowProps {
     pub operators: Vec<OperatorRefResource>,
     pub rides: Vec<RideSummaryResource>,
     pub shows: Vec<ShowSummaryResource>,
+    pub walk_throughs: Vec<WalkThroughSummaryResource>,
+    pub meet_and_greets: Vec<MeetAndGreetSummaryResource>,
     pub version: String,
     pub revisions: RevisionPage,
     pub pending_revisions: u64,
@@ -226,12 +232,16 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     };
     let rides = list_park_rides(id).await?;
     let shows = list_park_shows(id).await?;
+    let walk_throughs = list_park_walk_throughs(id).await?;
+    let meet_and_greets = list_park_meet_and_greets(id).await?;
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
         park,
         operators,
         rides,
         shows,
+        walk_throughs,
+        meet_and_greets,
         version,
         revisions,
         pending_revisions,

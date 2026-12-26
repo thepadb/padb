@@ -1,6 +1,7 @@
 mod coaster;
 mod country;
 pub(crate) mod manufacturer;
+pub(crate) mod meet_and_greet;
 pub(crate) mod moderation;
 pub(crate) mod operator;
 mod park;
@@ -11,13 +12,17 @@ mod revision;
 pub(crate) mod ride;
 pub(crate) mod ride_model;
 pub(crate) mod show;
+mod simple_placed;
 mod user;
+pub(crate) mod walk_through;
 
 pub use coaster::{CoasterStats, RideCoaster, RideModelCoaster};
 pub use country::{Country, is_alpha_2};
 pub use manufacturer::{
     Manufacturer, ManufacturerNameHistory, ManufacturerSave, ManufacturerSaveResult,
 };
+pub use meet_and_greet::{MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory};
+pub(crate) use meet_and_greet::{MeetAndGreetSave, MeetAndGreetSaveResult};
 pub use operator::{Operator, OperatorNameHistory, OperatorSave, OperatorSaveResult};
 pub(crate) use park::ParkDetails;
 pub use park::{
@@ -36,5 +41,7 @@ pub use ride_model::{
 pub use show::{Show, ShowNameHistory, ShowStatusHistory};
 pub(crate) use show::{ShowSave, ShowSaveResult};
 pub use user::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, Role, SYSTEM_USERNAME, User};
+pub use walk_through::{WalkThrough, WalkThroughNameHistory, WalkThroughStatusHistory};
+pub(crate) use walk_through::{WalkThroughSave, WalkThroughSaveResult};
 
 typegen::models!(User, Park, Area, ParkStatusHistory, ParkNameHistory);

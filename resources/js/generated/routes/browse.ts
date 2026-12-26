@@ -6,6 +6,19 @@
 import { buildUrl, type RouteDefinition, type RouteOptions, type RouteParameter } from '../runtime'
 
 /**
+ * `GET|HEAD /browse/parks/{park}/meet-and-greets`
+ * @see app::http::handlers::browse::meet_and_greets
+ */
+export const meet_and_greets = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: meet_and_greets.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/browse/parks/{park}/meet-and-greets' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(meet_and_greets.definition, args, options),
+    get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: meet_and_greets.url(args, options), method: 'get' }),
+  },
+)
+
+/**
  * `GET|HEAD /browse/parks`
  * @see app::http::handlers::browse::parks
  */
@@ -41,5 +54,18 @@ export const shows = Object.assign(
     definition: { methods: ['get', 'head'], url: '/browse/parks/{park}/shows' } as const,
     url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(shows.definition, args, options),
     get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: shows.url(args, options), method: 'get' }),
+  },
+)
+
+/**
+ * `GET|HEAD /browse/parks/{park}/walk-throughs`
+ * @see app::http::handlers::browse::walk_throughs
+ */
+export const walk_throughs = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: walk_throughs.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/browse/parks/{park}/walk-throughs' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(walk_throughs.definition, args, options),
+    get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: walk_throughs.url(args, options), method: 'get' }),
   },
 )
