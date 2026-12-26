@@ -22,11 +22,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { change_country, change_name, change_status, index as parksIndex } from '@/generated/routes/parks';
 import { new_ride } from '@/generated/routes/rides';
+import { new_meet_and_greet } from '@/generated/routes/meet_and_greets';
+import { new_walk_through } from '@/generated/routes/walk_throughs';
 import { new_show } from '@/generated/routes/shows';
-import type { ParkShowProps, SharedProps } from '@/generated/types';
+import type { ParkShowProps, SharedProps, ShowSummaryResource } from '@/generated/types';
 import { groupByArea } from '@/lib/placed';
 import { categoryName, rideUrl } from '@/lib/ride';
-import { showUrl } from '@/lib/show';
+import { meet_and_greetUrl, showUrl, walk_throughUrl } from '@/lib/simple-placed';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
@@ -38,6 +40,8 @@ export default function ParkShow({
     operators,
     rides,
     shows,
+    meet_and_greets,
+    walk_throughs,
     version,
     revisions,
     pending_revisions: pending,
@@ -81,8 +85,22 @@ export default function ParkShow({
     });
     const sections = { park, parkParam, version, editable: canEdit };
     const rideGroups = groupByArea(park.areas, rides);
-    const showGroups = groupByArea(park.areas, shows);
-    const hasContents = rideGroups.length > 0 || showGroups.length > 0;
+    const simpleKinds = [
+        { id: 'shows', label: 'Shows', groups: groupByArea(park.areas, shows), url: showUrl },
+        {
+            id: 'meet-and-greets',
+            label: 'Meet & Greets',
+            groups: groupByArea(park.areas, meet_and_greets),
+            url: meet_and_greetUrl,
+        },
+        {
+            id: 'walk-throughs',
+            label: 'Walk-throughs',
+            groups: groupByArea(park.areas, walk_throughs),
+            url: walk_throughUrl,
+        },
+    ];
+    const hasContents = rideGroups.length > 0 || simpleKinds.some(kind => kind.groups.length > 0);
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
             <Breadcrumbs className={firstColumn}>
@@ -158,6 +176,12 @@ export default function ParkShow({
                                 <DropdownMenuItem render={<Link href={new_show.url({ park: parkParam })} />}>
                                     Show
                                 </DropdownMenuItem>
+                                <DropdownMenuItem render={<Link href={new_meet_and_greet.url({ park: parkParam })} />}>
+                                    Meet & Greet
+                                </DropdownMenuItem>
+                                <DropdownMenuItem render={<Link href={new_walk_through.url({ park: parkParam })} />}>
+                                    Walk-through
+                                </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )
@@ -205,41 +229,8 @@ export default function ParkShow({
                                 </div>
                             </section>
                         )}
-                        {showGroups.length > 0 && (
-                            <section aria-labelledby="park-kind-shows">
-                                <h3 id="park-kind-shows" className="mb-3 text-base font-semibold">
-                                    Shows
-                                </h3>
-                                <div className="space-y-5">
-                                    {showGroups.map(group => (
-                                        <div key={group.area?.id ?? 'unassigned'}>
-                                            <h4 className="mb-2 text-sm font-medium text-muted-foreground">
-                                                {group.area ? group.area.name : 'Unassigned'}
-                                            </h4>
-                                            <ul className="divide-y divide-border border-y border-border">
-                                                {group.items.map(show => (
-                                                    <li
-                                                        key={show.id}
-                                                        className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
-                                                    >
-                                                        <Link
-                                                            href={showUrl(show)}
-                                                            className={cn(textLink, touchTarget)}
-                                                        >
-                                                            {show.name}
-                                                        </Link>
-                                                        {show.status && (
-                                                            <span className={cn('flex items-center gap-2', quietNote)}>
-                                                                <StatusName status={show.status} />
-                                                            </span>
-                                                        )}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    ))}
-                                </div>
-                            </section>
+                        {simpleKinds.map(
+                            kind => kind.groups.length > 0 && <SimpleAttractionList key={kind.id} {...kind} />,
                         )}
                     </div>
                 ) : (
@@ -255,5 +246,51 @@ export default function ParkShow({
                 <ParkRevisions key={`${park.id}:${version}`} id={park.id} page={revisions} />
             </Section>
         </div>
+    );
+}
+
+function SimpleAttractionList({
+    id,
+    label,
+    groups,
+    url,
+}: {
+    id: string;
+    label: string;
+    groups: ReturnType<typeof groupByArea<ShowSummaryResource>>;
+    url: (item: ShowSummaryResource) => string;
+}) {
+    return (
+        <section aria-labelledby={`park-kind-${id}`}>
+            <h3 id={`park-kind-${id}`} className="mb-3 text-base font-semibold">
+                {label}
+            </h3>
+            <div className="space-y-5">
+                {groups.map(group => (
+                    <div key={group.area?.id ?? 'unassigned'}>
+                        <h4 className="mb-2 text-sm font-medium text-muted-foreground">
+                            {group.area ? group.area.name : 'Unassigned'}
+                        </h4>
+                        <ul className="divide-y divide-border border-y border-border">
+                            {group.items.map(item => (
+                                <li
+                                    key={item.id}
+                                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+                                >
+                                    <Link href={url(item)} className={cn(textLink, touchTarget)}>
+                                        {item.name}
+                                    </Link>
+                                    {item.status && (
+                                        <span className={cn('flex items-center gap-2', quietNote)}>
+                                            <StatusName status={item.status} />
+                                        </span>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ))}
+            </div>
+        </section>
     );
 }
