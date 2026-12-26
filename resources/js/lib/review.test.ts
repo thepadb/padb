@@ -111,6 +111,32 @@ it('shows Resort history and resolves Resort revision links', () => {
     ]);
 });
 
+it('shows a proposed Resort Operator History entry alongside the current one', () => {
+    const { fields, fieldNames } = recordReviews.resort;
+    const previous = { operator: { id: 'first', name: 'First Operator' }, took_over: '1994' };
+    const next = { operator: { id: 'second', name: 'Second Operator' }, took_over: '2001-05' };
+    expect(fieldNames.operator_history).toBe('Operator History');
+    expect(
+        fields(
+            { operator_history: { changed: [{ position: 0, from: previous, to: next }] } },
+            {
+                id: 'resort',
+                name: 'Resort',
+                country: 'GB',
+                name_history: [],
+                status_history: [],
+                operator_history: [previous],
+            },
+        ),
+    ).toMatchObject([
+        {
+            key: 'operator_history',
+            current: 'First Operator, 1994',
+            rows: [{ before: 'First Operator, 1994', proposed: 'Second Operator, May 2001' }],
+        },
+    ]);
+});
+
 it('shows a Hotel’s Resort in review and resolves Hotel revision links', () => {
     const hotel = recordReviews.hotel;
     expect(hotel.fields({}, null)).toEqual([]);

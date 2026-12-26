@@ -11,14 +11,15 @@ use serde_json::{Map, Value};
 
 use crate::http::resources::resort::ResortResource;
 
+use super::operator::{lock_operators, name_operators, resolve_operators};
 use super::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
     NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
     RevisionState,
 };
 use super::{
-    Country, DatePrecision, District, Hotel, Park, ParkStatus, PartialDate, StatusHistoryEntry,
-    User,
+    Country, DatePrecision, District, Hotel, OperatorHistoryEntry, OperatorHistorySave, Park,
+    ParkStatus, PartialDate, StatusHistoryEntry, User,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -31,6 +32,8 @@ struct ResortChanges {
     name_history: Option<NameHistoryChange>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status_history: Option<HistoryChange<StatusHistoryEntry>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    operator_history: Option<HistoryChange<OperatorHistoryEntry>>,
 }
 
 impl ResortChanges {
@@ -41,6 +44,7 @@ impl ResortChanges {
             && self.country.is_none()
             && self.name_history.is_none()
             && self.status_history.is_none()
+            && self.operator_history.is_none()
     }
 
     fn decode(schema_version: i32, changes: &Map<String, Value>) -> laravel::Result<Self> {
@@ -85,6 +89,16 @@ pub struct ResortStatusHistory {
 }
 
 #[model]
+pub struct ResortOperatorHistory {
+    pub id: i64,
+    pub resort_id: Uuid,
+    pub position: i32,
+    pub operator_id: Uuid,
+    pub took_over_date: Option<Date>,
+    pub took_over_precision: Option<DatePrecision>,
+}
+
+#[model]
 pub struct ResortNameHistory {
     pub id: i64,
     pub resort_id: Uuid,
@@ -116,6 +130,7 @@ impl From<ResortStatusHistory> for StatusHistoryEntry {
 pub(crate) struct ResortDetails {
     pub names: Vec<NameHistoryEntry>,
     pub statuses: Vec<StatusHistoryEntry>,
+    pub operators: Vec<OperatorHistoryEntry>,
 }
 
 impl ResortDetails {
@@ -137,7 +152,7 @@ impl ResortDetails {
                 .push(entry.into());
         }
         for entry in ResortStatusHistory::query()
-            .filter(ResortStatusHistory::resort_id.is_in(ids))
+            .filter(ResortStatusHistory::resort_id.is_in(ids.clone()))
             .order_by(ResortStatusHistory::position)
             .get()
             .await?
@@ -148,6 +163,9 @@ impl ResortDetails {
                 .statuses
                 .push(entry.into());
         }
+        for (id, entry) in read_operators(ids).await? {
+            details.entry(id).or_default().operators.push(entry);
+        }
         Ok(details)
     }
 }
@@ -156,6 +174,7 @@ pub(crate) struct ResortFields {
     pub country: Option<Country>,
     pub names: Option<Vec<NameHistoryEntry>>,
     pub statuses: Option<Vec<StatusHistoryEntry>>,
+    pub operators: Option<Vec<OperatorHistorySave>>,
 }
 
 #[derive(Debug)]
@@ -163,6 +182,7 @@ pub(crate) enum InvalidResortSave {
     EmptyNameHistory,
     BlankName(usize),
     ParksInAnotherCountry,
+    UnknownOperator(usize),
 }
 
 impl std::fmt::Display for InvalidResortSave {
@@ -175,6 +195,10 @@ impl std::fmt::Display for InvalidResortSave {
             Self::ParksInAnotherCountry => {
                 f.write_str("The Resort and its Parks must be in the same country.")
             }
+            Self::UnknownOperator(index) => write!(
+                f,
+                "operator_history[{index}].operator is not an existing Operator"
+            ),
         }
     }
 }
@@ -278,6 +302,7 @@ impl Resort {
                 country,
                 names,
                 statuses,
+                operators,
             } = match (resort.is_some(), edit) {
                 (false, ResortSave::Create { name, country }) => ResortFields {
                     names: Some(vec![NameHistoryEntry {
@@ -355,6 +380,24 @@ impl Resort {
                     InvalidResortSave::ParksInAnotherCountry,
                 ));
             }
+            let (before_operators, operators) = if let Some(wanted) = operators {
+                let before = if resort.is_some() {
+                    resort_operators(id).await?
+                } else {
+                    Vec::new()
+                };
+                let entries = match resolve_operators(wanted).await? {
+                    Ok(entries) => entries,
+                    Err(index) => {
+                        return Ok(ResortSaveResult::Invalid(
+                            InvalidResortSave::UnknownOperator(index),
+                        ));
+                    }
+                };
+                (before, Some(entries))
+            } else {
+                (Vec::new(), None)
+            };
             let changes = ResortChanges {
                 name: FieldChange::between(resort.as_ref().map(|resort| &resort.name), &name),
                 country: FieldChange::between(
@@ -367,12 +410,16 @@ impl Resort {
                 status_history: statuses
                     .as_ref()
                     .and_then(|statuses| HistoryChange::between(&before_statuses, statuses)),
+                operator_history: operators
+                    .as_ref()
+                    .and_then(|operators| HistoryChange::between(&before_operators, operators)),
             };
             if changes.is_empty() {
                 return Ok(ResortSaveResult::Unchanged);
             }
             let names = names.filter(|_| changes.name_history.is_some());
             let statuses = statuses.filter(|_| changes.status_history.is_some());
+            let operators = operators.filter(|_| changes.operator_history.is_some());
             // See ADR 0012.
             let Value::Object(changes) = serde_json::to_value(changes)? else {
                 unreachable!("Resort Changes serialize as an object");
@@ -390,7 +437,8 @@ impl Resort {
                 return Ok(ResortSaveResult::Pending);
             }
 
-            let resort = Self::write_revision(id, resort, name, country, names, statuses).await?;
+            let resort =
+                Self::write_revision(id, resort, name, country, names, statuses, operators).await?;
             Ok(ResortSaveResult::Saved(resort))
         })
         .await
@@ -403,6 +451,7 @@ impl Resort {
         country: String,
         names: Option<Vec<NameHistoryEntry>>,
         statuses: Option<Vec<StatusHistoryEntry>>,
+        operators: Option<Vec<OperatorHistoryEntry>>,
     ) -> laravel::Result<Resort> {
         let resort = if let Some(mut resort) = resort {
             let version = resort.version + 1;
@@ -451,6 +500,24 @@ impl Resort {
                 .await?;
             }
         }
+        if let Some(operators) = operators {
+            ResortOperatorHistory::query()
+                .filter(ResortOperatorHistory::resort_id.eq(id))
+                .delete()
+                .await?;
+            for (position, entry) in operators.into_iter().enumerate() {
+                let (took_over_date, took_over_precision) =
+                    entry.took_over.map(PartialDate::to_stored).unzip();
+                create!(ResortOperatorHistory {
+                    resort_id: id,
+                    position: position as i32,
+                    operator_id: entry.operator.id,
+                    took_over_date,
+                    took_over_precision,
+                })
+                .await?;
+            }
+        }
         RecordType::Resort.record_change(id).await?;
         Ok(resort)
     }
@@ -482,6 +549,40 @@ async fn read_statuses(id: Uuid) -> laravel::Result<Vec<StatusHistoryEntry>> {
         .await?
         .into_iter()
         .map(Into::into)
+        .collect())
+}
+
+async fn read_operators(ids: Vec<Uuid>) -> laravel::Result<Vec<(Uuid, OperatorHistoryEntry)>> {
+    let entries = ResortOperatorHistory::query()
+        .filter(ResortOperatorHistory::resort_id.is_in(ids))
+        .order_by(ResortOperatorHistory::position)
+        .get()
+        .await?;
+    name_operators(
+        entries
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.resort_id,
+                    OperatorHistorySave {
+                        operator: entry.operator_id,
+                        took_over: PartialDate::read_stored(
+                            entry.took_over_date,
+                            entry.took_over_precision,
+                        ),
+                    },
+                )
+            })
+            .collect(),
+    )
+    .await
+}
+
+async fn resort_operators(id: Uuid) -> laravel::Result<Vec<OperatorHistoryEntry>> {
+    Ok(read_operators(vec![id])
+        .await?
+        .into_iter()
+        .map(|(_, entry)| entry)
         .collect())
 }
 
@@ -682,6 +783,7 @@ struct RevisionPlan {
     country: Option<String>,
     names: Option<Vec<NameHistoryEntry>>,
     statuses: Option<Vec<StatusHistoryEntry>>,
+    operators: Option<Vec<OperatorHistoryEntry>>,
     skipped: Vec<String>,
 }
 
@@ -700,11 +802,15 @@ async fn apply_revision(
     if changes.status_history.is_some() {
         details.statuses = read_statuses(id).await?;
     }
+    if changes.operator_history.is_some() {
+        details.operators = resort_operators(id).await?;
+    }
     let RevisionPlan {
         name,
         mut country,
         names,
         statuses,
+        mut operators,
         mut skipped,
     } = plan_revision(
         revision,
@@ -726,14 +832,35 @@ async fn apply_revision(
             );
         }
     }
-    if name.is_some() || country.is_some() || names.is_some() || statuses.is_some() {
+    if let Some(entries) = &operators {
+        let locked = lock_operators(entries.iter().map(|entry| entry.operator.id)).await?;
+        if !entries
+            .iter()
+            .all(|entry| locked.contains_key(&entry.operator.id))
+        {
+            if direction == Direction::Undo {
+                operators = None;
+                skipped.push("operator_history".to_owned());
+            } else {
+                laravel::validation::invalid!(
+                    revision => "This Operator History names an Operator that no longer exists."
+                );
+            }
+        }
+    }
+    if name.is_some()
+        || country.is_some()
+        || names.is_some()
+        || statuses.is_some()
+        || operators.is_some()
+    {
         let name = name
             .or_else(|| resort.as_ref().map(|resort| resort.name.clone()))
             .ok_or_else(|| laravel::Error::msg("A Resort needs a name"))?;
         let country = country
             .or_else(|| resort.as_ref().map(|resort| resort.country.clone()))
             .ok_or_else(|| laravel::Error::msg("A Resort needs a country"))?;
-        Resort::write_revision(id, resort, name, country, names, statuses).await?;
+        Resort::write_revision(id, resort, name, country, names, statuses, operators).await?;
     }
     Ok(skipped)
 }
@@ -789,6 +916,17 @@ fn plan_revision(
     } else {
         None
     };
+    let operators = changes
+        .operator_history
+        .as_ref()
+        .filter(|_| eligible("operator_history"))
+        .and_then(|change| {
+            if undo {
+                change.reverted_from(&details.operators)
+            } else {
+                change.applied_to(&details.operators)
+            }
+        });
     if (changes.name.is_some() && name.is_none())
         || (changes.name_history.is_some() && names.is_none())
     {
@@ -798,6 +936,11 @@ fn plan_revision(
     let skipped = [
         ("name", changes.name.is_some(), name.is_some()),
         ("country", changes.country.is_some(), country.is_some()),
+        (
+            "operator_history",
+            changes.operator_history.is_some(),
+            operators.is_some(),
+        ),
         (
             "status_history",
             changes.status_history.is_some(),
@@ -820,6 +963,7 @@ fn plan_revision(
         country,
         names,
         statuses,
+        operators,
         skipped,
     }
 }

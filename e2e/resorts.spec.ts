@@ -75,6 +75,56 @@ test('a Contributor creates a Resort and edits its name in place', async ({ page
     await expect(section(page, 'Revisions').getByRole('listitem')).toHaveCount(2);
 });
 
+test('a Trusted Contributor edits a Resort’s Operator History and visitors can read it', async ({
+    page,
+    browser,
+    baseURL,
+}) => {
+    await setUniqueClientIp(page);
+    await signInContributor(page, 'trusted_contributor');
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const operator = `Leisure ${suffix}`;
+    await page.goto('/operators/new');
+    const createOperator = sheet(page).getByRole('form', { name: 'New Operator' });
+    await createOperator.getByLabel('Name', { exact: true }).fill(operator);
+    await createOperator.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(operator);
+    const operatorPath = new URL(page.url()).pathname;
+
+    const resortPath = await createResort(page, `Operated Resort ${suffix}`);
+    const history = section(page, 'Operator History');
+    await expect(history).toContainText('No Operator History yet.');
+    await history.getByRole('button', { name: 'Edit Operator History' }).click();
+    const edit = history.getByRole('form', { name: 'Edit the Operator History' });
+    await edit.getByRole('button', { name: 'Add an entry' }).click();
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect(edit.getByText('Choose an Operator.').first()).toBeVisible();
+    await expectAccessible(page);
+    await edit.getByRole('combobox', { name: 'Operator' }).click();
+    await page.getByRole('option', { name: operator, exact: true }).click();
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect(edit).toBeHidden();
+    await expect(history.getByRole('link', { name: operator, exact: true })).toBeVisible();
+    await expectAccessible(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expectAccessible(page);
+
+    const guest = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    try {
+        const visitor = await guest.newPage();
+        await visitor.goto(resortPath);
+        await expectShell(visitor);
+        const publicHistory = section(visitor, 'Operator History');
+        await expect(publicHistory.getByRole('link', { name: operator, exact: true })).toHaveAttribute(
+            'href',
+            operatorPath,
+        );
+        await expect(publicHistory.getByRole('button', { name: 'Edit Operator History' })).toHaveCount(0);
+    } finally {
+        await guest.close();
+    }
+});
+
 test('a Resort lists its Parks, and a Contributor can link and clear the Resort on a Park', async ({
     page,
     browser,

@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::http::resources::destination::{BrowseContext, browse_resort};
 use crate::http::resources::district::DistrictResource;
 use crate::http::resources::hotel::HotelResource;
+use crate::http::resources::operator::OperatorRefResource;
 use crate::http::resources::resort::{ResortResource, load_resort};
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_revisions, record_removed_at,
@@ -24,9 +25,11 @@ use crate::models::resort::{
 use crate::models::{NameHistoryEntry, PartialDate, RecordType, Revision, RevisionState, User};
 
 use super::not_found;
+use super::operators::operator_choices;
 use super::parks::{
-    ChangeCountry, ChangeName, ChangeNameHistory, ChangeStatus, ChangeStatusHistory, country_field,
-    name_field, park_json, parse_entries, parse_record_id, record_slug, status_entries,
+    ChangeCountry, ChangeName, ChangeNameHistory, ChangeOperatorHistory, ChangeStatus,
+    ChangeStatusHistory, country_field, name_field, operator_entries, park_json, parse_entries,
+    parse_record_id, record_slug, status_entries,
 };
 
 #[derive(Debug, Deserialize)]
@@ -49,6 +52,7 @@ pub struct ResortShowProps {
     pub version: String,
     pub revisions: RevisionPage,
     pub pending_revisions: u64,
+    pub operators: Vec<OperatorRefResource>,
 }
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
@@ -116,7 +120,13 @@ pub async fn show(Params(path): Params<ResortPath>, auth: Auth<User>) -> laravel
         }
         return Ok(not_found::show().await);
     };
-    let pending_revisions = if let Some(user) = auth.user().await? {
+    let user = auth.user().await?;
+    let operators = if user.as_ref().is_some_and(User::has_completed_onboarding) {
+        operator_choices().await?
+    } else {
+        Vec::new()
+    };
+    let pending_revisions = if let Some(user) = user {
         Revision::query()
             .filter(Revision::record_type.eq(RecordType::Resort))
             .filter(Revision::record_id.eq(id))
@@ -141,6 +151,7 @@ pub async fn show(Params(path): Params<ResortPath>, auth: Auth<User>) -> laravel
         version,
         revisions: list_revisions(scope, None, DEFAULT_LIMIT).await?,
         pending_revisions,
+        operators,
     }))
 }
 
@@ -216,6 +227,7 @@ pub async fn store(
                 })
             },
             statuses: statuses.map(status_entries).transpose()?,
+            ..ResortFields::default()
         }),
     };
     let Some(resort) = saved(Resort::save_revision(None, user.id, edit).await?)? else {
@@ -341,6 +353,28 @@ pub async fn change_status_history(
     .await
 }
 
+pub async fn change_operator_history(
+    Authenticated(user): Authenticated<User>,
+    Params(path): Params<ResortPath>,
+    form: ValidRequest<ChangeOperatorHistory>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = form.into_parts();
+    let value = park_json(&request)
+        .remove("operator_history")
+        .unwrap_or(form.operator_history);
+    let operators = operator_entries(value)?;
+    edit_resort(
+        user.id,
+        &path.resort,
+        &form.version,
+        ResortSave::Fields(ResortFields {
+            operators: Some(operators),
+            ..ResortFields::default()
+        }),
+    )
+    .await
+}
+
 async fn edit_resort(
     user: i64,
     path: &str,
@@ -385,6 +419,10 @@ fn saved(result: ResortSaveResult) -> laravel::Result<Option<Resort>> {
                     format!("name_history[{index}].name") => "Enter the Resort’s name."
                 ),
                 InvalidResortSave::ParksInAnotherCountry => invalid!(country => message),
+                InvalidResortSave::UnknownOperator(index) => invalid!(
+                    operator_history => "Choose an existing Operator.",
+                    format!("operator_history[{index}].operator") => "Choose an existing Operator."
+                ),
             }
         }
     }

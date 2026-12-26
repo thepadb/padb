@@ -229,11 +229,101 @@ async fn resort_creation_and_history_edits_follow_review(app: Application) -> la
         .assert_unprocessable();
     app.get(format!("/api/v1/resorts/{resort}")).await.assert_ok()
         .assert_exact_json(json!({"id": resort, "name": "New Resort", "country": "IE",
-            "name_history": [{"name": "New Resort", "first_used": null}], "status_history": [], "parks": [], "hotels": [], "districts": []}));
+            "name_history": [{"name": "New Resort", "first_used": null}], "status_history": [], "operator_history": [], "parks": [], "hotels": [], "districts": []}));
     app.get(format!("/api/v1/resorts/{resort}/revisions"))
         .await
         .assert_ok()
         .assert_json_count_at("revisions", 6);
+    Ok(())
+}
+
+#[laravel::test]
+async fn resort_operator_history_is_published_only_after_review(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("Author", Role::Contributor, false).await?;
+    let moderator = contributor("Moderator", Role::Moderator, true).await?;
+    let resort = create_record(&app, &moderator, "/resorts", "Lakeside", "GB")
+        .await?
+        .record_id;
+    let first = create_record(&app, &moderator, "/operators", "First Operator", "GB").await?;
+    let second = create_record(&app, &moderator, "/operators", "Second Operator", "GB").await?;
+    let page = format!("/resorts/{resort}-lakeside");
+    let api = format!("/api/v1/resorts/{resort}");
+    let edit = format!("{page}/operator-history");
+    let history = json!([
+        {"operator": first.record_id, "took_over": null},
+        {"operator": second.record_id, "took_over": "2001-05"},
+        {"operator": first.record_id, "took_over": "2005"}
+    ]);
+    let published = json!([
+        {"operator": {"id": first.record_id, "name": "First Operator"}, "took_over": null},
+        {"operator": {"id": second.record_id, "name": "Second Operator"}, "took_over": "2001-05"},
+        {"operator": {"id": first.record_id, "name": "First Operator"}, "took_over": "2005"}
+    ]);
+
+    app.post(&edit)
+        .json(json!({"version": "0", "operator_history": history}))
+        .await
+        .assert_redirect();
+    app.post(&edit)
+        .acting_as(&author)
+        .json(json!({"version": "0", "operator_history": [{"operator": uuid7()}]}))
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.operator_history.0", "Choose an existing Operator.");
+    app.post(&edit)
+        .acting_as(&author)
+        .json(json!({"version": "0", "operator_history": history}))
+        .await
+        .assert_redirect_to(&page);
+    let revision = latest(&author).await?;
+    app.get(&page)
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("pending_revisions", 1)
+        .has_count("resort.operator_history", 0)
+        .has_count("operators", 2);
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("operator_history", json!([]));
+    app.post(format!("/revisions/{}/accept", revision.id))
+        .acting_as(&moderator)
+        .await
+        .assert_redirect_to("/review");
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("operator_history", published.clone());
+    app.get(&page)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("resort.operator_history", published)
+        .has_count("operators", 0);
+
+    app.post(format!("/revisions/{}/reject", first.id))
+        .acting_as(&moderator)
+        .json(json!({"reason": "Duplicate"}))
+        .await
+        .assert_unprocessable()
+        .assert_json_path(
+            "errors.revision.0",
+            "These Resorts still name this Operator in their Operator History: Lakeside. Take it out of their Operator History first.",
+        );
+
+    app.post(format!("/revisions/{}/reject", revision.id))
+        .acting_as(&moderator)
+        .json(json!({"reason": "Incorrect"}))
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("operator_history", json!([]));
     Ok(())
 }
 

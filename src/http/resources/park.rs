@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::http::resources::operator::OperatorRefResource;
 use crate::http::resources::resort::ResortRefResource;
-use crate::models::{Country, Park, ParkDetails, ParkStatus, PartialDate};
+use crate::models::{Country, OperatorHistoryEntry, Park, ParkDetails, ParkStatus, PartialDate};
 
 pub const DEFAULT_LIMIT: u64 = 50;
 pub const MAX_LIMIT: u64 = 100;
@@ -39,13 +39,25 @@ pub struct StatusHistoryEntryResource {
     pub began: Option<PartialDate>,
 }
 
-/// One entry in a Park's Operator History.
+/// One entry in a Park's or Resort's Operator History.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OperatorHistoryEntryResource {
     /// The Operator during this period.
     pub operator: OperatorRefResource,
     /// When this Operator took over, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown.
     pub took_over: Option<PartialDate>,
+}
+
+impl From<&OperatorHistoryEntry> for OperatorHistoryEntryResource {
+    fn from(entry: &OperatorHistoryEntry) -> Self {
+        Self {
+            operator: OperatorRefResource {
+                id: entry.operator.id.to_string(),
+                name: entry.operator.name.clone(),
+            },
+            took_over: entry.took_over,
+        }
+    }
 }
 
 /// One entry in a record's Name History. See ADR 0018.
@@ -255,17 +267,7 @@ impl ParkResource {
                     first_used: entry.first_used,
                 })
                 .collect(),
-            operator_history: details
-                .operators
-                .iter()
-                .map(|entry| OperatorHistoryEntryResource {
-                    operator: OperatorRefResource {
-                        id: entry.operator.id.to_string(),
-                        name: entry.operator.name.clone(),
-                    },
-                    took_over: entry.took_over,
-                })
-                .collect(),
+            operator_history: details.operators.iter().map(Into::into).collect(),
             areas: details
                 .areas
                 .iter()

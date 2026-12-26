@@ -195,6 +195,15 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     let schemas = doc["components"]["schemas"]
         .as_object()
         .expect("component schemas");
+    assert_eq!(
+        paths["/resorts/{resort}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+            ["$ref"],
+        "#/components/schemas/ResortDetailResource"
+    );
+    assert_eq!(
+        schemas["ResortDetailResource"]["properties"]["operator_history"]["items"]["$ref"],
+        "#/components/schemas/OperatorHistoryEntryResource"
+    );
     for expected in [
         "ContributorProfile",
         "CountryResource",
