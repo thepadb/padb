@@ -39,6 +39,7 @@ use crate::models::{
 
 use super::accounts::sign_in_page;
 use super::onboarding::accept_terms_page;
+use super::resorts::{ResortLink, resort_choices};
 
 #[laravel::query]
 pub struct ParksIndexQuery {
@@ -62,6 +63,8 @@ pub struct ParksIndexProps {
 #[page("Parks/Show")]
 pub struct ParkShowProps {
     pub park: ParkResource,
+    pub resort: Option<ResortLink>,
+    pub resorts: Vec<ResortLink>,
     pub browse_parks: Option<BrowseParkPage>,
     /// The Operators an Operator History may name, for someone who may edit it.
     pub operators: Vec<OperatorRefResource>,
@@ -106,28 +109,28 @@ pub struct CreatePark {
 #[validate(authenticated)]
 #[serde(deny_unknown_fields)]
 pub struct ChangeName {
-    name: Option<String>,
-    operation: String,
-    first_used: Option<String>,
-    version: String,
+    pub(super) name: Option<String>,
+    pub(super) operation: String,
+    pub(super) first_used: Option<String>,
+    pub(super) version: String,
 }
 
 #[laravel::input]
 #[validate(authenticated)]
 #[serde(deny_unknown_fields)]
 pub struct ChangeCountry {
-    country: Option<String>,
-    version: String,
+    pub(super) country: Option<String>,
+    pub(super) version: String,
 }
 
 #[laravel::input]
 #[validate(authenticated)]
 #[serde(deny_unknown_fields)]
 pub struct ChangeStatus {
-    status: Option<Value>,
-    began: Option<Value>,
-    operation: String,
-    version: String,
+    pub(super) status: Option<Value>,
+    pub(super) began: Option<Value>,
+    pub(super) operation: String,
+    pub(super) version: String,
 }
 
 #[laravel::input]
@@ -142,8 +145,8 @@ pub struct ChangeAreas {
 #[validate(authenticated)]
 #[serde(deny_unknown_fields)]
 pub struct ChangeNameHistory {
-    name_history: Value,
-    version: String,
+    pub(super) name_history: Value,
+    pub(super) version: String,
 }
 
 #[laravel::input]
@@ -158,12 +161,16 @@ pub struct ChangeOperatorHistory {
 #[validate(authenticated)]
 #[serde(deny_unknown_fields)]
 pub struct ChangeStatusHistory {
-    status_history: Value,
-    version: String,
+    pub(super) status_history: Value,
+    pub(super) version: String,
 }
 
 /// Extracts the UUIDv7 from `<uuid>` or `<uuid>-<slug>`.
 pub(super) fn parse_park_id(param: &str) -> Option<Uuid> {
+    parse_record_id(param)
+}
+
+pub(super) fn parse_record_id(param: &str) -> Option<Uuid> {
     let prefix = if param.len() == 36 {
         param
     } else if param.len() > 36 && param.as_bytes().get(36) == Some(&b'-') {
@@ -226,6 +233,16 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     } else {
         Vec::new()
     };
+    let resorts = if user.as_ref().is_some_and(User::has_completed_onboarding) {
+        resort_choices(&park.country).await?
+    } else {
+        Vec::new()
+    };
+    let resort = park.resort.as_ref().map(|resort| ResortLink {
+        id: resort.id.clone(),
+        name: resort.name.clone(),
+        slug: record_slug(&resort.name),
+    });
     let pending_revisions = if let Some(user) = user {
         Revision::query()
             .filter(Revision::record_type.eq(RecordType::Park))
@@ -251,6 +268,8 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
         park,
+        resort,
+        resorts,
         browse_parks,
         operators,
         rides,
@@ -277,22 +296,28 @@ pub async fn require_park_contributor(
     request: Request,
     next: laravel::http::Next,
 ) -> laravel::Result<Response> {
+    let create_path = match request.path() {
+        "/parks" | "/parks/new" => Some("/parks/new"),
+        "/resorts" | "/resorts/new" => Some("/resorts/new"),
+        _ => None,
+    };
     let Some(user) = auth.user().await? else {
-        let path = if matches!(request.path(), "/parks" | "/parks/new") {
-            "/parks/new"
-        } else {
+        let path = create_path.unwrap_or_else(|| {
             request
                 .path()
                 .rsplit_once('/')
                 .map_or("/parks", |(path, _)| path)
-        };
+        });
         return Ok(Redirect::to(url::route(sign_in_page, [("redirect", path)])?).into_response());
     };
-    if request.path() == "/parks/new" && user.needs_terms() && !request.session()?.has("errors") {
+    if create_path == Some(request.path())
+        && user.needs_terms()
+        && !request.session()?.has("errors")
+    {
         let return_to = request
             .uri()
             .path_and_query()
-            .map_or("/parks/new", |path| path.as_str());
+            .map_or(request.path(), |path| path.as_str());
         return Ok(
             Redirect::to(url::route(accept_terms_page, [("redirect", return_to)])?).into_response(),
         );
@@ -300,11 +325,11 @@ pub async fn require_park_contributor(
     Ok(next.run(request).await)
 }
 
-fn name_field(value: Option<String>) -> Option<String> {
+pub(super) fn name_field(value: Option<String>) -> Option<String> {
     value.filter(|name| !name.trim().is_empty())
 }
 
-fn country_field(value: Option<String>) -> Option<Country> {
+pub(super) fn country_field(value: Option<String>) -> Option<Country> {
     value.and_then(|value| Country::try_from(value).ok())
 }
 
@@ -378,19 +403,50 @@ pub async fn store(
     let Some(park) = saved(Park::save_revision(None, user.id, edit).await?)? else {
         return Ok(Redirect::to("/settings?created=pending#your-revisions"));
     };
-    let slug = park
-        .name
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
-        .to_ascii_lowercase();
+    let slug = record_slug(&park.name);
     let param = if slug.is_empty() {
         park.id.to_string()
     } else {
         format!("{}-{slug}", park.id)
     };
     Ok(Redirect::to(format!("/parks/{param}")))
+}
+
+pub(super) fn record_slug(name: &str) -> String {
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_ascii_lowercase()
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeResort {
+    resort_id: Option<String>,
+    version: String,
+}
+
+pub async fn change_resort(
+    laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
+    Params(path): Params<ParkSlugPath>,
+    Valid(form): Valid<ChangeResort>,
+) -> laravel::Result<Redirect> {
+    let resort = match form.resort_id.as_deref().filter(|value| !value.is_empty()) {
+        Some(value) => match Uuid::parse_str(value) {
+            Ok(id) => Some(id),
+            Err(_) => invalid!(resort_id => "Choose an existing Resort."),
+        },
+        None => None,
+    };
+    edit_park(
+        user.id,
+        &path.park,
+        &form.version,
+        ParkSave::ChangeResort(resort),
+    )
+    .await
 }
 
 pub async fn change_name(
@@ -758,6 +814,10 @@ fn saved(result: ParkSaveResult) -> laravel::Result<Option<Park>> {
                     operator_history => "Choose an existing Operator.",
                     format!("operator_history[{index}].operator") => "Choose an existing Operator."
                 ),
+                InvalidParkSave::UnknownResort => invalid!(resort_id => message),
+                InvalidParkSave::ResortCountryMismatch => {
+                    invalid!(resort_id => &message, country => message)
+                }
             }
         }
     }

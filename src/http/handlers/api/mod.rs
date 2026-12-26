@@ -6,6 +6,7 @@ pub mod manufacturers;
 pub mod meet_and_greets;
 pub mod operators;
 pub mod parks;
+pub mod resorts;
 pub mod restaurants;
 pub mod ride_models;
 pub mod rides;

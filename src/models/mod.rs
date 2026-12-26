@@ -9,6 +9,7 @@ pub(crate) mod operator;
 mod park;
 mod partial_date;
 pub(crate) mod placed;
+pub(crate) mod resort;
 pub(crate) mod restaurant;
 pub(crate) mod review;
 mod revision;
@@ -41,6 +42,7 @@ pub use park::{
 };
 pub use partial_date::{DatePrecision, PartialDate};
 pub(crate) use placed::{HistoryEdit, PlacedRefusal, Placement, SaveResult, save};
+pub use resort::{Resort, ResortNameHistory, ResortStatusHistory};
 pub use restaurant::{Restaurant, RestaurantName, RestaurantStatus};
 pub(crate) use restaurant::{RestaurantSave, RestaurantSaveResult};
 pub use revision::{Change, NameHistoryEntry, RecordType, Revision, RevisionState};

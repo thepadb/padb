@@ -13,11 +13,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::http::resources::ParkResource;
+use crate::http::resources::resort::ResortRefResource;
 use crate::models::placed::Placed;
+use crate::models::resort::Resort;
 use crate::models::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
     NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
-    RevisionState,
+    RevisionState, planned,
 };
 use crate::models::{
     Country, DatePrecision, Event, MeetAndGreet, Operator, PartialDate, Restaurant, Ride, Shop,
@@ -96,6 +98,8 @@ struct ParkChanges {
     #[serde(skip_serializing_if = "Option::is_none")]
     country: Option<FieldChange<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    resort: Option<FieldChange<Uuid>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     name_history: Option<NameHistoryChange>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status_history: Option<HistoryChange<StatusHistoryEntry>>,
@@ -111,6 +115,7 @@ impl ParkChanges {
     fn is_empty(&self) -> bool {
         self.name.is_none()
             && self.country.is_none()
+            && self.resort.is_none()
             && self.name_history.is_none()
             && self.status_history.is_none()
             && self.areas.is_none()
@@ -156,6 +161,7 @@ pub struct Park {
     pub id: Uuid,
     pub name: String,
     pub country: String,
+    pub resort_id: Option<Uuid>,
     #[default]
     pub version: i64,
     pub created_at: Timestamp,
@@ -219,6 +225,7 @@ impl From<ParkStatusHistory> for StatusHistoryEntry {
 
 #[derive(Default)]
 pub(crate) struct ParkDetails {
+    pub resort: Option<ResortRefResource>,
     pub areas: Vec<Area>,
     pub names: Vec<NameHistoryEntry>,
     pub statuses: Vec<StatusHistoryEntry>,
@@ -274,6 +281,25 @@ impl ParkDetails {
         }
         Ok(details)
     }
+
+    pub async fn for_parks(parks: &[Park]) -> laravel::Result<HashMap<Uuid, Self>> {
+        let mut details = Self::load(parks.iter().map(|park| park.id).collect()).await?;
+        let ids: HashSet<_> = parks.iter().filter_map(|park| park.resort_id).collect();
+        if !ids.is_empty() {
+            let resorts: HashMap<_, _> = Resort::query()
+                .find_many(ids)
+                .await?
+                .into_iter()
+                .map(|resort| (resort.id, ResortRefResource::from(&resort)))
+                .collect();
+            for park in parks {
+                if let Some(resort) = park.resort_id.and_then(|id| resorts.get(&id)) {
+                    details.entry(park.id).or_default().resort = Some(resort.clone());
+                }
+            }
+        }
+        Ok(details)
+    }
 }
 
 #[derive(Deserialize)]
@@ -300,6 +326,8 @@ pub enum InvalidParkSave {
     UnknownArea(usize, Uuid),
     DuplicateArea(usize, Uuid),
     UnknownOperator(usize),
+    UnknownResort,
+    ResortCountryMismatch,
 }
 
 impl std::fmt::Display for InvalidParkSave {
@@ -316,6 +344,10 @@ impl std::fmt::Display for InvalidParkSave {
                 f,
                 "operator_history[{index}].operator is not an existing Operator"
             ),
+            Self::UnknownResort => f.write_str("Choose an existing Resort."),
+            Self::ResortCountryMismatch => {
+                f.write_str("The Park and its Resort must be in the same country.")
+            }
         }
     }
 }
@@ -334,6 +366,7 @@ pub enum ParkSave {
         first_used: Option<crate::models::PartialDate>,
     },
     ChangeCountry(Country),
+    ChangeResort(Option<Uuid>),
     ChangeStatus {
         entry: StatusHistoryEntry,
         replace: bool,
@@ -438,6 +471,11 @@ impl Park {
             } else {
                 Vec::new()
             };
+            let before_resort = park.as_ref().and_then(|park| park.resort_id);
+            let resort_id = match &edit {
+                ParkSave::ChangeResort(resort) => *resort,
+                _ => before_resort,
+            };
             let ParkFields {
                 country,
                 names,
@@ -477,6 +515,7 @@ impl Park {
                     country: Some(country),
                     ..ParkFields::default()
                 },
+                (true, ParkSave::ChangeResort(_)) => ParkFields::default(),
                 (true, ParkSave::ChangeStatus { entry, replace }) => {
                     let mut statuses = before_statuses.clone();
                     if replace {
@@ -508,6 +547,9 @@ impl Park {
                 (None, Some(park)) => park.country.clone(),
                 (None, None) => return Ok(ParkSaveResult::UnsupportedEdit),
             };
+            if let Some(error) = invalid_resort(resort_id, &country).await? {
+                return Ok(ParkSaveResult::Invalid(error));
+            }
             let areas = if let Some(areas) = areas {
                 match area_changes(id, areas).await? {
                     Ok(changes) => changes,
@@ -545,6 +587,10 @@ impl Park {
             let changes = ParkChanges {
                 name: FieldChange::between(park.as_ref().map(|park| &park.name), &name),
                 country: FieldChange::between(park.as_ref().map(|park| &park.country), &country),
+                resort: (before_resort != resort_id).then_some(FieldChange {
+                    from: before_resort,
+                    to: resort_id,
+                }),
                 name_history: names
                     .as_ref()
                     .and_then(|names| HistoryChange::between(&before_names, names)),
@@ -584,9 +630,10 @@ impl Park {
                 return Ok(ParkSaveResult::Pending);
             }
 
-            let park =
-                Self::write_revision(id, park, name, country, names, statuses, areas, operators)
-                    .await?;
+            let park = Self::write_revision(
+                id, park, name, country, resort_id, names, statuses, areas, operators,
+            )
+            .await?;
             Ok(ParkSaveResult::Saved(park))
         })
         .await
@@ -598,6 +645,7 @@ impl Park {
         park: Option<Park>,
         name: String,
         country: String,
+        resort_id: Option<Uuid>,
         names: Option<Vec<NameHistoryEntry>>,
         statuses: Option<Vec<StatusHistoryEntry>>,
         areas: Option<AreasChange>,
@@ -608,12 +656,19 @@ impl Park {
             update!(park {
                 name,
                 country,
+                resort_id,
                 version
             })
             .await?;
             park
         } else {
-            create!(Park { id, name, country }).await?
+            create!(Park {
+                id,
+                name,
+                country,
+                resort_id
+            })
+            .await?
         };
         if let Some(names) = names {
             ParkNameHistory::query()
@@ -674,6 +729,27 @@ impl Park {
         RecordType::Park.record_change(id).await?;
         Ok(park)
     }
+}
+
+// See ADR 0009.
+async fn invalid_resort(
+    resort: Option<Uuid>,
+    country: &str,
+) -> laravel::Result<Option<InvalidParkSave>> {
+    let Some(id) = resort else {
+        return Ok(None);
+    };
+    // Keep the Resort's country and existence stable until the Park's save commits.
+    let resort = Resort::query()
+        .filter(Resort::id.eq(id))
+        .shared_lock()
+        .first()
+        .await?;
+    Ok(match resort {
+        None => Some(InvalidParkSave::UnknownResort),
+        Some(resort) if resort.country != country => Some(InvalidParkSave::ResortCountryMismatch),
+        Some(_) => None,
+    })
 }
 
 async fn read_names(id: Uuid) -> laravel::Result<Vec<NameHistoryEntry>> {
@@ -952,7 +1028,7 @@ impl RevisionRecord for ParkRevisionRecord {
     ) -> RecordQuery<'_, HashMap<Uuid, Box<dyn CurrentRecord>>> {
         Box::pin(async move {
             let parks = Park::query().find_many(ids).await?;
-            let mut details = ParkDetails::load(parks.iter().map(|park| park.id).collect()).await?;
+            let mut details = ParkDetails::for_parks(&parks).await?;
             Ok(parks
                 .into_iter()
                 .map(|park| {
@@ -1077,6 +1153,7 @@ fn area_change(change: &AreasChange, current: &[Area], undo: bool) -> Option<Are
 struct RevisionPlan {
     name: Option<String>,
     country: Option<String>,
+    resort: Option<Option<Uuid>>,
     names: Option<Vec<NameHistoryEntry>>,
     statuses: Option<Vec<StatusHistoryEntry>>,
     areas: Option<AreasChange>,
@@ -1107,13 +1184,30 @@ async fn apply_revision(
     }
     let RevisionPlan {
         name,
-        country,
+        mut country,
+        mut resort,
         names,
         statuses,
         areas,
         mut operators,
         mut skipped,
     } = plan_revision(revision, changes, park.as_ref(), &details, since, direction);
+    let before_resort = park.as_ref().and_then(|park| park.resort_id);
+    let before_country = park.as_ref().map(|park| park.country.as_str());
+    if let Some(code) = country.as_deref().or(before_country)
+        && let Some(error) = invalid_resort(resort.unwrap_or(before_resort), code).await?
+    {
+        if direction == Direction::Undo {
+            if country.take().is_some() {
+                skipped.push("country".to_owned());
+            }
+            if resort.take().is_some() {
+                skipped.push("resort".to_owned());
+            }
+        } else {
+            laravel::validation::invalid!(revision => error.to_string());
+        }
+    }
     if let Some(entries) = &operators {
         let locked = lock_operators(entries.iter().map(|entry| entry.operator.id)).await?;
         if !entries
@@ -1132,6 +1226,7 @@ async fn apply_revision(
     }
     if name.is_some()
         || country.is_some()
+        || resort.is_some()
         || names.is_some()
         || statuses.is_some()
         || areas.is_some()
@@ -1143,7 +1238,18 @@ async fn apply_revision(
         let country = country
             .or_else(|| park.as_ref().map(|park| park.country.clone()))
             .ok_or_else(|| laravel::Error::msg("A Park needs a country"))?;
-        Park::write_revision(id, park, name, country, names, statuses, areas, operators).await?;
+        Park::write_revision(
+            id,
+            park,
+            name,
+            country,
+            resort.unwrap_or(before_resort),
+            names,
+            statuses,
+            areas,
+            operators,
+        )
+        .await?;
     }
     Ok(skipped)
 }
@@ -1173,6 +1279,14 @@ fn plan_revision(
         .as_ref()
         .filter(|_| eligible("country"))
         .and_then(|change| field_value(change, park.map(|park| &park.country), undo));
+    let resort = changes.resort.as_ref().and_then(|change| {
+        planned(
+            eligible("resort"),
+            undo,
+            change,
+            park.and_then(|park| park.resort_id.as_ref()),
+        )
+    });
     let mut names = if let Some(change) = changes
         .name_history
         .as_ref()
@@ -1224,6 +1338,7 @@ fn plan_revision(
     let skipped = [
         ("name", changes.name.is_some(), name.is_some()),
         ("country", changes.country.is_some(), country.is_some()),
+        ("resort", changes.resort.is_some(), resort.is_some()),
         (
             "status_history",
             changes.status_history.is_some(),
@@ -1250,6 +1365,7 @@ fn plan_revision(
     RevisionPlan {
         name,
         country,
+        resort,
         names,
         statuses,
         areas,

@@ -14,6 +14,7 @@ pub mod operators;
 pub mod parks;
 pub mod passkeys;
 pub mod placed;
+pub mod resorts;
 pub mod restaurants;
 pub mod review;
 pub mod ride_models;

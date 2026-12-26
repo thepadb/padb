@@ -3,7 +3,7 @@
  * Do not edit manually.
  */
 
-import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, EventNewProps, EventRemovedProps, EventShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, MeetAndGreetNewProps, MeetAndGreetRemovedProps, MeetAndGreetShowProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, RestaurantNewProps, RestaurantRemovedProps, RestaurantShowProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShopNewProps, ShopRemovedProps, ShopShowProps, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WalkThroughNewProps, WalkThroughRemovedProps, WalkThroughShowProps, WelcomeProps } from './types'
+import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, EventNewProps, EventRemovedProps, EventShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, MeetAndGreetNewProps, MeetAndGreetRemovedProps, MeetAndGreetShowProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ResortNewProps, ResortRemovedProps, ResortShowProps, RestaurantNewProps, RestaurantRemovedProps, RestaurantShowProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShopNewProps, ShopRemovedProps, ShopShowProps, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WalkThroughNewProps, WalkThroughRemovedProps, WalkThroughShowProps, WelcomeProps } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
@@ -40,6 +40,9 @@ export type Pages = {
   'Parks/New': ParkNewProps
   'Parks/Removed': ParkRemovedProps
   'Parks/Show': ParkShowProps
+  'Resorts/New': ResortNewProps
+  'Resorts/Removed': ResortRemovedProps
+  'Resorts/Show': ResortShowProps
   'Restaurants/New': RestaurantNewProps
   'Restaurants/Removed': RestaurantRemovedProps
   'Restaurants/Show': RestaurantShowProps

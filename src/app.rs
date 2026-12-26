@@ -22,6 +22,7 @@ use crate::http::resources::event::{EventPageResource, EventResource};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::meet_and_greet::{MeetAndGreetPageResource, MeetAndGreetResource};
 use crate::http::resources::operator::{OperatorPageResource, OperatorResource};
+use crate::http::resources::resort::{ResortDetailResource, ResortPageResource};
 use crate::http::resources::restaurant::{RestaurantPageResource, RestaurantResource};
 use crate::http::resources::ride::{RidePageResource, RideResource};
 use crate::http::resources::ride_model::{RideModelPageResource, RideModelResource};
@@ -115,6 +116,43 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid cursor or limit")
                             .response_with::<ErrorBody>(404, "No Park with that ID")
+                    })
+                    .operation(api::resorts::index, |operation| {
+                        operation
+                            .summary("List Resorts")
+                            .tag("Resorts")
+                            .unauthenticated()
+                            .query::<api::resorts::ListResortsQuery>()
+                            .response_with::<ResortPageResource>(200, "A page of Resorts")
+                            .response_with::<ErrorBody>(400, "Invalid cursor, limit or country")
+                    })
+                    .operation(api::resorts::show, |operation| {
+                        operation
+                            .summary("Get a Resort")
+                            .tag("Resorts")
+                            .unauthenticated()
+                            .path::<api::resorts::ResortPath>()
+                            .response_with::<ResortDetailResource>(
+                                200,
+                                "The requested Resort and its Parks",
+                            )
+                            .response_with::<ErrorBody>(400, "Not a Resort ID")
+                            .response_with::<ErrorBody>(404, "No Resort with that ID")
+                            .response_with::<api::resorts::ResortRemoved>(
+                                410,
+                                "The Resort was removed",
+                            )
+                    })
+                    .operation(api::resorts::revisions, |operation| {
+                        operation
+                            .summary("List a Resort's Revisions")
+                            .tag("Resorts")
+                            .unauthenticated()
+                            .path::<api::resorts::ResortPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Resort with that ID")
                     })
                     .operation(api::manufacturers::index, |operation| {
                         operation

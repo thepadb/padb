@@ -6,6 +6,7 @@ pub mod meet_and_greet;
 pub mod operator;
 pub mod park;
 pub mod placed;
+pub mod resort;
 pub mod restaurant;
 pub mod revision;
 pub mod ride;

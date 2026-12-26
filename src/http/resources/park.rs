@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::http::resources::operator::OperatorRefResource;
+use crate::http::resources::resort::ResortRefResource;
 use crate::models::{Country, Park, ParkDetails, ParkStatus, PartialDate};
 
 pub const DEFAULT_LIMIT: u64 = 50;
@@ -29,10 +30,10 @@ pub struct AreaResource {
     pub name: String,
 }
 
-/// One entry in a Park's Status History.
+/// One entry in a record's Status History.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StatusHistoryEntryResource {
-    /// The Park's Status during this period.
+    /// The record's Status during this period.
     pub status: ParkStatus,
     /// When this Status began, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown.
     pub began: Option<PartialDate>,
@@ -47,10 +48,10 @@ pub struct OperatorHistoryEntryResource {
     pub took_over: Option<PartialDate>,
 }
 
-/// One entry in a Park's Name History. See ADR 0018.
+/// One entry in a record's Name History. See ADR 0018.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NameHistoryEntryResource {
-    /// The name the Park used.
+    /// The name the record used.
     pub name: String,
     /// When this name was first used, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown.
     pub first_used: Option<PartialDate>,
@@ -65,8 +66,8 @@ pub struct ParkResource {
     pub name: String,
     /// Officially assigned ISO 3166-1 alpha-2 country code.
     pub country: String,
-    /// Optional Resort identifier. Always null until Resorts exist.
-    pub resort: Option<String>,
+    /// The Resort this Park belongs to, or null for a standalone Park.
+    pub resort: Option<ResortRefResource>,
     /// Status History in saved order.
     pub status_history: Vec<StatusHistoryEntryResource>,
     /// Name History in saved order; the last entry is the current name.
@@ -235,9 +236,9 @@ pub async fn list_parks(
     Ok(ParkPageResource { parks, next })
 }
 
-/// Batch-loads Areas, Status History, Name History and Operator History for `parks` in 5 queries.
+/// Batch-loads Areas, histories and Resorts for `parks`.
 pub async fn load_park_resources(parks: Vec<Park>) -> laravel::Result<Vec<ParkResource>> {
-    let mut details = ParkDetails::load(parks.iter().map(|park| park.id).collect()).await?;
+    let mut details = ParkDetails::for_parks(&parks).await?;
     Ok(parks
         .into_iter()
         .map(|park| {
@@ -253,7 +254,7 @@ impl ParkResource {
             id: park.id.to_string(),
             name: park.name.clone(),
             country: park.country.clone(),
-            resort: None,
+            resort: details.resort.clone(),
             status_history: details
                 .statuses
                 .iter()

@@ -11,7 +11,8 @@ use laravel::time::ToSpan;
 
 use crate::http::handlers::{
     accounts, api::health, browse, contributors, dev_components, home, manufacturers, moderation,
-    not_found, onboarding, operators, parks, passkeys, review, ride_models, rides, settings, shows,
+    not_found, onboarding, operators, parks, passkeys, resorts, review, ride_models, rides,
+    settings, shows,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -109,6 +110,33 @@ fn onboarded_routes(route: &mut Router) {
         )
         .middleware(parks::require_park_contributor);
     route.get("/parks/{park}", parks::show);
+    route.get("/resorts/{resort}", resorts::show);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(parks::require_park_contributor)
+        .group(|route| {
+            route.post("/resorts", resorts::store);
+            route.post("/resorts/{resort}/name", resorts::change_name);
+        });
+    route
+        .middleware(parks::require_park_contributor)
+        .group(|route| {
+            route.get("/resorts/new", resorts::new_resort);
+            route.post("/resorts/{resort}/country", resorts::change_country);
+            route.post("/resorts/{resort}/status", resorts::change_status);
+            route.post(
+                "/resorts/{resort}/name-history",
+                resorts::change_name_history,
+            );
+            route.post(
+                "/resorts/{resort}/status-history",
+                resorts::change_status_history,
+            );
+            route.post("/parks/{park}/resort", parks::change_resort);
+        });
     route
         .without_middleware::<TrimStrings>()
         .without_middleware::<ConvertEmptyStringsToNull>()
