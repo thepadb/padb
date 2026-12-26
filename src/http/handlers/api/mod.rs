@@ -47,7 +47,7 @@ const fn default_limit() -> Option<u64> {
 }
 
 type ApiError = (StatusCode, Json<ErrorBody>);
-type ApiResult<T> = Result<Json<T>, ApiError>;
+pub(super) type ApiResult<T> = Result<Json<T>, ApiError>;
 
 fn bad_request(message: impl Into<String>) -> ApiError {
     (

@@ -1,4 +1,4 @@
-import { index as listManufacturers } from '@/generated/routes/api/manufacturers';
+import { manufacturers as listManufacturers } from '@/generated/routes/web_reads';
 import { show } from '@/generated/routes/manufacturers';
 import type { ManufacturersIndexProps } from '@/generated/types';
 

@@ -12,7 +12,7 @@ use laravel::time::ToSpan;
 use crate::http::handlers::{
     accounts, api::health, browse, contributors, destinations, dev_components, districts, home,
     hotels, manufacturers, moderation, not_found, onboarding, operators, parks, passkeys, resorts,
-    review, ride_models, rides, settings, shows,
+    review, ride_models, rides, settings, shows, web_reads,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -33,6 +33,52 @@ pub fn routes(route: &mut Router, development: bool) {
     route.get("/browse/parks/{park}/restaurants", browse::restaurants);
     route.get("/browse/parks/{park}/shops", browse::shops);
     route.get("/browse/parks/{park}/events", browse::events);
+    route.prefix("/browse/pages").group(|route| {
+        route.get("/destinations", web_reads::destinations);
+        route.get("/manufacturers", web_reads::manufacturers);
+        route.get("/operators", web_reads::operators);
+        route.get("/parks", web_reads::parks);
+        route.get("/ride-models", web_reads::ride_models);
+    });
+    route.get(
+        "/contributors/{username}/revisions",
+        web_reads::contributor_revisions,
+    );
+    route.get(
+        "/districts/{district}/revisions",
+        web_reads::district_revisions,
+    );
+    route.get("/events/{event}/revisions", web_reads::event_revisions);
+    route.get("/hotels/{hotel}/revisions", web_reads::hotel_revisions);
+    route.get(
+        "/manufacturers/{manufacturer}/revisions",
+        web_reads::manufacturer_revisions,
+    );
+    route.get(
+        "/meet-and-greets/{meet_and_greet}/revisions",
+        web_reads::meet_and_greet_revisions,
+    );
+    route.get(
+        "/operators/{operator}/revisions",
+        web_reads::operator_revisions,
+    );
+    route.get("/parks/{park}/revisions", web_reads::park_revisions);
+    route.get("/resorts/{resort}/revisions", web_reads::resort_revisions);
+    route.get(
+        "/restaurants/{restaurant}/revisions",
+        web_reads::restaurant_revisions,
+    );
+    route.get(
+        "/ride-models/{ride_model}/revisions",
+        web_reads::ride_model_revisions,
+    );
+    route.get("/rides/{ride}/revisions", web_reads::ride_revisions);
+    route.get("/shops/{shop}/revisions", web_reads::shop_revisions);
+    route.get("/shows/{show}/revisions", web_reads::show_revisions);
+    route.get(
+        "/walk-throughs/{walk_through}/revisions",
+        web_reads::walk_through_revisions,
+    );
     route.middleware(require_onboarding).group(|route| {
         // See ADR 0025.
         route.get("/docs/api", laravel_openapi::docs_ui);

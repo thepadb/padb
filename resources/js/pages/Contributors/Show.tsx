@@ -5,7 +5,7 @@ import { RevisionList } from '@/components/revision-list';
 import { RoleControls } from '@/components/role-controls';
 import { Section } from '@/components/sheet';
 import { pageHeading, quietNote } from '@/components/text';
-import { revisions as contributorRevisions } from '@/generated/routes/api/contributors';
+import { contributor_revisions as contributorRevisions } from '@/generated/routes/web_reads';
 import type { ContributorShowProps } from '@/generated/types';
 import { joinedOn, roleTitle } from '@/lib/contributors';
 

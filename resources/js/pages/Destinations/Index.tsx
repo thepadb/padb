@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import { Placeholder, StatusName } from '@/components/sheet';
 import { pageHeading, quietNote } from '@/components/text';
 import { Button } from '@/components/ui/button';
-import { index as listDestinations } from '@/generated/routes/api/destinations';
+import { destinations as listDestinations } from '@/generated/routes/web_reads';
 import type { DestinationsIndexProps } from '@/generated/types';
 import { countryName } from '@/lib/country';
 import { parkUrl } from '@/lib/park';

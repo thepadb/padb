@@ -1,4 +1,4 @@
-import { index } from '@/generated/routes/api/ride_models';
+import { ride_models as index } from '@/generated/routes/web_reads';
 import { show } from '@/generated/routes/ride_models';
 import type { RideModelsIndexProps } from '@/generated/types';
 
