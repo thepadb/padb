@@ -178,6 +178,10 @@ fn onboarded_routes(route: &mut Router) {
                 "/resorts/{resort}/status-history",
                 resorts::change_status_history,
             );
+            route.post(
+                "/resorts/{resort}/operator-history",
+                resorts::change_operator_history,
+            );
             route.post("/parks/{park}/resort", parks::change_resort);
         });
     route

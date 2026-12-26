@@ -154,8 +154,8 @@ pub struct ChangeNameHistory {
 #[validate(authenticated)]
 #[serde(deny_unknown_fields)]
 pub struct ChangeOperatorHistory {
-    operator_history: Value,
-    version: String,
+    pub(super) operator_history: Value,
+    pub(super) version: String,
 }
 
 #[laravel::input]
@@ -689,7 +689,7 @@ struct OperatorDraft {
     took_over: Option<Value>,
 }
 
-fn operator_entries(value: Value) -> Result<Vec<OperatorHistorySave>, InvalidInput> {
+pub(super) fn operator_entries(value: Value) -> Result<Vec<OperatorHistorySave>, InvalidInput> {
     let Value::Array(rows) = value else {
         return Err(InvalidInput::new().with(
             "operator_history",

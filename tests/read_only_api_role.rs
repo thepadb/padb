@@ -351,6 +351,7 @@ async fn check_role(app: Application) -> laravel::Result<()> {
                 "resorts",
                 "resort_name_histories",
                 "resort_status_histories",
+                "resort_operator_histories",
                 "hotels",
                 "hotel_name_histories",
                 "hotel_status_histories",

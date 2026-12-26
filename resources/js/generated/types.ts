@@ -177,6 +177,8 @@ export type DestinationResource = {
   country: string
   name_history: NameHistoryEntryResource[]
   status_history: StatusHistoryEntryResource[]
+  /** Every Operator in the order recorded; the last is the current Operator. */
+  operator_history: OperatorHistoryEntryResource[]
   parks: ParkResource[]
   type: 'resort'
 } | {
@@ -447,7 +449,7 @@ export type OccurrenceResource = {
   members: OccurrenceMemberResource[]
 }
 
-/** One entry in a Park's Operator History. */
+/** One entry in a Park's or Resort's Operator History. */
 export type OperatorHistoryEntryResource = {
   /** The Operator during this period. */
   operator: OperatorRefResource
@@ -623,6 +625,8 @@ export type ResortResource = {
   country: string
   name_history: NameHistoryEntryResource[]
   status_history: StatusHistoryEntryResource[]
+  /** Every Operator in the order recorded; the last is the current Operator. */
+  operator_history: OperatorHistoryEntryResource[]
 }
 
 export type ResortShowProps = {
@@ -634,6 +638,7 @@ export type ResortShowProps = {
   version: string
   revisions: RevisionPage
   pending_revisions: number
+  operators: OperatorRefResource[]
 }
 
 export type RestaurantNewProps = {

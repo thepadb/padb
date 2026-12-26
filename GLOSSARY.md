@@ -68,7 +68,7 @@ Every Status something has had, in order, each with the Partial Date it began; t
 _Avoid_: Timeline, Lifecycle.
 
 **Operator History**:
-Every Operator a Park has had, in order, each with the Partial Date it took over; the last is its current Operator. Ordered by sequence, not by date. An Operator can recur.
+Every Operator a Park or Resort has had, in order, each with the Partial Date it took over; the last is its current Operator. Ordered by sequence, not by date. An Operator can recur.
 _Avoid_: Ownership history.
 
 **SBNO**:

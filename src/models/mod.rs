@@ -37,16 +37,18 @@ pub use manufacturer::{
 pub use meet_and_greet::{MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory};
 pub(crate) use meet_and_greet::{MeetAndGreetSave, MeetAndGreetSaveResult};
 pub use occurrence_member::{MemberKind, MemberRef, OccurrenceMember, OccurrenceMemberEntry};
-pub use operator::{Operator, OperatorNameHistory, OperatorSave, OperatorSaveResult};
+pub use operator::{
+    Operator, OperatorHistoryEntry, OperatorHistorySave, OperatorNameHistory, OperatorRef,
+    OperatorSave, OperatorSaveResult,
+};
 pub(crate) use park::ParkDetails;
 pub use park::{
-    Area, AreaSave, InvalidParkSave, OperatorHistoryEntry, OperatorHistorySave, OperatorRef, Park,
-    ParkFields, ParkNameHistory, ParkOperatorHistory, ParkSave, ParkSaveResult, ParkStatus,
-    ParkStatusHistory, StatusHistoryEntry,
+    Area, AreaSave, InvalidParkSave, Park, ParkFields, ParkNameHistory, ParkOperatorHistory,
+    ParkSave, ParkSaveResult, ParkStatus, ParkStatusHistory, StatusHistoryEntry,
 };
 pub use partial_date::{DatePrecision, PartialDate};
 pub(crate) use placed::{HistoryEdit, PlacedRefusal, Placement, SaveResult, save};
-pub use resort::{Resort, ResortNameHistory, ResortStatusHistory};
+pub use resort::{Resort, ResortNameHistory, ResortOperatorHistory, ResortStatusHistory};
 pub use restaurant::{Restaurant, RestaurantName, RestaurantStatus};
 pub(crate) use restaurant::{RestaurantSave, RestaurantSaveResult};
 pub use revision::{Change, NameHistoryEntry, RecordType, Revision, RevisionState};

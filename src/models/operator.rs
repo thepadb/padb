@@ -10,12 +10,113 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::http::resources::operator::OperatorResource;
-use crate::models::{Country, DatePrecision, Park, ParkOperatorHistory, PartialDate, User};
+use crate::models::{
+    Country, DatePrecision, Park, ParkOperatorHistory, PartialDate, Resort, ResortOperatorHistory,
+    User,
+};
 
 use super::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
     NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
 };
+
+/// An Operator as a Revision recorded it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OperatorRef {
+    pub id: Uuid,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OperatorHistoryEntry {
+    pub operator: OperatorRef,
+    pub took_over: Option<PartialDate>,
+}
+
+// An Operator's rename leaves the entry the same, so earlier diffs still fit
+impl PartialEq for OperatorHistoryEntry {
+    fn eq(&self, other: &Self) -> bool {
+        self.operator.id == other.operator.id && self.took_over == other.took_over
+    }
+}
+
+/// An Operator History entry as sent to be saved.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OperatorHistorySave {
+    pub operator: Uuid,
+    pub took_over: Option<PartialDate>,
+}
+
+impl OperatorHistorySave {
+    fn named(self, name: &str) -> OperatorHistoryEntry {
+        OperatorHistoryEntry {
+            operator: OperatorRef {
+                id: self.operator,
+                name: name.to_owned(),
+            },
+            took_over: self.took_over,
+        }
+    }
+}
+
+/// Each entry with its Operator's current name, beside its record's ID, in the order given.
+pub(super) async fn name_operators(
+    entries: Vec<(Uuid, OperatorHistorySave)>,
+) -> laravel::Result<Vec<(Uuid, OperatorHistoryEntry)>> {
+    if entries.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: HashSet<_> = entries.iter().map(|(_, entry)| entry.operator).collect();
+    let names: HashMap<_, _> = Operator::query()
+        .find_many(ids)
+        .await?
+        .into_iter()
+        .map(|operator| (operator.id, operator.name))
+        .collect();
+    Ok(entries
+        .into_iter()
+        .filter_map(|(id, entry)| {
+            let name = names.get(&entry.operator)?;
+            Some((id, entry.named(name)))
+        })
+        .collect())
+}
+
+/// The names of those of `ids` that exist, held so none is Removed before the save ends.
+pub(super) async fn lock_operators(
+    ids: impl IntoIterator<Item = Uuid>,
+) -> laravel::Result<HashMap<Uuid, String>> {
+    let ids: HashSet<Uuid> = ids.into_iter().collect();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    Ok(Operator::query()
+        .filter(Operator::id.is_in(ids.into_iter().collect::<Vec<_>>()))
+        .order_by(Operator::id)
+        .shared_lock()
+        .get()
+        .await?
+        .into_iter()
+        .map(|operator| (operator.id, operator.name))
+        .collect())
+}
+
+pub(super) async fn resolve_operators(
+    wanted: Vec<OperatorHistorySave>,
+) -> laravel::Result<Result<Vec<OperatorHistoryEntry>, usize>> {
+    let locked = lock_operators(wanted.iter().map(|entry| entry.operator)).await?;
+    Ok(wanted
+        .into_iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let name = locked.get(&entry.operator).ok_or(index)?;
+            Ok(entry.named(name))
+        })
+        .collect())
+}
 
 #[model]
 pub struct Operator {
@@ -350,6 +451,34 @@ impl RevisionRecord for OperatorRevisionRecord {
                 laravel::validation::invalid!(
                     revision => format!(
                         "These Parks still name this Operator in their Operator History: {names}. Take it out of their Operator History first."
+                    )
+                );
+            }
+            let resorts = Resort::query()
+                .filter(
+                    Resort::id.is_in(
+                        ResortOperatorHistory::query()
+                            .filter(ResortOperatorHistory::operator_id.eq(id))
+                            .get()
+                            .await?
+                            .into_iter()
+                            .map(|entry| entry.resort_id)
+                            .collect::<Vec<_>>(),
+                    ),
+                )
+                .order_by(Resort::name)
+                .order_by(Resort::id)
+                .get()
+                .await?;
+            if !resorts.is_empty() {
+                let names = resorts
+                    .iter()
+                    .map(|resort| resort.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                laravel::validation::invalid!(
+                    revision => format!(
+                        "These Resorts still name this Operator in their Operator History: {names}. Take it out of their Operator History first."
                     )
                 );
             }
