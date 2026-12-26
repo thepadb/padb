@@ -3,22 +3,24 @@
 import { Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
 import { ChevronRightIcon, LoaderIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import type * as React from 'react';
 import { createContext, useContext, useId, useRef, useState } from 'react';
 import { touchHeight } from '@/components/text';
-import { parks as browseParks, rides as browseRides } from '@/generated/routes/browse';
+import { Button } from '@/components/ui/button';
+import { parks as browseParks, rides as browseRides, shows as browseShows } from '@/generated/routes/browse';
 import type {
     BrowsePark as TreePark,
     BrowseParkPage,
-    BrowseRide,
     BrowseRidePage,
+    BrowseShowPage,
     ParkShowProps,
     RideShowProps,
     SharedProps,
+    ShowShowProps,
 } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import { rideUrl } from '@/lib/ride';
+import { showUrl } from '@/lib/show';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usePages } from '@/lib/use-pages';
 
@@ -27,14 +29,29 @@ const treeRow = cn(
     'flex min-w-0 items-center rounded-md px-2 py-1 text-sm hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground',
 );
 
+type BrowseItem = { id: string; name: string };
+type ItemPage = { items: Array<BrowseItem>; next: string | null };
+
 function useViewedRecords() {
-    const { props, component } = usePage<SharedProps & Partial<ParkShowProps & RideShowProps>>();
+    const { props, component } = usePage<SharedProps & Partial<ParkShowProps & RideShowProps & ShowShowProps>>();
     const ride = component === 'Rides/Show' ? props.ride : undefined;
-    const park = ride?.park ?? (component === 'Parks/Show' ? props.park : undefined);
+    const show = component === 'Shows/Show' ? props.show : undefined;
+    const park = ride?.park ?? show?.park ?? (component === 'Parks/Show' ? props.park : undefined);
     return {
-        park: park && { id: park.id, name: park.name, has_rides: !!ride || !!props.rides?.length },
+        park:
+            props.browse_park
+            ?? (park && {
+                id: park.id,
+                name: park.name,
+                has_rides: !!ride || !!props.rides?.length,
+                has_shows: !!show || !!props.shows?.length,
+            }),
         ride,
-        rides: ride ? props.browse_rides : undefined,
+        rides:
+            ride && props.browse_rides ? { items: props.browse_rides.rides, next: props.browse_rides.next } : undefined,
+        show,
+        shows:
+            show && props.browse_shows ? { items: props.browse_shows.shows, next: props.browse_shows.next } : undefined,
     };
 }
 
@@ -84,13 +101,23 @@ export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
 
     const row = (park: TreePark) => {
         const currentPark = viewed.park?.id === park.id ? viewed.park : undefined;
+        const mergedPark = currentPark
+            ? {
+                  ...park,
+                  name: currentPark.name,
+                  has_rides: park.has_rides || currentPark.has_rides,
+                  has_shows: park.has_shows || currentPark.has_shows,
+              }
+            : park;
         return (
             <ParkRow
                 key={park.id}
-                park={currentPark ?? park}
-                current={!!currentPark && !viewed.ride}
+                park={mergedPark}
+                current={!!currentPark && !viewed.ride && !viewed.show}
                 ride={currentPark ? viewed.ride : undefined}
-                firstPage={currentPark ? viewed.rides : undefined}
+                ridesPage={currentPark ? viewed.rides : undefined}
+                show={currentPark ? viewed.show : undefined}
+                showsPage={currentPark ? viewed.shows : undefined}
                 hydrated={hydrated}
                 onSelect={onSelect}
             />
@@ -138,71 +165,43 @@ function ParkRow({
     park,
     current,
     ride,
-    firstPage,
+    ridesPage,
+    show,
+    showsPage,
     hydrated,
     onSelect,
 }: {
     park: TreePark;
     current: boolean;
-    ride?: BrowseRide;
-    firstPage?: BrowseRidePage | null;
+    ride?: BrowseItem;
+    ridesPage?: ItemPage | null;
+    show?: BrowseItem;
+    showsPage?: ItemPage | null;
     hydrated: boolean;
     onSelect?: () => void;
 }) {
-    const list = useRef<HTMLUListElement>(null);
     const branch = useId();
-    const [open, setOpen] = useState(!!ride);
-    const [viewedRide, setViewedRide] = useState(ride?.id);
-    if (ride?.id !== viewedRide) {
-        setViewedRide(ride?.id);
-        if (ride) setOpen(true);
+    const activeChildId = ride?.id ?? show?.id;
+    const [open, setOpen] = useState(!!activeChildId);
+    const [viewedChild, setViewedChild] = useState(activeChildId);
+    if (activeChildId !== viewedChild) {
+        setViewedChild(activeChildId);
+        if (activeChildId) setOpen(true);
     }
-    const {
-        items: rides,
-        hasMore,
-        loading,
-        failed,
-        announcement,
-        load,
-    } = usePages<BrowseRide>({
-        firstPage: firstPage ? { items: firstPage.rides, next: firstPage.next } : firstPage,
-        fetchPage: async after => {
-            const page = await fetchPage<BrowseRidePage>(browseRides.url({ park: park.id }, { query: { after } }));
-            return page && { items: page.rides, next: page.next };
-        },
-        announce: count => `${count} more ${count === 1 ? 'Ride' : 'Rides'} loaded.`,
-    });
-    const pinned = ride && !rides.some(item => item.id === ride.id) ? ride : undefined;
-    const expanded = park.has_rides && open;
-    const needsFirstPage = hasMore && rides.length === 0 && !failed;
-
-    const row = (item: BrowseRide) => (
-        <li key={item.id}>
-            <Link
-                href={rideUrl(item)}
-                onClick={onSelect}
-                aria-current={item.id === ride?.id ? 'page' : undefined}
-                className={treeRow}
-            >
-                <span className="truncate">{item.id === ride?.id ? ride.name : item.name}</span>
-            </Link>
-        </li>
-    );
+    const hasContents = park.has_rides || park.has_shows;
+    const expanded = hasContents && open;
 
     return (
         <li>
             <div className="flex items-center gap-1">
-                {hydrated && park.has_rides && (
+                {hydrated && hasContents && (
                     <Button
                         variant="ghost"
                         className={cn(touchHeight, 'group h-auto w-11 shrink-0 px-0 lg:w-7')}
-                        aria-label={`Rides at ${park.name}`}
+                        aria-label={`Contents of ${park.name}`}
                         aria-expanded={expanded}
                         aria-controls={branch}
-                        onClick={() => {
-                            setOpen(!expanded);
-                            if (!expanded && needsFirstPage) void load(null);
-                        }}
+                        onClick={() => setOpen(!expanded)}
                     >
                         <ChevronRightIcon aria-hidden="true" className="group-aria-expanded:rotate-90" />
                     </Button>
@@ -217,9 +216,131 @@ function ParkRow({
                     <span className="truncate">{park.name}</span>
                 </Link>
             </div>
-            <div id={branch} hidden={!expanded} className="ms-5 border-s ps-2">
-                <ul aria-label={`Rides at ${park.name}`} ref={list} className="space-y-px">
-                    {rides.map(row)}
+            {hasContents && (
+                <div id={branch} hidden={!expanded} className="ms-5 border-s ps-2">
+                    <ul aria-label={`Contents of ${park.name}`} className="space-y-px">
+                        {park.has_rides && (
+                            <KindBranch
+                                parkName={park.name}
+                                plural="Rides"
+                                singular="Ride"
+                                current={ride}
+                                firstPage={ridesPage}
+                                itemUrl={rideUrl}
+                                fetchKindPage={async after => {
+                                    const page = await fetchPage<BrowseRidePage>(
+                                        browseRides.url({ park: park.id }, { query: { after } }),
+                                    );
+                                    return page && { items: page.rides, next: page.next };
+                                }}
+                                hydrated={hydrated}
+                                onSelect={onSelect}
+                            />
+                        )}
+                        {park.has_shows && (
+                            <KindBranch
+                                parkName={park.name}
+                                plural="Shows"
+                                singular="Show"
+                                current={show}
+                                firstPage={showsPage}
+                                itemUrl={showUrl}
+                                fetchKindPage={async after => {
+                                    const page = await fetchPage<BrowseShowPage>(
+                                        browseShows.url({ park: park.id }, { query: { after } }),
+                                    );
+                                    return page && { items: page.shows, next: page.next };
+                                }}
+                                hydrated={hydrated}
+                                onSelect={onSelect}
+                            />
+                        )}
+                    </ul>
+                </div>
+            )}
+        </li>
+    );
+}
+
+function KindBranch({
+    parkName,
+    plural,
+    singular,
+    current,
+    firstPage,
+    itemUrl,
+    fetchKindPage,
+    hydrated,
+    onSelect,
+}: {
+    parkName: string;
+    plural: string;
+    singular: string;
+    current?: BrowseItem;
+    firstPage?: ItemPage | null;
+    itemUrl: (item: BrowseItem) => string;
+    fetchKindPage: (after?: string) => Promise<ItemPage | null>;
+    hydrated: boolean;
+    onSelect?: () => void;
+}) {
+    const list = useRef<HTMLUListElement>(null);
+    const branch = useId();
+    const [open, setOpen] = useState(!!current);
+    const [viewedId, setViewedId] = useState(current?.id);
+    if (current?.id !== viewedId) {
+        setViewedId(current?.id);
+        if (current) setOpen(true);
+    }
+    const { items, hasMore, loading, failed, announcement, load } = usePages<BrowseItem>({
+        firstPage,
+        fetchPage: fetchKindPage,
+        announce: count => `${count} more ${count === 1 ? singular : plural} loaded.`,
+    });
+    const pinned = current && !items.some(item => item.id === current.id) ? current : undefined;
+    const needsFirstPage = hasMore && items.length === 0 && !failed;
+    const label = `${plural} at ${parkName}`;
+
+    const row = (item: BrowseItem) => (
+        <li key={item.id}>
+            <Link
+                href={itemUrl(item)}
+                onClick={onSelect}
+                aria-current={item.id === current?.id ? 'page' : undefined}
+                className={treeRow}
+            >
+                <span className="truncate">{item.id === current?.id ? current.name : item.name}</span>
+            </Link>
+        </li>
+    );
+
+    return (
+        <li>
+            <div className="flex items-center gap-1">
+                {hydrated ? (
+                    <Button
+                        variant="ghost"
+                        className={cn(touchHeight, 'group h-auto w-full justify-start gap-1.5 px-2 font-normal')}
+                        aria-label={label}
+                        aria-expanded={open}
+                        aria-controls={branch}
+                        onClick={() => {
+                            setOpen(!open);
+                            if (!open && needsFirstPage) void load(null);
+                        }}
+                    >
+                        <ChevronRightIcon
+                            aria-hidden="true"
+                            className="size-4 shrink-0 group-aria-expanded:rotate-90"
+                        />
+                        <span className="truncate">{plural}</span>
+                    </Button>
+                ) : (
+                    <span className={cn(treeRow, 'flex-1 text-muted-foreground')}>{plural}</span>
+                )}
+            </div>
+            <div id={branch} hidden={!open} className="ms-5 border-s ps-2">
+                <ul aria-label={label} ref={list} className="space-y-px">
+                    {items.map(row)}
                     {pinned && (
                         <>
                             <li aria-hidden="true" className="px-2 text-muted-foreground">
@@ -229,11 +350,11 @@ function ParkRow({
                         </>
                     )}
                 </ul>
-                {!hasMore && rides.length === 0 && !ride && (
-                    <p className="px-2 py-1 text-muted-foreground">No Rides yet.</p>
+                {!hasMore && items.length === 0 && !current && (
+                    <p className="px-2 py-1 text-muted-foreground">No {plural} yet.</p>
                 )}
                 <p role="status" className={failed ? 'px-2 py-1 text-destructive' : 'sr-only'}>
-                    {failed ? 'Rides could not be loaded.' : announcement}
+                    {failed ? `${plural} could not be loaded.` : announcement}
                 </p>
                 {hydrated && hasMore && (
                     <Button
@@ -244,7 +365,7 @@ function ParkRow({
                         className="mt-1 justify-start px-2 font-normal text-primary"
                     >
                         {loading && <LoaderIcon aria-hidden="true" className="size-3.5 animate-spin" />}
-                        {failed ? 'Try again' : loading && needsFirstPage ? 'Loading Rides' : 'Load more'}
+                        {failed ? 'Try again' : loading && needsFirstPage ? `Loading ${plural}` : 'Load more'}
                     </Button>
                 )}
             </div>

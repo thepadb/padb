@@ -6,7 +6,7 @@ use laravel::time::ToSpan;
 
 use crate::http::handlers::{
     accounts, api::health, browse, contributors, dev_components, home, manufacturers, moderation,
-    not_found, onboarding, operators, parks, passkeys, review, ride_models, rides, settings,
+    not_found, onboarding, operators, parks, passkeys, review, ride_models, rides, settings, shows,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -17,6 +17,7 @@ pub fn routes(route: &mut Router, development: bool) {
     route.get("/health", || async { health::show().await });
     route.get("/browse/parks", browse::parks);
     route.get("/browse/parks/{park}/rides", browse::rides);
+    route.get("/browse/parks/{park}/shows", browse::shows);
     route.middleware(require_onboarding).group(|route| {
         // See ADR 0025.
         route.get("/docs/api", laravel_openapi::docs_ui);
@@ -65,6 +66,9 @@ fn onboarded_routes(route: &mut Router) {
         .get("/parks/{park}/rides/new", rides::new_ride)
         .middleware(rides::require_ride_contributor);
     route
+        .get("/parks/{park}/shows/new", shows::new_show)
+        .middleware(shows::require_show_contributor);
+    route
         .post(
             "/parks/{park}/operator-history",
             parks::change_operator_history,
@@ -94,6 +98,29 @@ fn onboarded_routes(route: &mut Router) {
         .post("/rides/{ride}/status-history", rides::change_status_history)
         .middleware(rides::require_ride_contributor);
     route.get("/rides/{ride}", rides::show);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(shows::require_show_contributor)
+        .group(|route| {
+            route.post("/shows", shows::store);
+            route.post("/shows/{show}/name", shows::change_name);
+        });
+    route
+        .post("/shows/{show}/status", shows::change_status)
+        .middleware(shows::require_show_contributor);
+    route
+        .post("/shows/{show}/details", shows::change_details)
+        .middleware(shows::require_show_contributor);
+    route
+        .post("/shows/{show}/name-history", shows::change_name_history)
+        .middleware(shows::require_show_contributor);
+    route
+        .post("/shows/{show}/status-history", shows::change_status_history)
+        .middleware(shows::require_show_contributor);
+    route.get("/shows/{show}", shows::show);
     route.get("/manufacturers", manufacturers::index);
     route
         .get("/manufacturers/new", manufacturers::new_manufacturer)

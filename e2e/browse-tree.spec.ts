@@ -177,21 +177,28 @@ test.describe('Rides in the browse tree', () => {
         );
     });
 
+    const contentsOf = (page: Page) => tree(page).getByRole('button', { name: `Contents of ${park.name}` });
     const ridesAt = (page: Page) => tree(page).getByRole('button', { name: `Rides at ${park.name}` });
     const carousel = (page: Page) => tree(page).getByRole('link', { name: 'Carousel' });
 
     test('opens a Ride on desktop using only the keyboard', async ({ page }) => {
         await page.goto(`/parks/${park.id}`);
+        const parkBranch = contentsOf(page);
+        await expect(parkBranch).toHaveAttribute('aria-expanded', 'false');
+        await expect(carousel(page)).toHaveCount(0);
+        await parkBranch.focus();
+        await page.keyboard.press('Space');
+        await expect(parkBranch).toHaveAttribute('aria-expanded', 'true');
         const branch = ridesAt(page);
         await expect(branch).toHaveAttribute('aria-expanded', 'false');
-        await expect(carousel(page)).toHaveCount(0);
-        await branch.focus();
+        await page.keyboard.press('Tab');
+        await expect(tree(page).getByRole('link', { name: park.name })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(branch).toBeFocused();
         await page.keyboard.press('Space');
         await expect(branch).toHaveAttribute('aria-expanded', 'true');
         await expect(carousel(page)).toBeVisible();
         await expectAccessible(page);
-        await page.keyboard.press('Tab');
-        await expect(tree(page).getByRole('link', { name: park.name })).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(carousel(page)).toBeFocused();
         await page.keyboard.press('Enter');
@@ -206,6 +213,7 @@ test.describe('Rides in the browse tree', () => {
         await openBrowse(page);
         const dialog = page.getByRole('dialog', { name: 'Browse' });
         await shown(dialog);
+        await contentsOf(page).click();
         await ridesAt(page).click();
         await expect(carousel(page)).toBeVisible();
         await expectAccessible(page);
@@ -220,6 +228,8 @@ test.describe('Rides in the browse tree', () => {
         await page.goto(`/parks/${park.id}`);
         const gap = tree(page).getByText('⋯', { exact: true });
         await expect(gap).toBeVisible();
+        const parkBranch = contentsOf(page);
+        await parkBranch.click();
         const branch = ridesAt(page);
         await branch.click();
         await expect(carousel(page)).toBeVisible();
@@ -233,6 +243,7 @@ test.describe('Rides in the browse tree', () => {
                 .poll(async () => !(await gap.isVisible()) || (await parkLinks(page).count()) > count)
                 .toBe(true);
         }
+        await expect(parkBranch).toHaveAttribute('aria-expanded', 'true');
         await expect(branch).toHaveAttribute('aria-expanded', 'true');
         await expect(carousel(page)).toBeVisible();
     });
@@ -258,10 +269,57 @@ test.describe('Rides in the browse tree', () => {
         const endpoint = (url: URL) => url.pathname === `/browse/parks/${park.id}/rides`;
         await page.goto(`/parks/${park.id}`);
         await browserErrors.failRoute(page, endpoint, 503, { times: 1 });
+        await contentsOf(page).click();
         await ridesAt(page).click();
         await expect(tree(page).getByText('Rides could not be loaded.')).toBeVisible();
         await tree(page).getByRole('button', { name: 'Try again' }).click();
         await expect(carousel(page)).toBeVisible();
         await expect(tree(page).getByText('Rides could not be loaded.')).toHaveCount(0);
+    });
+});
+
+test.describe('Browse tree Shows', () => {
+    let park: ParkResource;
+    let show: string;
+
+    test.beforeAll(async () => {
+        park = await addPark({ name: 'Park with Shows', country: 'GB' });
+        show = fixtureSql(
+            `WITH created AS (
+                INSERT INTO shows (id, park_id, name, created_at, updated_at)
+                VALUES (uuidv7(), :'park', 'Stunt Spectacular', now(), now()) RETURNING id
+             ) SELECT id FROM created;`,
+            { park: park.id },
+        );
+    });
+
+    const contentsOf = (page: Page) => tree(page).getByRole('button', { name: `Contents of ${park.name}` });
+    const showsAt = (page: Page) => tree(page).getByRole('button', { name: `Shows at ${park.name}` });
+    const stunt = (page: Page) => tree(page).getByRole('link', { name: 'Stunt Spectacular' });
+
+    test('opens a Show from the browse tree on desktop', async ({ page }) => {
+        await page.goto(`/parks/${park.id}`);
+        await contentsOf(page).click();
+        const branch = showsAt(page);
+        await expect(branch).toHaveAttribute('aria-expanded', 'false');
+        await expect(stunt(page)).toHaveCount(0);
+        await branch.click();
+        await expect(branch).toHaveAttribute('aria-expanded', 'true');
+        await expect(stunt(page)).toBeVisible();
+        await expectAccessible(page);
+        await stunt(page).click();
+        await expect(page.getByRole('heading', { name: 'Stunt Spectacular', level: 1 })).toBeVisible();
+        await expect(stunt(page)).toHaveAttribute('aria-current', 'page');
+        await expect(highlighted(page)).toHaveCount(1);
+    });
+
+    test('renders the current Show and its Park on a direct visit without JavaScript', async ({ browser }) => {
+        const context = await browser.newContext({ javaScriptEnabled: false });
+        const page = await context.newPage();
+        await page.goto(`/shows/${show}`);
+        await expect(tree(page).getByRole('link', { name: park.name })).toBeVisible();
+        await expect(stunt(page)).toHaveAttribute('aria-current', 'page');
+        await expect(highlighted(page)).toHaveCount(1);
+        await context.close();
     });
 });
