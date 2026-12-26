@@ -4,6 +4,7 @@ pub mod browse;
 pub mod contributors;
 pub mod destinations;
 pub mod dev_components;
+pub mod districts;
 pub mod events;
 pub mod home;
 pub mod hotels;

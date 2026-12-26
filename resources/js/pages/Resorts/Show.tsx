@@ -13,6 +13,7 @@ import { ResortRevisions } from '@/components/resort-revisions';
 import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
+import { new_district } from '@/generated/routes/districts';
 import { new_hotel } from '@/generated/routes/hotels';
 import { index as parksIndex } from '@/generated/routes/parks';
 import {
@@ -23,6 +24,7 @@ import {
     change_status_history,
 } from '@/generated/routes/resorts';
 import type { ResortShowProps, SharedProps } from '@/generated/types';
+import { districtUrl } from '@/lib/district';
 import { hotelUrl } from '@/lib/hotel';
 import { parkUrl } from '@/lib/park';
 import { statusLine } from '@/lib/status';
@@ -34,6 +36,7 @@ export default function ResortShow({
     resort,
     parks,
     hotels,
+    districts,
     version,
     revisions,
     pending_revisions: pending,
@@ -174,6 +177,32 @@ export default function ResortShow({
                     </ul>
                 ) : (
                     <EmptyNote>No Hotels yet.</EmptyNote>
+                )}
+            </Section>
+            <Section
+                title="Districts"
+                count={districts.length}
+                className={firstColumn}
+                action={
+                    editable && (
+                        <Link href={new_district.url(route)} className={cn(textLink, touchTarget)}>
+                            Add a District
+                        </Link>
+                    )
+                }
+            >
+                {districts.length ? (
+                    <ul aria-label="Districts in this Resort">
+                        {districts.map(district => (
+                            <li key={district.id}>
+                                <Link href={districtUrl(district)} className={cn(textLink, touchTarget)}>
+                                    {district.name}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <EmptyNote>No Districts yet.</EmptyNote>
                 )}
             </Section>
             <StatusHistory {...history} entries={resort.status_history} action={change_status_history.url(route)} />

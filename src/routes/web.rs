@@ -10,9 +10,9 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, browse, contributors, destinations, dev_components, home, hotels,
-    manufacturers, moderation, not_found, onboarding, operators, parks, passkeys, resorts, review,
-    ride_models, rides, settings, shows,
+    accounts, api::health, browse, contributors, destinations, dev_components, districts, home,
+    hotels, manufacturers, moderation, not_found, onboarding, operators, parks, passkeys, resorts,
+    review, ride_models, rides, settings, shows,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -114,6 +114,7 @@ fn onboarded_routes(route: &mut Router) {
     route.get("/destinations", destinations::index);
     route.get("/resorts/{resort}", resorts::show);
     route.get("/hotels/{hotel}", hotels::show);
+    route.get("/districts/{district}", districts::show);
     route
         .without_middleware::<TrimStrings>()
         .without_middleware::<ConvertEmptyStringsToNull>()
@@ -125,6 +126,8 @@ fn onboarded_routes(route: &mut Router) {
             route.post("/resorts/{resort}/name", resorts::change_name);
             route.post("/resorts/{resort}/hotels", hotels::store);
             route.post("/hotels/{hotel}/name", hotels::change_name);
+            route.post("/resorts/{resort}/districts", districts::store);
+            route.post("/districts/{district}/name", districts::change_name);
         });
     route
         .middleware(parks::require_park_contributor)
@@ -136,6 +139,16 @@ fn onboarded_routes(route: &mut Router) {
             route.post(
                 "/hotels/{hotel}/status-history",
                 hotels::change_status_history,
+            );
+            route.get("/resorts/{resort}/districts/new", districts::new_district);
+            route.post("/districts/{district}/status", districts::change_status);
+            route.post(
+                "/districts/{district}/name-history",
+                districts::change_name_history,
+            );
+            route.post(
+                "/districts/{district}/status-history",
+                districts::change_status_history,
             );
             route.post("/resorts/{resort}/country", resorts::change_country);
             route.post("/resorts/{resort}/status", resorts::change_status);

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::PartialDate;
+use super::district::DistrictRevisionRecord;
 use super::event::EventRevisionRecord;
 use super::hotel::HotelRevisionRecord;
 use super::manufacturer::ManufacturerRevisionRecord;
@@ -34,6 +35,7 @@ pub enum RecordType {
     Park,
     Resort,
     Hotel,
+    District,
     Manufacturer,
     Ride,
     RideModel,
@@ -146,6 +148,7 @@ impl RecordType {
             Self::Park => &ParkRevisionRecord,
             Self::Resort => &ResortRevisionRecord,
             Self::Hotel => &HotelRevisionRecord,
+            Self::District => &DistrictRevisionRecord,
             Self::Manufacturer => &ManufacturerRevisionRecord,
             Self::Ride => &Records::<Ride>(PhantomData),
             Self::RideModel => &RideModelRevisionRecord,
