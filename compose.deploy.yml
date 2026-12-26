@@ -21,6 +21,10 @@ services:
             MAIL_PORT: ${MAIL_PORT:-1025}
             MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@thepadb.org}
             MAIL_FROM_NAME: PADB
+            # Unset or empty ones mean no sign-in and no TLS, as Mailpit needs.
+            MAIL_ENCRYPTION:
+            MAIL_USERNAME:
+            MAIL_PASSWORD:
             AWS_ACCESS_KEY_ID:
             AWS_SECRET_ACCESS_KEY:
             AWS_DEFAULT_REGION:

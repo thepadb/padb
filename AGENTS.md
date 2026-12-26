@@ -96,7 +96,12 @@ Never run `vp check` (ADR 0023). Without the Laravel CLI, `cargo run -- <command
   4. Put the service's deploy webhook in GitHub's `staging` environment as the secret `DOKPLOY_STAGING_WEBHOOK_URL`.
 
   To check sign-up mail there, set `SIGNUPS_OPEN=true` briefly, then set it back to `false`. A second app instance needs its own SSR container (ADR 0026); `migrate:isolated` keeps their migrations to one run (ADR 0017).
-* **Real email:** deploys send to Mailpit by default. To send real email, set `MAIL_HOST` and `MAIL_PORT` in the Dokploy service's environment to the mail server's, and redeploy. Keep `MAIL_FROM_ADDRESS` on `thepadb.org`, the domain its SPF and DKIM records cover. To go back to Mailpit, unset both and redeploy.
+* **Real email:** deploys send to Mailpit by default. The `MAIL_*` settings come from each Dokploy service's environment, never the repo, which is public. To send real email, set these to the mail server's values and redeploy:
+  * `MAIL_HOST` and `MAIL_PORT`. `MAIL_HOST` must be reachable from the app's container.
+  * `MAIL_ENCRYPTION`: `none` (the default), `starttls` or `tls`. The last two need a certificate the container trusts, valid for `MAIL_HOST`. Use `none` only when the connection never leaves the host.
+  * `MAIL_USERNAME` and `MAIL_PASSWORD`, only if the server needs them. Set both or neither, and never with `none`: the app refuses to send.
+
+  Keep `MAIL_FROM_ADDRESS` on `thepadb.org`, the domain the SPF and DKIM records cover. To go back to Mailpit, unset them all and redeploy.
 * **Each environment's settings** are its own: `PASSKEY_RP_ID` is its exact host (`staging.thepadb.org`, `thepadb.org`), set once, since changing it strands every passkey already made (ADR 0013).
 * **Production setup:** provision a separate Dokploy Compose service using the same path and setup as staging, but on `main`. `.env.deploy.example` holds production's values; give the service a separate key, database and credentials. `APP_PORT` and `DEPLOY_MAILPIT_PORT` must differ from staging's when both run on one host. Attach `thepadb.org` to the app service and configure HTTPS. In GitHub's `production` environment, allow only `v*` tags (the release runs on the tag), require a reviewer and set the service's webhook as that environment's `DOKPLOY_PRODUCTION_WEBHOOK_URL` secret. Its own name keeps a missing secret from falling back to staging's webhook, whose service also tracks `main`.
 * **Dumps (staging and production, ADR 0011):**

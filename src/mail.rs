@@ -90,3 +90,47 @@ impl Transport for SmtpTransport {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn accepts(encryption: &str, username: Option<&str>, password: Option<&str>) -> bool {
+        SmtpTransport::new(&SmtpConfig {
+            host: "mail.example.com".into(),
+            port: 587,
+            username: username.map(Into::into),
+            password: password.map(Into::into),
+            encryption: encryption.into(),
+        })
+        .is_ok()
+    }
+
+    #[test]
+    fn credentials_need_both_settings_and_tls() {
+        for encryption in ["none", "starttls", "tls"] {
+            assert!(accepts(encryption, None, None));
+            assert!(!accepts(encryption, Some("user"), None));
+            assert!(!accepts(encryption, None, Some("secret")));
+        }
+        assert!(accepts("starttls", Some("user"), Some("secret")));
+        assert!(accepts("tls", Some("user"), Some("secret")));
+        assert!(!accepts("none", Some("user"), Some("secret")));
+        assert!(!accepts("ssl", None, None));
+    }
+
+    // Compose passes a setting left blank in the deploy's environment as an empty value.
+    #[laravel::test]
+    async fn blank_settings_send_without_credentials_or_tls() {
+        let app = crate::testing::configure()
+            .with_envs([
+                ("MAIL_ENCRYPTION", ""),
+                ("MAIL_USERNAME", ""),
+                ("MAIL_PASSWORD", ""),
+            ])
+            .create();
+        let config = app.config().section::<SmtpConfig>();
+        assert_eq!(config.encryption, "none");
+        assert_eq!((&config.username, &config.password), (&None, &None));
+    }
+}
