@@ -208,17 +208,18 @@ const TreePages = createContext<TreePages | null>(null);
 export function BrowseTreePages({ codes, children }: { codes: Array<string> | null; children: React.ReactNode }) {
     const viewed = useViewedRecords();
     const code = viewed.code;
-    const activeId = viewed.child?.record.id ?? viewed.park?.id ?? viewed.currentResort?.id;
+    const parkId = viewed.park?.id;
+    const activeId = viewed.child?.record.id ?? parkId ?? viewed.currentResort?.id;
     const destinationId = viewed.destination?.id;
     const firstPage = viewed.firstPage ?? undefined;
-    const [active, setActive] = useState({ id: activeId, code, destinationId });
+    const [active, setActive] = useState({ id: activeId, code, destinationId, parkId });
     const [pages, setPages] = useState<TreePages['pages']>(() =>
         code ? { [code]: { open: true, page: firstPage } } : {},
     );
     if (activeId !== active.id || code !== active.code || destinationId !== active.destinationId) {
-        setActive({ id: activeId, code, destinationId });
+        setActive({ id: activeId, code, destinationId, parkId });
         if (code) {
-            const parkId = viewed.park?.id;
+            const moved = parkId && parkId === active.parkId && destinationId !== active.destinationId;
             const nextPages: TreePages['pages'] = { ...pages };
             for (const [otherCode, entry] of Object.entries(nextPages)) {
                 if (!entry?.page) continue;
@@ -232,7 +233,11 @@ export function BrowseTreePages({ codes, children }: { codes: Array<string> | nu
                 }
             }
             const country = nextPages[code];
-            nextPages[code] = { ...country, open: true, page: country?.page ?? firstPage };
+            nextPages[code] = {
+                ...country,
+                open: true,
+                page: moved && firstPage ? firstPage : (country?.page ?? firstPage),
+            };
             setPages(nextPages);
         }
     }
@@ -411,8 +416,17 @@ function ResortRow({
         if (currentId) setOpen(true);
     }
     const firstPage = viewed?.resortParks;
-    const { items, hasMore, loading, failed, announcement, load } = usePages<TreePark>({
+    const currentPark = viewed?.park;
+    const {
+        items: parks,
+        hasMore,
+        loading,
+        failed,
+        announcement,
+        load,
+    } = usePages<TreePark>({
         firstPage: firstPage && { items: firstPage.parks, next: firstPage.next },
+        excludeId: activePark?.id === currentPark?.id ? undefined : activePark?.id,
         fetchPage: async after => {
             const page = await fetchPage<BrowseParkPage>(
                 browseResortParks.url({ resort: resort.id }, { query: { after } }),
@@ -422,8 +436,6 @@ function ResortRow({
         announce: count => `${count} more ${count === 1 ? 'Park' : 'Parks'} loaded.`,
         focusable: ':scope > li > div > a',
     });
-    const currentPark = viewed?.park;
-    const parks = items.filter(park => park.id !== activePark?.id || park.id === currentPark?.id);
     const pinned = currentPark && !parks.some(park => park.id === currentPark.id);
     const label = `Parks at ${resort.name}`;
     const row = (park: TreePark) => (
@@ -448,7 +460,7 @@ function ResortRow({
                         aria-controls={branch}
                         onClick={() => {
                             setOpen(!open);
-                            if (!open && hasMore && !items.length && !failed) void load(null);
+                            if (!open && hasMore && !parks.length && !failed) void load(null);
                         }}
                     >
                         <ChevronRightIcon aria-hidden="true" className="group-aria-expanded:rotate-90" />
@@ -490,7 +502,7 @@ function ResortRow({
                         className="mt-1 justify-start px-2 font-normal text-primary"
                     >
                         {loading && <LoaderIcon aria-hidden="true" className="size-3.5 animate-spin" />}
-                        {failed ? 'Try again' : loading && !items.length ? 'Loading Parks' : 'Load more'}
+                        {failed ? 'Try again' : loading && !parks.length ? 'Loading Parks' : 'Load more'}
                     </Button>
                 )}
             </div>

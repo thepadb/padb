@@ -123,6 +123,45 @@ test('a Resort lists its Parks, and a Contributor can link and clear the Resort 
     await expect(section(page, 'Parks').getByText('No Parks yet.')).toBeVisible();
 });
 
+for (const move of [false, true]) {
+    test(`keeps a ${move ? 'moved' : 'detached'} Park in the right browse branch after navigating away`, async ({
+        page,
+    }) => {
+        await setUniqueClientIp(page);
+        await signInContributor(page, 'trusted_contributor');
+        const suffix = crypto.randomUUID().slice(0, 8);
+        const former = `Former Resort ${suffix}`;
+        const destination = move ? `New Resort ${suffix}` : 'No Resort';
+        if (move) await createResort(page, destination);
+        await createResort(page, former);
+        const park = await addPark({ name: `Tree Member ${suffix}`, country: 'NO' });
+        await page.goto(parkUrl(park));
+        await changeParkResort(page, former);
+
+        await page.goto('/');
+        const browse = page.getByRole('navigation', { name: 'Browse' });
+        await browse.getByRole('button', { name: 'Norway' }).click();
+        await browse.getByRole('button', { name: `Parks at ${former}` }).click();
+        const oldBranch = browse.getByRole('list', { name: `Parks at ${former}` });
+        const oldPark = oldBranch.getByRole('link', { name: park.name });
+        await oldPark.click();
+        await changeParkResort(page, destination);
+        await expect(oldPark).toHaveCount(0);
+
+        await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Destinations' }).click();
+        await expect(heading(page)).toHaveText('Destinations');
+        const newBranch = browse.getByRole('list', {
+            name: move ? `Parks at ${destination}` : 'Destinations in Norway',
+        });
+        await expect
+            .poll(async () => ({
+                former: await oldPark.count(),
+                current: await newBranch.locator(':scope > li > div > a').filter({ hasText: park.name }).count(),
+            }))
+            .toEqual({ former: 0, current: 1 });
+    });
+}
+
 test('a removed Resort renders a 410 sheet with public Revisions', async ({ page }) => {
     await setUniqueClientIp(page);
     const { username } = await signInContributor(page, 'admin');
