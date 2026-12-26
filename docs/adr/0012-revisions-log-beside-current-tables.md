@@ -2,7 +2,7 @@
 
 Each record type has ordinary tables holding only its current, accepted state (`parks`, `areas`, `park_names`...), so reads, filters and constraints are plain SQL. Every save also writes one row to a single `revisions` table in the same transaction: one save of one record, including its Areas, with creation as the first Revision. We rejected event sourcing (Revisions as the only truth, tables rebuilt by replay) because every read model, migration and fix would have to replay history, and we rejected snapshot tables per record type because every schema change would be made twice.
 
-`revisions.changes` is JSONB holding only the fields that changed, each as `{ "from": ..., "to": ... }`; list fields hold `added`, `removed` and `changed` by ID. It is typed in Rust (one serde struct per record type, read through the model's `Json<T>` column, ADR 0024), never free-form, and carries a `schema_version` so old Revisions still decode after fields are renamed.
+`revisions.changes` is JSONB holding only the fields that changed, each as `{ "from": ..., "to": ... }`; list fields hold `added`, `removed` and `changed` by ID. Each record type writes its own serde struct and decodes the model's JSON object according to its `schema_version`, so old Revisions still decode after fields are renamed (ADR 0024). The public view exposes only metadata, including the proposed `name` of an Accepted Revision when that field was applied.
 
 ## Saving lists
 

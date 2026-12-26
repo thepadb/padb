@@ -17,7 +17,7 @@ use crate::http::handlers::not_found;
 use crate::http::resources::park::load_current_park_resource;
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_parks, list_revisions,
-    park_removed_at,
+    record_removed_at,
 };
 use crate::models::moderation::BANNED;
 use crate::models::{
@@ -169,18 +169,28 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
         None
     };
     let Some((park, version)) = current else {
-        if let Some(removed_at) = park_removed_at(id).await? {
+        if let Some(removed_at) = record_removed_at(RecordType::Park, id).await? {
             head::merge(Head::new().title("Park removed"));
             return Ok(typegen::render(ParkRemovedProps {
                 id: id.to_string(),
                 removed_at,
-                revisions: list_revisions(RevisionScope::Park(id), None, DEFAULT_LIMIT).await?,
+                revisions: list_revisions(
+                    RevisionScope::Record(RecordType::Park, id),
+                    None,
+                    DEFAULT_LIMIT,
+                )
+                .await?,
             })
             .with_status(410));
         }
         return Ok(not_found::show().await);
     };
-    let revisions = list_revisions(RevisionScope::Park(id), None, DEFAULT_LIMIT).await?;
+    let revisions = list_revisions(
+        RevisionScope::Record(RecordType::Park, id),
+        None,
+        DEFAULT_LIMIT,
+    )
+    .await?;
     let pending_revisions = if let Some(user) = auth.user().await? {
         Revision::query()
             .filter(Revision::record_type.eq(RecordType::Park))
