@@ -46,6 +46,7 @@ test('a Moderator removes a District and its old URL returns 410', async ({ page
     expect(response?.status()).toBe(410);
     await expect(heading(page)).toHaveText('District removed');
     await expect(section(page, 'Revisions').getByText('Duplicate District', { exact: false })).toBeVisible();
+    await expect(section(page, 'Revisions').getByRole('listitem')).toContainText(/rejected/i);
     await expectShell(page);
     await page.emulateMedia({ colorScheme: 'light' });
     await expectAccessible(page);
@@ -107,5 +108,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(heading(page)).toHaveText(renamed);
         await expect(section(page, 'Name History').getByRole('cell', { name, exact: true })).toBeVisible();
         await expect(section(page, 'Revisions').getByRole('listitem')).toHaveCount(2);
+        await expect(section(page, 'Revisions').getByRole('listitem')).toHaveText([
+            /Saved .*accepted/i,
+            /Saved .*accepted/i,
+        ]);
+        await expectAccessible(page);
     });
 }
