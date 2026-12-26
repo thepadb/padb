@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 
 use crate::http::handlers::not_found;
 use crate::http::resources::park::load_current_park_resource;
+use crate::http::resources::ride::{RideSummaryResource, list_park_rides};
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_parks, list_revisions,
     record_removed_at,
@@ -51,6 +52,7 @@ pub struct ParksIndexProps {
 #[page("Parks/Show")]
 pub struct ParkShowProps {
     pub park: ParkResource,
+    pub rides: Vec<RideSummaryResource>,
     pub version: String,
     pub revisions: RevisionPage,
     pub pending_revisions: u64,
@@ -134,7 +136,7 @@ pub struct ChangeStatusHistory {
 }
 
 /// Extracts the UUIDv7 from `<uuid>` or `<uuid>-<slug>`.
-fn parse_park_id(param: &str) -> Option<Uuid> {
+pub(super) fn parse_park_id(param: &str) -> Option<Uuid> {
     let prefix = if param.len() == 36 {
         param
     } else if param.len() > 36 && param.as_bytes().get(36) == Some(&b'-') {
@@ -202,9 +204,11 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     } else {
         0
     };
+    let rides = list_park_rides(id).await?;
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
         park,
+        rides,
         version,
         revisions,
         pending_revisions,
@@ -499,7 +503,7 @@ struct StatusDraft {
     began: Option<Value>,
 }
 
-fn status_entries(value: Value) -> Result<Vec<StatusHistoryEntry>, InvalidInput> {
+pub(super) fn status_entries(value: Value) -> Result<Vec<StatusHistoryEntry>, InvalidInput> {
     let Value::Array(rows) = value else {
         return Err(InvalidInput::new().with("status", "Send a list of Status History entries."));
     };

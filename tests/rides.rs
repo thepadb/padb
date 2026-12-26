@@ -1,0 +1,563 @@
+use app::models::{
+    Area, CURRENT_TERMS_VERSION, Park, RecordType, Revision, RevisionState, Ride, Role, User,
+};
+use laravel::hash::Password;
+use laravel::model::create;
+use laravel::str::uuid7;
+use laravel::testing::prelude::*;
+use serde_json::{Value, json};
+
+async fn contributor(username: &str, role: Role, passed: bool) -> laravel::Result<User> {
+    create!(User {
+        public_id: uuid7(),
+        name: "",
+        email: format!("{username}@example.com"),
+        username,
+        password: Password::from("a long test password"),
+        role,
+        review_passed_at: passed.then(laravel::now),
+        email_verified_at: laravel::now(),
+        terms_accepted_at: laravel::now(),
+        terms_version: CURRENT_TERMS_VERSION,
+    })
+    .await
+}
+
+async fn latest_revision(record_type: RecordType, author: &User) -> laravel::Result<Revision> {
+    Ok(Revision::query()
+        .filter(Revision::record_type.eq(record_type))
+        .filter(Revision::contributor_id.eq(author.id))
+        .order_by(Revision::id.desc())
+        .first()
+        .await?
+        .expect("a Revision"))
+}
+
+fn assert_field_error(session_errors: Option<&Value>, body: Option<Value>, field: &str) -> String {
+    let bag = session_errors
+        .and_then(|value| value.get("default").or(Some(value)))
+        .and_then(Value::as_object)
+        .or_else(|| {
+            body.as_ref()
+                .and_then(|value| value.get("errors"))
+                .and_then(Value::as_object)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "expected validation errors for {field}, session={session_errors:?}, body={body:?}"
+            )
+        });
+    match bag.get(field) {
+        Some(Value::String(message)) => message.clone(),
+        Some(Value::Array(items)) => items
+            .first()
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("expected string error on {field}, got {bag:?}"))
+            .to_owned(),
+        _ => panic!("expected error on {field}, got {bag:?}"),
+    }
+}
+
+async fn create_park(
+    app: &Application,
+    author: &User,
+    name: &str,
+    areas: &[&str],
+) -> laravel::Result<(Revision, Vec<Area>)> {
+    let payload = if areas.is_empty() {
+        json!({ "name": name, "country": "GB" })
+    } else {
+        json!({
+            "name": name,
+            "country": "GB",
+            "areas": areas.iter().map(|area| json!({ "name": area })).collect::<Vec<_>>(),
+        })
+    };
+    app.post("/parks")
+        .acting_as(author)
+        .json(&payload)
+        .await
+        .assert_status(302);
+    let revision = latest_revision(RecordType::Park, author).await?;
+    let saved_areas = Area::query()
+        .filter(Area::park_id.eq(revision.record_id))
+        .order_by(Area::name)
+        .get()
+        .await?;
+    Ok((revision, saved_areas))
+}
+
+async fn create_ride(
+    app: &Application,
+    author: &User,
+    payload: Value,
+) -> laravel::Result<Revision> {
+    app.post("/rides")
+        .acting_as(author)
+        .json(&payload)
+        .await
+        .assert_status(302);
+    latest_revision(RecordType::Ride, author).await
+}
+
+#[laravel::test]
+async fn trusted_contributor_creates_and_edits_ride_live(app: Application) -> laravel::Result<()> {
+    let author = contributor("trusted_ride", Role::Contributor, true).await?;
+    let (park_rev, areas) = create_park(
+        &app,
+        &author,
+        "Alton Towers",
+        &["Forbidden Valley", "X-Sector"],
+    )
+    .await?;
+    let park_id = park_rev.record_id;
+    let forbidden_valley = areas
+        .iter()
+        .find(|area| area.name == "Forbidden Valley")
+        .unwrap();
+    let x_sector = areas.iter().find(|area| area.name == "X-Sector").unwrap();
+
+    // Create a Ride with Area, Category, heights and Status.
+    let creation = create_ride(
+        &app,
+        &author,
+        json!({
+            "park": park_id.to_string(),
+            "area": forbidden_valley.id.to_string(),
+            "name": "Nemesis",
+            "category": "coaster",
+            "min_height_cm": 140,
+            "max_height_cm": 195,
+            "status": "operating",
+            "began": "1994-03-19",
+        }),
+    )
+    .await?;
+    assert_eq!(creation.state, RevisionState::Accepted);
+    let ride_id = creation.record_id;
+
+    // Public API returns the Ride with all fields.
+    let api = app.get(format!("/api/v1/rides/{ride_id}")).await.json();
+    assert_eq!(api["id"], ride_id.to_string());
+    assert_eq!(api["name"], "Nemesis");
+    assert_eq!(api["park"]["id"], park_id.to_string());
+    assert_eq!(api["park"]["name"], "Alton Towers");
+    assert_eq!(api["area"]["id"], forbidden_valley.id.to_string());
+    assert_eq!(api["area"]["name"], "Forbidden Valley");
+    assert_eq!(api["category"], "coaster");
+    assert_eq!(api["min_height_cm"], 140);
+    assert_eq!(api["max_height_cm"], 195);
+    assert_eq!(api["status_history"][0]["status"], "operating");
+    assert_eq!(api["status_history"][0]["began"], "1994-03-19");
+    assert_eq!(api["name_history"][0]["name"], "Nemesis");
+
+    // Rename the Ride.
+    app.post(format!("/rides/{ride_id}/name"))
+        .acting_as(&author)
+        .form([
+            ("name", "Nemesis Reborn"),
+            ("operation", "rename"),
+            ("first_used", "2024-03-16"),
+            ("version", "0"),
+        ])
+        .await
+        .assert_redirect_to(format!("/rides/{ride_id}"));
+
+    // Update details (move to another Area of the same Park and change heights).
+    app.post(format!("/rides/{ride_id}/details"))
+        .acting_as(&author)
+        .json(json!({
+            "area": x_sector.id.to_string(),
+            "min_height_cm": 135,
+            "max_height_cm": null,
+            "version": "1",
+        }))
+        .await
+        .assert_redirect_to(format!("/rides/{ride_id}"));
+
+    // Add a Status entry.
+    app.post(format!("/rides/{ride_id}/status"))
+        .acting_as(&author)
+        .json(json!({
+            "status": "refurbishing",
+            "began": "2025-11",
+            "operation": "add",
+            "version": "2",
+        }))
+        .await
+        .assert_redirect_to(format!("/rides/{ride_id}"));
+
+    let updated = app.get(format!("/api/v1/rides/{ride_id}")).await.json();
+    assert_eq!(updated["name"], "Nemesis Reborn");
+    assert_eq!(updated["name_history"].as_array().unwrap().len(), 2);
+    assert_eq!(updated["area"]["id"], x_sector.id.to_string());
+    assert_eq!(updated["min_height_cm"], 135);
+    assert!(updated["max_height_cm"].is_null());
+    assert_eq!(updated["status_history"].as_array().unwrap().len(), 2);
+    assert_eq!(updated["status_history"][1]["status"], "refurbishing");
+
+    // Revisions API lists all 4 Revisions.
+    let revisions = app
+        .get(format!("/api/v1/rides/{ride_id}/revisions"))
+        .await
+        .json();
+    assert_eq!(revisions["revisions"].as_array().unwrap().len(), 4);
+
+    // Park sheet Inertia props include the Ride with its Area.
+    let park_page = app.get(format!("/parks/{park_id}")).await;
+    park_page
+        .assert_ok()
+        .assert_inertia()
+        .has_count("rides", 1)
+        .equals("rides.0.name", "Nemesis Reborn")
+        .equals("rides.0.area_id", x_sector.id.to_string());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn contributor_in_review_creates_pending_ride_and_reviewer_accepts(
+    app: Application,
+) -> laravel::Result<()> {
+    let trusted = contributor("park_owner", Role::Contributor, true).await?;
+    let newcomer = contributor("ride_newcomer", Role::Contributor, false).await?;
+    let reviewer = contributor("ride_reviewer", Role::Moderator, true).await?;
+    let (park_rev, _) = create_park(&app, &trusted, "Thorpe Park", &[]).await?;
+    let park_id = park_rev.record_id;
+
+    let response = app
+        .post("/rides")
+        .acting_as(&newcomer)
+        .json(json!({
+            "park": park_id.to_string(),
+            "name": "Hyperia",
+            "category": "coaster",
+            "min_height_cm": 130,
+        }))
+        .await;
+    response.assert_redirect_to("/settings?created=ride#your-revisions");
+
+    let pending = latest_revision(RecordType::Ride, &newcomer).await?;
+    assert_eq!(pending.state, RevisionState::Pending);
+    assert!(Ride::find(pending.record_id).await?.is_none());
+    app.get(format!("/api/v1/rides/{}", pending.record_id))
+        .await
+        .assert_status(404);
+
+    // Reviewer Accepts the Pending Ride.
+    app.post(format!("/revisions/{}/accept", pending.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review");
+
+    let ride = Ride::find(pending.record_id)
+        .await?
+        .expect("Ride is live after Accept");
+    assert_eq!(ride.name, "Hyperia");
+    assert_eq!(ride.min_height_cm, Some(130));
+    app.get(format!("/api/v1/rides/{}", ride.id))
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_park_or_category_and_invalid_park_or_area_are_refused(
+    app: Application,
+) -> laravel::Result<()> {
+    let trusted = contributor("validator_user", Role::Contributor, true).await?;
+    let newcomer = contributor("pending_park_author", Role::Contributor, false).await?;
+    let reviewer = contributor("validator_reviewer", Role::Moderator, true).await?;
+
+    let (park_a, areas_a) = create_park(&app, &trusted, "Park A", &["Area A"]).await?;
+    let (park_b, areas_b) = create_park(&app, &trusted, "Park B", &["Area B"]).await?;
+    let (pending_park, _) = create_park(&app, &newcomer, "Pending Park", &[]).await?;
+    let (removed_park, _) = create_park(&app, &trusted, "Removed Park", &[]).await?;
+    app.post(format!("/revisions/{}/reject", removed_park.id))
+        .acting_as(&reviewer)
+        .form([("reason", "duplicate")])
+        .await
+        .assert_redirect_to("/review?tab=recent");
+
+    // Area from another Park is refused on create.
+    let wrong_area = app
+        .post("/rides")
+        .acting_as(&trusted)
+        .json(json!({
+            "park": park_a.record_id.to_string(),
+            "area": areas_b[0].id.to_string(),
+            "name": "Wrong Area Ride",
+            "category": "flat",
+        }))
+        .await;
+    assert_field_error(
+        wrong_area.session("errors"),
+        Some(wrong_area.json()),
+        "area",
+    );
+
+    // Unknown Park, Pending Park and Removed Park are refused on create.
+    for bad_park in [uuid7(), pending_park.record_id, removed_park.record_id] {
+        let resp = app
+            .post("/rides")
+            .acting_as(&trusted)
+            .json(json!({
+                "park": bad_park.to_string(),
+                "name": "Bad Park Ride",
+                "category": "dark",
+            }))
+            .await;
+        assert_field_error(resp.session("errors"), Some(resp.json()), "park");
+    }
+
+    // Inverted height range is refused.
+    let bad_height = app
+        .post("/rides")
+        .acting_as(&trusted)
+        .json(json!({
+            "park": park_a.record_id.to_string(),
+            "name": "Inverted Heights",
+            "category": "water",
+            "min_height_cm": 150,
+            "max_height_cm": 120,
+        }))
+        .await;
+    assert_field_error(
+        bad_height.session("errors"),
+        Some(bad_height.json()),
+        "max_height_cm",
+    );
+
+    // Create a valid Ride.
+    let ride_rev = create_ride(
+        &app,
+        &trusted,
+        json!({
+            "park": park_a.record_id.to_string(),
+            "area": areas_a[0].id.to_string(),
+            "name": "Immutable Ride",
+            "category": "coaster",
+        }),
+    )
+    .await?;
+    let ride_id = ride_rev.record_id;
+
+    // Changing Park is refused with a validation error on `park`.
+    let move_park = app
+        .post(format!("/rides/{ride_id}/details"))
+        .acting_as(&trusted)
+        .json(json!({
+            "park": park_b.record_id.to_string(),
+            "version": "0",
+        }))
+        .await;
+    assert_field_error(move_park.session("errors"), Some(move_park.json()), "park");
+
+    // Changing Category is refused with a validation error on `category`.
+    let change_cat = app
+        .post(format!("/rides/{ride_id}/details"))
+        .acting_as(&trusted)
+        .json(json!({
+            "category": "flat",
+            "version": "0",
+        }))
+        .await;
+    assert_field_error(
+        change_cat.session("errors"),
+        Some(change_cat.json()),
+        "category",
+    );
+
+    // Setting an Area from another Park on edit is refused on `area`.
+    let wrong_edit_area = app
+        .post(format!("/rides/{ride_id}/details"))
+        .acting_as(&trusted)
+        .json(json!({
+            "area": areas_b[0].id.to_string(),
+            "version": "0",
+        }))
+        .await;
+    assert_field_error(
+        wrong_edit_area.session("errors"),
+        Some(wrong_edit_area.json()),
+        "area",
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejecting_park_with_rides_is_refused_with_ride_names_and_leaves_data_intact(
+    app: Application,
+) -> laravel::Result<()> {
+    let trusted = contributor("park_guard_author", Role::Contributor, true).await?;
+    let reviewer = contributor("park_guard_reviewer", Role::Moderator, true).await?;
+    let (park_rev, _) = create_park(&app, &trusted, "Guard Park", &[]).await?;
+    let park_id = park_rev.record_id;
+
+    let ride_a = create_ride(
+        &app,
+        &trusted,
+        json!({ "park": park_id.to_string(), "name": "Alpha Coaster", "category": "coaster" }),
+    )
+    .await?;
+    let ride_b = create_ride(
+        &app,
+        &trusted,
+        json!({ "park": park_id.to_string(), "name": "Beta Flume", "category": "water" }),
+    )
+    .await?;
+
+    // Rejecting the Park's accepted creation fails and names the Rides.
+    let response = app
+        .post(format!("/revisions/{}/reject", park_rev.id))
+        .acting_as(&reviewer)
+        .form([("reason", "not a real park")])
+        .await;
+    let message = assert_field_error(response.session("errors"), None, "revision");
+    assert!(
+        message.contains("Alpha Coaster") && message.contains("Beta Flume"),
+        "expected Ride names in refusal message, got: {message}"
+    );
+
+    // Park and Rides are completely untouched.
+    assert!(Park::find(park_id).await?.is_some());
+    assert!(Ride::find(ride_a.record_id).await?.is_some());
+    assert!(Ride::find(ride_b.record_id).await?.is_some());
+    assert_eq!(
+        Revision::find(park_rev.id).await?.unwrap().state,
+        RevisionState::Accepted
+    );
+
+    // Removing both Rides first returns 410 for them, then allows removing the Park.
+    for ride in [&ride_a, &ride_b] {
+        app.post(format!("/revisions/{}/reject", ride.id))
+            .acting_as(&reviewer)
+            .form([("reason", "removed")])
+            .await
+            .assert_redirect_to("/review?tab=recent");
+        app.get(format!("/api/v1/rides/{}", ride.record_id))
+            .await
+            .assert_status(410);
+        app.get(format!("/rides/{}", ride.record_id))
+            .await
+            .assert_status(410);
+    }
+
+    app.post(format!("/revisions/{}/reject", park_rev.id))
+        .acting_as(&reviewer)
+        .form([("reason", "now empty")])
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    assert!(Park::find(park_id).await?.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn admin_delete_ride_command_erases_revisions(app: Application) -> laravel::Result<()> {
+    let trusted = contributor("delete_ride_author", Role::Contributor, true).await?;
+    let _admin = contributor("delete_ride_admin", Role::Admin, true).await?;
+    let (park_rev, _) = create_park(&app, &trusted, "Delete Test Park", &[]).await?;
+    let ride_rev = create_ride(
+        &app,
+        &trusted,
+        json!({
+            "park": park_rev.record_id.to_string(),
+            "name": "Secret Ride",
+            "category": "dark",
+        }),
+    )
+    .await?;
+
+    let command = format!(
+        "delete-ride {} --as delete_ride_admin --reason copyright",
+        ride_rev.record_id
+    );
+    app.command(&command).await.assert_successful();
+
+    assert!(Ride::find(ride_rev.record_id).await?.is_none());
+    let erased = Revision::find(ride_rev.id).await?.unwrap();
+    assert!(erased.erased_at.is_some());
+    assert!(erased.changes.0.is_empty());
+    app.get(format!("/api/v1/rides/{}", ride_rev.record_id))
+        .await
+        .assert_status(410);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rides_api_supports_cursor_paging_and_park_and_category_filters(
+    app: Application,
+) -> laravel::Result<()> {
+    let trusted = contributor("api_ride_author", Role::Contributor, true).await?;
+    let (park_1, _) = create_park(&app, &trusted, "API Park One", &[]).await?;
+    let (park_2, _) = create_park(&app, &trusted, "API Park Two", &[]).await?;
+
+    let r1 = create_ride(
+        &app,
+        &trusted,
+        json!({ "park": park_1.record_id.to_string(), "name": "Coaster 1", "category": "coaster" }),
+    )
+    .await?;
+    let r2 = create_ride(
+        &app,
+        &trusted,
+        json!({ "park": park_1.record_id.to_string(), "name": "Flume 1", "category": "water" }),
+    )
+    .await?;
+    let r3 = create_ride(
+        &app,
+        &trusted,
+        json!({ "park": park_2.record_id.to_string(), "name": "Train 1", "category": "transport" }),
+    )
+    .await?;
+
+    // Cursor paging with limit=2.
+    let page1 = app.get("/api/v1/rides?limit=2").await.json();
+    assert_eq!(page1["rides"].as_array().unwrap().len(), 2);
+    let next = page1["next"].as_str().expect("next cursor");
+    let page2 = app
+        .get(format!("/api/v1/rides?limit=2&after={next}"))
+        .await
+        .json();
+    assert_eq!(page2["rides"].as_array().unwrap().len(), 1);
+    assert!(page2["next"].is_null());
+
+    // Filter by park.
+    let by_park = app
+        .get(format!("/api/v1/rides?park={}", park_1.record_id))
+        .await
+        .json();
+    let park_ids: Vec<&str> = by_park["rides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ride| ride["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        park_ids,
+        vec![r1.record_id.to_string(), r2.record_id.to_string()]
+    );
+
+    // Filter by category.
+    let by_category = app.get("/api/v1/rides?category=transport").await.json();
+    assert_eq!(by_category["rides"].as_array().unwrap().len(), 1);
+    assert_eq!(by_category["rides"][0]["id"], r3.record_id.to_string());
+
+    // Invalid filters and IDs return 400; unknown Ride returns 404.
+    app.get("/api/v1/rides?park=not-a-uuid")
+        .await
+        .assert_status(400);
+    app.get("/api/v1/rides?category=spaceship")
+        .await
+        .assert_status(400);
+    app.get("/api/v1/rides/not-a-uuid").await.assert_status(400);
+    app.get(format!("/api/v1/rides/{}", uuid7()))
+        .await
+        .assert_status(404);
+
+    Ok(())
+}

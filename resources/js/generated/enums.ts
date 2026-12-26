@@ -3,6 +3,15 @@
  * Do not edit manually.
  */
 
+export type Category = 'coaster' | 'flat' | 'dark' | 'water' | 'transport'
+export const Category = {
+  Coaster: 'coaster',
+  Flat: 'flat',
+  Dark: 'dark',
+  Water: 'water',
+  Transport: 'transport',
+} as const satisfies Record<string, Category>
+
 export type ParkStatus = 'announced' | 'under_construction' | 'operating' | 'refurbishing' | 'sbno' | 'closed' | 'demolished' | 'relocated'
 export const ParkStatus = {
   Announced: 'announced',
@@ -15,10 +24,11 @@ export const ParkStatus = {
   Relocated: 'relocated',
 } as const satisfies Record<string, ParkStatus>
 
-export type RecordType = 'park' | 'manufacturer'
+export type RecordType = 'park' | 'manufacturer' | 'ride'
 export const RecordType = {
   Park: 'park',
   Manufacturer: 'manufacturer',
+  Ride: 'ride',
 } as const satisfies Record<string, RecordType>
 
 export type ReviewTab = 'pending' | 'recent' | 'rejected'
