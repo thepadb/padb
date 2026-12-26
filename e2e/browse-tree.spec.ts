@@ -10,10 +10,10 @@ const pageSize = 50;
 
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Browse' });
 const country = (scope: Locator) => scope.getByRole('button', { name: 'United Kingdom' });
-const parkList = (scope: Locator) => scope.getByRole('list', { name: 'Parks in United Kingdom' });
+const parkList = (scope: Locator) => scope.getByRole('list', { name: 'Destinations in United Kingdom' });
 const parkLinks = (page: Page) => parkList(tree(page)).getByRole('link');
 const highlighted = (page: Page) => tree(page).locator('[aria-current="page"]');
-const parksApi = (url: URL) => url.pathname === '/browse/parks';
+const destinationsApi = (url: URL) => url.pathname === '/browse/destinations';
 
 let beyond: ParkResource;
 let irishPark: ParkResource;
@@ -51,7 +51,7 @@ test('opens Countries by full name and lists only their Parks', async ({ page })
     ).toHaveText(['Ireland', 'United Kingdom']);
     await expect(ireland).toHaveAttribute('aria-expanded', 'false');
     await ireland.click();
-    const irishLinks = tree(page).getByRole('list', { name: 'Parks in Ireland' }).getByRole('link');
+    const irishLinks = tree(page).getByRole('list', { name: 'Destinations in Ireland' }).getByRole('link');
     await expect(irishLinks.filter({ hasText: irishPark.name })).toHaveCount(1);
     await expect(irishLinks.filter({ hasText: 'Tree Park 0' })).toHaveCount(0);
     await country(tree(page)).click();
@@ -103,28 +103,28 @@ test('keeps a Park beyond the loaded pages once as more load', async ({ page }) 
     await expect(tree(page).getByRole('link', { name: beyond.name })).toHaveAttribute('aria-current', 'page');
 });
 
-test('says when Parks could not be loaded, and tries again', async ({ browserErrors, page }) => {
+test('says when Destinations could not be loaded, and tries again', async ({ browserErrors, page }) => {
     await page.goto('/');
     await country(tree(page)).click();
     await expect(parkLinks(page)).toHaveCount(pageSize);
     // Deliberately aborted to exercise the retry.
-    await browserErrors.failRoute(page, parksApi, 'aborted');
+    await browserErrors.failRoute(page, destinationsApi, 'aborted');
     await tree(page).getByRole('button', { name: 'Load more' }).click();
-    await expect(tree(page).getByRole('status')).toHaveText('Parks could not be loaded.');
+    await expect(tree(page).getByRole('status')).toHaveText('Destinations could not be loaded.');
     await expect(parkLinks(page)).toHaveCount(pageSize);
     await expectAccessible(page);
-    await page.unroute(parksApi);
+    await page.unroute(destinationsApi);
     await tree(page).getByRole('button', { name: 'Try again' }).click();
     await expect(parkLinks(page)).not.toHaveCount(pageSize);
-    await expect(tree(page).getByRole('status')).toHaveText(/more Parks? loaded/);
+    await expect(tree(page).getByRole('status')).toHaveText(/more Destinations? loaded/);
 });
 
 test('can retry loading a Country for the first time', async ({ browserErrors, page }) => {
     await page.goto('/');
-    await browserErrors.failRoute(page, parksApi, 'aborted');
+    await browserErrors.failRoute(page, destinationsApi, 'aborted');
     await country(tree(page)).click();
-    await expect(tree(page).getByRole('status')).toHaveText('Parks could not be loaded.');
-    await page.unroute(parksApi);
+    await expect(tree(page).getByRole('status')).toHaveText('Destinations could not be loaded.');
+    await page.unroute(destinationsApi);
     await tree(page).getByRole('button', { name: 'Try again' }).click();
     await expect(parkLinks(page)).toHaveCount(pageSize);
 });

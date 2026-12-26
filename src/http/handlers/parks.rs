@@ -15,12 +15,13 @@ use serde_json::{Map, Value, json};
 
 use crate::http::handlers::not_found;
 use crate::http::handlers::operators::operator_choices;
+use crate::http::resources::destination::{BrowseContext, browse_park};
 use crate::http::resources::event::{EventSummaryResource, list_park_events};
 use crate::http::resources::meet_and_greet::{
     MeetAndGreetSummaryResource, list_park_meet_and_greets,
 };
 use crate::http::resources::operator::OperatorRefResource;
-use crate::http::resources::park::{BrowseParkPage, browse_parks, load_current_park_resource};
+use crate::http::resources::park::load_current_park_resource;
 use crate::http::resources::restaurant::{RestaurantSummaryResource, list_park_restaurants};
 use crate::http::resources::ride::{RideSummaryResource, list_park_rides};
 use crate::http::resources::shop::{ShopSummaryResource, list_park_shops};
@@ -65,7 +66,7 @@ pub struct ParkShowProps {
     pub park: ParkResource,
     pub resort: Option<ResortLink>,
     pub resorts: Vec<ResortLink>,
-    pub browse_parks: Option<BrowseParkPage>,
+    pub browse: Option<BrowseContext>,
     /// The Operators an Operator History may name, for someone who may edit it.
     pub operators: Vec<OperatorRefResource>,
     pub rides: Vec<RideSummaryResource>,
@@ -261,16 +262,13 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     let shops = list_park_shops(id).await?;
     let events = list_park_events(id).await?;
     let meet_and_greets = list_park_meet_and_greets(id).await?;
-    let browse_parks = browse_parks(Some(&park.country), None)
-        .await
-        .map_err(laravel::report)
-        .ok();
+    let browse = browse_park(id).await.map_err(laravel::report).ok();
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
         park,
         resort,
         resorts,
-        browse_parks,
+        browse,
         operators,
         rides,
         shows,

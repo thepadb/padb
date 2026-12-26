@@ -16,6 +16,36 @@ export type AreaResource = {
   name: string
 }
 
+export type BrowseContext = {
+  destinations: BrowseDestinationPage
+  park: BrowsePark | null
+  resort: ResortRefResource | null
+  resort_parks: BrowseParkPage | null
+}
+
+export type BrowseDestination = {
+  id: string
+  name: string
+  type: 'resort'
+} | {
+  id: string
+  name: string
+  country: string
+  has_rides: boolean
+  has_shows: boolean
+  has_meet_and_greets: boolean
+  has_walk_throughs: boolean
+  has_restaurants: boolean
+  has_shops: boolean
+  has_events: boolean
+  type: 'park'
+}
+
+export type BrowseDestinationPage = {
+  destinations: BrowseDestination[]
+  next: string | null
+}
+
 export type BrowseEventPage = {
   events: EventSummaryResource[]
   next: string | null
@@ -141,6 +171,39 @@ export type ContributorShowProps = {
   moderation: ModerationResource | null
 }
 
+export type DestinationResource = {
+  id: string
+  name: string
+  country: string
+  name_history: NameHistoryEntryResource[]
+  status_history: StatusHistoryEntryResource[]
+  parks: ParkResource[]
+  type: 'resort'
+} | {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name of the Park. */
+  name: string
+  /** Officially assigned ISO 3166-1 alpha-2 country code. */
+  country: string
+  /** The Resort this Park belongs to, or null for a standalone Park. */
+  resort: ResortRefResource | null
+  /** Status History in saved order. */
+  status_history: StatusHistoryEntryResource[]
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+  /** Areas belonging to the Park, by name. */
+  areas: AreaResource[]
+  /** Operator History in saved order; the last entry is the current Operator. */
+  operator_history: OperatorHistoryEntryResource[]
+  type: 'park'
+}
+
+export type DestinationsIndexProps = {
+  destinations: DestinationResource[]
+  next: string | null
+}
+
 export type EventNewProps = {
   park: RideParkResource
 }
@@ -174,8 +237,7 @@ export type EventShowProps = {
   version: string
   revisions: RevisionPage
   pending_revisions: number
-  browse_park: BrowsePark | null
-  browse_parks: BrowseParkPage | null
+  browse: BrowseContext | null
   browse_events: BrowseEventPage
   /** What the Occurrence editor picks members from. */
   park_members: ParkMemberResource[]
@@ -269,8 +331,7 @@ export type MeetAndGreetShowProps = {
   version: string
   revisions: RevisionPage
   pending_revisions: number
-  browse_park: BrowsePark | null
-  browse_parks: BrowseParkPage | null
+  browse: BrowseContext | null
   browse_meet_and_greets: BrowseMeetAndGreetPage
 }
 
@@ -428,7 +489,7 @@ export type ParkShowProps = {
   park: ParkResource
   resort: ResortLink | null
   resorts: ResortLink[]
-  browse_parks: BrowseParkPage | null
+  browse: BrowseContext | null
   /** The Operators an Operator History may name, for someone who may edit it. */
   operators: OperatorRefResource[]
   rides: RideSummaryResource[]
@@ -498,6 +559,7 @@ export type ResortResource = {
 export type ResortShowProps = {
   resort: ResortResource
   parks: ParkResource[]
+  browse: BrowseContext | null
   version: string
   revisions: RevisionPage
   pending_revisions: number
@@ -540,8 +602,7 @@ export type RestaurantShowProps = {
   version: string
   revisions: RevisionPage
   pending_revisions: number
-  browse_park: BrowsePark | null
-  browse_parks: BrowseParkPage | null
+  browse: BrowseContext | null
   browse_restaurants: BrowseRestaurantPage
 }
 
@@ -737,8 +798,7 @@ export type RideResource = {
 
 export type RideShowProps = {
   ride: RideResource
-  browse_park: BrowsePark | null
-  browse_parks: BrowseParkPage | null
+  browse: BrowseContext | null
   browse_rides: BrowseRidePage | null
   areas: AreaResource[]
   manufacturers: ManufacturerRefResource[]
@@ -828,8 +888,7 @@ export type ShopShowProps = {
   version: string
   revisions: RevisionPage
   pending_revisions: number
-  browse_park: BrowsePark | null
-  browse_parks: BrowseParkPage | null
+  browse: BrowseContext | null
   browse_shops: BrowseShopPage
 }
 
@@ -878,8 +937,7 @@ export type ShowShowProps = {
   version: string
   revisions: RevisionPage
   pending_revisions: number
-  browse_park: BrowsePark | null
-  browse_parks: BrowseParkPage | null
+  browse: BrowseContext | null
   browse_shows: BrowseShowPage
 }
 
@@ -960,8 +1018,7 @@ export type WalkThroughShowProps = {
   version: string
   revisions: RevisionPage
   pending_revisions: number
-  browse_park: BrowsePark | null
-  browse_parks: BrowseParkPage | null
+  browse: BrowseContext | null
   browse_walk_throughs: BrowseWalkThroughPage
 }
 

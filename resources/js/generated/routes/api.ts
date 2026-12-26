@@ -5,6 +5,7 @@
 
 export * as contributors from './api/contributors'
 export * as countries from './api/countries'
+export * as destinations from './api/destinations'
 export * as events from './api/events'
 export * as health from './api/health'
 export * as manufacturers from './api/manufacturers'

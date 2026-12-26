@@ -6,6 +6,19 @@
 import { buildUrl, type RouteDefinition, type RouteOptions, type RouteParameter } from '../runtime'
 
 /**
+ * `GET|HEAD /browse/destinations`
+ * @see app::http::handlers::browse::destinations
+ */
+export const destinations = Object.assign(
+  (options?: RouteOptions): RouteDefinition<'get'> => ({ url: destinations.url(options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/browse/destinations' } as const,
+    url: (options?: RouteOptions): string => buildUrl(destinations.definition, {}, options),
+    get: (options?: RouteOptions): RouteDefinition<'get'> => ({ url: destinations.url(options), method: 'get' }),
+  },
+)
+
+/**
  * `GET|HEAD /browse/parks/{park}/events`
  * @see app::http::handlers::browse::events
  */
@@ -32,15 +45,15 @@ export const meet_and_greets = Object.assign(
 )
 
 /**
- * `GET|HEAD /browse/parks`
- * @see app::http::handlers::browse::parks
+ * `GET|HEAD /browse/resorts/{resort}/parks`
+ * @see app::http::handlers::browse::resort_parks
  */
-export const parks = Object.assign(
-  (options?: RouteOptions): RouteDefinition<'get'> => ({ url: parks.url(options), method: 'get' }),
+export const resort_parks = Object.assign(
+  (args: { resort: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: resort_parks.url(args, options), method: 'get' }),
   {
-    definition: { methods: ['get', 'head'], url: '/browse/parks' } as const,
-    url: (options?: RouteOptions): string => buildUrl(parks.definition, {}, options),
-    get: (options?: RouteOptions): RouteDefinition<'get'> => ({ url: parks.url(options), method: 'get' }),
+    definition: { methods: ['get', 'head'], url: '/browse/resorts/{resort}/parks' } as const,
+    url: (args: { resort: RouteParameter }, options?: RouteOptions): string => buildUrl(resort_parks.definition, args, options),
+    get: (args: { resort: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: resort_parks.url(args, options), method: 'get' }),
   },
 )
 

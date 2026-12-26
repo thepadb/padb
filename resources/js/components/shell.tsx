@@ -26,6 +26,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { show as contributor } from '@/generated/routes/contributors';
+import { index as destinationsIndex } from '@/generated/routes/destinations';
 import { show as home } from '@/generated/routes/home';
 import { index as manufacturersIndex } from '@/generated/routes/manufacturers';
 import { index as operatorsIndex } from '@/generated/routes/operators';
@@ -74,6 +75,13 @@ export function Shell({ children }: { children: ReactNode }) {
                             <nav aria-label="Main" className="hidden gap-1 text-sm lg:flex">
                                 <Link href={parksIndex.url()} className={headerLink} aria-current={parks}>
                                     Parks
+                                </Link>
+                                <Link
+                                    href={destinationsIndex.url()}
+                                    className={headerLink}
+                                    aria-current={current(destinationsIndex.url())}
+                                >
+                                    Destinations
                                 </Link>
                                 <Link
                                     href={manufacturersIndex.url()}
@@ -265,6 +273,13 @@ function BottomNav({
                             </Dialog.Close>
                         </div>
                         <div className="min-h-0 flex-1 overflow-y-auto">
+                            <Link
+                                href={destinationsIndex.url()}
+                                className={cn(touchTarget, 'flex border-b px-4 text-sm font-medium text-primary')}
+                                onClick={() => setBrowsing(false)}
+                            >
+                                Destinations
+                            </Link>
                             <Link
                                 href={manufacturersIndex.url()}
                                 className={cn(touchTarget, 'flex border-b px-4 text-sm font-medium text-primary')}

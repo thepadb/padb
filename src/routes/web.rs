@@ -10,9 +10,9 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, browse, contributors, dev_components, home, manufacturers, moderation,
-    not_found, onboarding, operators, parks, passkeys, resorts, review, ride_models, rides,
-    settings, shows,
+    accounts, api::health, browse, contributors, destinations, dev_components, home, manufacturers,
+    moderation, not_found, onboarding, operators, parks, passkeys, resorts, review, ride_models,
+    rides, settings, shows,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -21,7 +21,8 @@ pub fn routes(route: &mut Router, development: bool) {
     route.middleware(require_onboarding).group(onboarded_routes);
     account_access_routes(route);
     route.get("/health", || async { health::show().await });
-    route.get("/browse/parks", browse::parks);
+    route.get("/browse/destinations", browse::destinations);
+    route.get("/browse/resorts/{resort}/parks", browse::resort_parks);
     route.get("/browse/parks/{park}/rides", browse::rides);
     route.get("/browse/parks/{park}/shows", browse::shows);
     route.get(
@@ -110,6 +111,7 @@ fn onboarded_routes(route: &mut Router) {
         )
         .middleware(parks::require_park_contributor);
     route.get("/parks/{park}", parks::show);
+    route.get("/destinations", destinations::index);
     route.get("/resorts/{resort}", resorts::show);
     route
         .without_middleware::<TrimStrings>()
