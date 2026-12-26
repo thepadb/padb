@@ -64,7 +64,12 @@ test('"Load more" appends the next page', async ({ page }) => {
     await country(tree(page)).click();
     await expect(parkLinks(page)).toHaveCount(pageSize);
     const first = await parkLinks(page).allTextContents();
+    const nextPage = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === '/browse/destinations' && url.searchParams.has('after');
+    });
     await tree(page).getByRole('button', { name: 'Load more' }).click();
+    expect((await nextPage).ok()).toBe(true);
     await expect(parkLinks(page)).not.toHaveCount(pageSize);
     const after = await parkLinks(page).allTextContents();
     expect(after.slice(0, pageSize)).toEqual(first);

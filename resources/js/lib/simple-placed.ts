@@ -3,11 +3,13 @@ import * as meet_and_greet from '@/generated/routes/meet_and_greets';
 import * as walk_through from '@/generated/routes/walk_throughs';
 import * as restaurant from '@/generated/routes/restaurants';
 import * as shop from '@/generated/routes/shops';
-import { revisions as showRevisions } from '@/generated/routes/api/shows';
-import { revisions as meet_and_greetRevisions } from '@/generated/routes/api/meet_and_greets';
-import { revisions as walk_throughRevisions } from '@/generated/routes/api/walk_throughs';
-import { revisions as restaurantRevisions } from '@/generated/routes/api/restaurants';
-import { revisions as shopRevisions } from '@/generated/routes/api/shops';
+import {
+    meet_and_greet_revisions as meet_and_greetRevisions,
+    restaurant_revisions as restaurantRevisions,
+    shop_revisions as shopRevisions,
+    show_revisions as showRevisions,
+    walk_through_revisions as walk_throughRevisions,
+} from '@/generated/routes/web_reads';
 
 export type SimplePlacedActions = {
     label: string;
