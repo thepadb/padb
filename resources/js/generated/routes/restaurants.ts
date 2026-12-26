@@ -71,6 +71,32 @@ export const change_status_history = Object.assign(
 )
 
 /**
+ * `GET|HEAD /districts/{district}/restaurants/new`
+ * @see app::http::handlers::restaurants::new_district_restaurant
+ */
+export const new_district_restaurant = Object.assign(
+  (args: { district: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: new_district_restaurant.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/districts/{district}/restaurants/new' } as const,
+    url: (args: { district: RouteParameter }, options?: RouteOptions): string => buildUrl(new_district_restaurant.definition, args, options),
+    get: (args: { district: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: new_district_restaurant.url(args, options), method: 'get' }),
+  },
+)
+
+/**
+ * `GET|HEAD /hotels/{hotel}/restaurants/new`
+ * @see app::http::handlers::restaurants::new_hotel_restaurant
+ */
+export const new_hotel_restaurant = Object.assign(
+  (args: { hotel: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: new_hotel_restaurant.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/hotels/{hotel}/restaurants/new' } as const,
+    url: (args: { hotel: RouteParameter }, options?: RouteOptions): string => buildUrl(new_hotel_restaurant.definition, args, options),
+    get: (args: { hotel: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: new_hotel_restaurant.url(args, options), method: 'get' }),
+  },
+)
+
+/**
  * `GET|HEAD /parks/{park}/restaurants/new`
  * @see app::http::handlers::restaurants::new_restaurant
  */

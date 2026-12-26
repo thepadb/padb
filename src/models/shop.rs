@@ -12,5 +12,6 @@ simple_placed!(
     ShopResource,
     from_shop,
     "Shop",
-    "shop"
+    "shop",
+    multi(hotel_id, district_id)
 );

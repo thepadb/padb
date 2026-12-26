@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { cn } from 'cn';
+import { OwnedBusinesses } from '@/components/owned-businesses';
 import { useEffect, useRef, useState } from 'react';
 import { HotelRevisions } from '@/components/hotel-revisions';
 import { type NameEdit, NameEditButton, ParkNameEditor, useParkStatusEditor } from '@/components/park-editors';
@@ -10,6 +11,8 @@ import { Breadcrumbs, Placeholder, RecordName, Section } from '@/components/shee
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { change_name, change_name_history, change_status, change_status_history } from '@/generated/routes/hotels';
 import type { HotelShowProps, SharedProps } from '@/generated/types';
+import { new_hotel_restaurant } from '@/generated/routes/restaurants';
+import { new_hotel_shop } from '@/generated/routes/shops';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
@@ -17,6 +20,7 @@ const firstColumn = 'xl:col-start-1';
 
 export default function HotelShow({
     hotel,
+    businesses,
     resort,
     version,
     revisions,
@@ -98,6 +102,12 @@ export default function HotelShow({
                       ? `Your ${pending} edits to this Hotel are awaiting review. Until they’re accepted, only you know about them.`
                       : null}
             </p>
+            <OwnedBusinesses
+                businesses={businesses}
+                newRestaurant={editable ? new_hotel_restaurant.url({ hotel: hotel.id }) : undefined}
+                newShop={editable ? new_hotel_shop.url({ hotel: hotel.id }) : undefined}
+                className={firstColumn}
+            />
             <StatusHistory {...history} entries={hotel.status_history} action={change_status_history.url(route)} />
             <NameHistory
                 {...history}

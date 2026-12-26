@@ -442,7 +442,7 @@ pub async fn change_details(
         path,
         &form.version,
         RideSave::Details {
-            park_id,
+            owner: park_id.map(crate::models::placed::OwnerChange::KeepPark),
             area_id,
             fields: RideDetailsChange {
                 category,

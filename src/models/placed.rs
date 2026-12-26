@@ -3,8 +3,11 @@
 //! implements [`Kind`].
 
 mod engine;
+mod owner;
 
 pub(crate) use engine::*;
+use owner::NamedOwner;
+pub(crate) use owner::{Owner, OwnerKind};
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -13,7 +16,8 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    Area, Event, MemberKind, NameHistoryEntry, Occurrence, Park, ParkStatus, StatusHistoryEntry,
+    Area, District, Event, Hotel, MemberKind, NameHistoryEntry, Occurrence, Park, ParkStatus,
+    StatusHistoryEntry,
 };
 
 use super::occurrence_member::memberships;
@@ -27,7 +31,9 @@ pub(crate) trait Placed: Sync {
 
     fn id(&self) -> Uuid;
     fn name(&self) -> &str;
-    fn park_id(&self) -> Uuid;
+    const MULTI_OWNER: bool;
+
+    fn owner(&self) -> Owner;
     fn area_id(&self) -> Option<Uuid>;
     fn version(&self) -> i64;
 
@@ -61,7 +67,7 @@ pub(crate) trait Placed: Sync {
 /// Declares a kind's history models, and implements [`Placed`] for its model, which has `id`, `name`, `park_id`,
 /// `area_id` and `version`.
 macro_rules! placed_record {
-    ($record:ident, $owner:ident, $names:ident, $statuses:ident) => {
+    ($record:ident, $owner:ident, $names:ident, $statuses:ident $(, $multi:ident)?) => {
         #[laravel::model::model]
         pub struct $names {
             pub id: i64,
@@ -93,9 +99,7 @@ macro_rules! placed_record {
                 &self.name
             }
 
-            fn park_id(&self) -> laravel::str::Uuid {
-                self.park_id
-            }
+            $crate::models::placed::placed_owner!($($multi)?);
 
             fn area_id(&self) -> Option<laravel::str::Uuid> {
                 self.area_id
@@ -248,6 +252,37 @@ macro_rules! placed_record {
 }
 pub(crate) use placed_record;
 
+macro_rules! placed_owner {
+    () => {
+        const MULTI_OWNER: bool = false;
+
+        fn owner(&self) -> $crate::models::placed::Owner {
+            $crate::models::placed::Owner::park(self.park_id)
+        }
+    };
+    (multi) => {
+        const MULTI_OWNER: bool = true;
+
+        fn owner(&self) -> $crate::models::placed::Owner {
+            use $crate::models::placed::{Owner, OwnerKind};
+            match (self.park_id, self.hotel_id, self.district_id) {
+                (Some(id), None, None) => Owner::park(id),
+                (None, Some(id), None) => Owner {
+                    kind: OwnerKind::Hotel,
+                    id,
+                },
+                (None, None, Some(id)) => Owner {
+                    kind: OwnerKind::District,
+                    id,
+                },
+                _ => unreachable!("the database requires exactly one owner"),
+            }
+        }
+    };
+}
+
+pub(crate) use placed_owner;
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Histories {
     pub names: Vec<NameHistoryEntry>,
@@ -270,6 +305,7 @@ impl Histories {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlacedRefusal {
     UnknownPark,
+    UnknownOwner,
     InvalidArea,
     ParkImmutable,
     EmptyNameHistory,
@@ -289,16 +325,21 @@ pub enum HistoryEdit {
 
 /// The shared fields as a save would leave them.
 pub struct Placement {
-    pub park_id: Uuid,
+    pub(crate) owner: Owner,
     pub area_id: Option<Uuid>,
     pub names: Vec<NameHistoryEntry>,
     pub statuses: Vec<StatusHistoryEntry>,
 }
 
+pub(crate) enum OwnerChange {
+    KeepPark(Uuid),
+    Set(Owner),
+}
+
 impl Placement {
     pub(crate) fn of<R: Placed>(record: &R, histories: &Histories) -> Self {
         Self {
-            park_id: record.park_id(),
+            owner: record.owner(),
             area_id: record.area_id(),
             names: histories.names.clone(),
             statuses: histories.statuses.clone(),
@@ -327,14 +368,24 @@ impl Placement {
         Ok(self)
     }
 
-    /// Sets the Area, if given. The Park is fixed once created, so any other is refused.
     pub(crate) fn place(
         mut self,
-        park_id: Option<Uuid>,
+        owner: Option<OwnerChange>,
         area_id: Option<Option<Uuid>>,
+        multi_owner: bool,
     ) -> Result<Self, PlacedRefusal> {
-        if park_id.is_some_and(|next| next != self.park_id) {
-            return Err(PlacedRefusal::ParkImmutable);
+        match owner {
+            Some(OwnerChange::KeepPark(id)) if self.owner != Owner::park(id) => {
+                return Err(PlacedRefusal::ParkImmutable);
+            }
+            Some(OwnerChange::Set(owner)) if owner != self.owner => {
+                if !multi_owner {
+                    return Err(PlacedRefusal::ParkImmutable);
+                }
+                self.owner = owner;
+                self.area_id = None;
+            }
+            _ => {}
         }
         self.area_id = area_id.unwrap_or(self.area_id);
         Ok(self)
@@ -375,6 +426,8 @@ pub(crate) struct PlacedChanges {
     #[serde(skip_serializing_if = "Option::is_none")]
     park: Option<FieldChange<NamedRef>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<FieldChange<NamedOwner>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     area: Option<FieldChange<NamedRef>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name_history: Option<NameHistoryChange>,
@@ -394,26 +447,54 @@ impl PlacedChanges {
             Ok(name) => name.to_owned(),
             Err(refusal) => return Ok(Err(refusal)),
         };
-        let park = if record.is_none() {
-            let Some(park) = lock_park(after.park_id).await? else {
-                return Ok(Err(PlacedRefusal::UnknownPark));
+        let before_owner = record.map(Placed::owner);
+        let mut park = None;
+        let mut owner = None;
+        if before_owner != Some(after.owner) {
+            let Some(name) = after.owner.lock_name().await? else {
+                return Ok(Err(if R::MULTI_OWNER {
+                    PlacedRefusal::UnknownOwner
+                } else {
+                    PlacedRefusal::UnknownPark
+                }));
             };
-            Some(FieldChange {
-                from: None,
-                to: Some(NamedRef {
-                    id: park.id,
-                    name: park.name,
-                }),
-            })
-        } else {
-            None
-        };
+            if R::MULTI_OWNER {
+                let from = if let Some(previous) = before_owner {
+                    previous.lock_name().await?.map(|name| NamedOwner {
+                        kind: previous.kind,
+                        id: previous.id,
+                        name,
+                    })
+                } else {
+                    None
+                };
+                owner = Some(FieldChange {
+                    from,
+                    to: Some(NamedOwner {
+                        kind: after.owner.kind,
+                        id: after.owner.id,
+                        name,
+                    }),
+                });
+            } else {
+                park = Some(FieldChange {
+                    from: None,
+                    to: Some(NamedRef {
+                        id: after.owner.id,
+                        name,
+                    }),
+                });
+            }
+        }
         let before_area = record.and_then(Placed::area_id);
         let area = if before_area == after.area_id {
             None
         } else {
             let to = if let Some(id) = after.area_id {
-                let Some(area) = lock_area(id, after.park_id).await? else {
+                let Some(park_id) = after.owner.park_id() else {
+                    return Ok(Err(PlacedRefusal::InvalidArea));
+                };
+                let Some(area) = lock_area(id, park_id).await? else {
                     return Ok(Err(PlacedRefusal::InvalidArea));
                 };
                 Some(NamedRef {
@@ -437,6 +518,7 @@ impl PlacedChanges {
         Ok(Ok(Self {
             name: FieldChange::between(before_name.as_ref(), &name),
             park,
+            owner,
             area,
             name_history: HistoryChange::between(&before.names, &after.names),
             status_history: HistoryChange::between(&before.statuses, &after.statuses),
@@ -452,6 +534,7 @@ impl PlacedChanges {
     pub fn is_empty(&self) -> bool {
         self.name.is_none()
             && self.park.is_none()
+            && self.owner.is_none()
             && self.area.is_none()
             && self.name_history.is_none()
             && self.status_history.is_none()
@@ -481,7 +564,7 @@ impl PlacedChanges {
     ) -> PlacedPlan {
         let undo = direction == Direction::Undo;
         let current_name = record.map(|record| record.name().to_owned());
-        let current_park = record.map(Placed::park_id);
+        let current_owner = record.map(Placed::owner);
         let current_area = record.and_then(Placed::area_id);
 
         let mut name = self
@@ -489,13 +572,23 @@ impl PlacedChanges {
             .as_ref()
             .and_then(|change| planned(eligible("name"), undo, change, current_name.as_ref()))
             .flatten();
-        let park = planned_ref(
-            eligible("park"),
-            undo,
-            self.park.as_ref(),
-            current_park.as_ref(),
-            |park| park.id,
-        )
+        let owner = if self.owner.is_some() {
+            planned_ref(
+                eligible("owner"),
+                undo,
+                self.owner.as_ref(),
+                current_owner.as_ref(),
+                NamedOwner::owner,
+            )
+        } else {
+            planned_ref(
+                eligible("park"),
+                undo,
+                self.park.as_ref(),
+                current_owner.as_ref(),
+                |park| Owner::park(park.id),
+            )
+        }
         .flatten();
         let area = planned_ref(
             eligible("area"),
@@ -535,7 +628,12 @@ impl PlacedChanges {
             });
         PlacedPlan {
             name,
-            park,
+            owner,
+            owner_field: if self.owner.is_some() {
+                "owner"
+            } else {
+                "park"
+            },
             area,
             names,
             statuses,
@@ -545,7 +643,8 @@ impl PlacedChanges {
 
 pub(crate) struct PlacedPlan {
     pub name: Option<String>,
-    pub park: Option<Uuid>,
+    pub owner: Option<Owner>,
+    owner_field: &'static str,
     pub area: Option<Option<Uuid>>,
     pub names: Option<Vec<NameHistoryEntry>>,
     pub statuses: Option<Vec<StatusHistoryEntry>>,
@@ -558,7 +657,11 @@ impl PlacedPlan {
     pub fn outcomes(&self, changes: &PlacedChanges) -> [Outcome; 5] {
         [
             ("name", changes.name.is_some(), self.name.is_some()),
-            ("park", changes.park.is_some(), self.park.is_some()),
+            (
+                self.owner_field,
+                changes.park.is_some() || changes.owner.is_some(),
+                self.owner.is_some(),
+            ),
             ("area", changes.area.is_some(), self.area.is_some()),
             (
                 "name_history",
@@ -575,15 +678,14 @@ impl PlacedPlan {
 
     pub fn has_writes(&self) -> bool {
         self.name.is_some()
-            || self.park.is_some()
+            || self.owner.is_some()
             || self.area.is_some()
             || self.names.is_some()
             || self.statuses.is_some()
     }
 
-    /// The Park the record will be at.
-    pub fn park_id<R: Placed>(&self, record: Option<&R>) -> Option<Uuid> {
-        self.park.or_else(|| record.map(Placed::park_id))
+    pub fn owner<R: Placed>(&self, record: Option<&R>) -> Option<Owner> {
+        self.owner.or_else(|| record.map(Placed::owner))
     }
 
     pub fn area_id<R: Placed>(&self, record: Option<&R>) -> Option<Uuid> {
@@ -591,30 +693,50 @@ impl PlacedPlan {
             .unwrap_or_else(|| record.and_then(Placed::area_id))
     }
 
-    /// Refuses applying an Area that isn't the Park's, and leaves it out of an undo, adding it to `skipped`.
-    pub(super) async fn check_area<R: Placed>(
+    pub(super) async fn check_placement<R: Placed>(
         &mut self,
         record_type: RecordType,
         record: Option<&R>,
         direction: Direction,
         skipped: &mut Vec<String>,
     ) -> laravel::Result<()> {
-        let Some(Some(area)) = self.area else {
-            return Ok(());
-        };
-        let belongs = match self.park_id(record) {
-            Some(park_id) => lock_area(area, park_id).await?.is_some(),
-            None => false,
-        };
-        if !belongs {
-            if direction == Direction::Undo {
+        if let Some(owner) = self.owner
+            && owner.lock_name().await?.is_none()
+        {
+            if direction != Direction::Undo {
+                let kind = record_type.label();
+                let owner = owner.kind.label();
+                laravel::validation::invalid!(
+                    revision => format!("This {kind}’s {owner} no longer exists.")
+                );
+            }
+            self.owner = None;
+            skipped.push(self.owner_field.to_owned());
+        }
+        if let Some(area) = self.area_id(record)
+            && (self.area.is_some() || self.owner.is_some())
+        {
+            let belongs = match self.owner(record).and_then(Owner::park_id) {
+                Some(park_id) => lock_area(area, park_id).await?.is_some(),
+                None => false,
+            };
+            if !belongs && self.area.is_some() {
+                if direction != Direction::Undo {
+                    let kind = record_type.label();
+                    laravel::validation::invalid!(
+                        revision => format!("This {kind}’s Area no longer belongs to its Park.")
+                    );
+                }
                 self.area = None;
                 skipped.push("area".to_owned());
-            } else {
-                let kind = record_type.label();
-                laravel::validation::invalid!(
-                    revision => format!("This {kind}’s Area no longer belongs to its Park.")
-                );
+            }
+            if !belongs
+                && self.owner.is_some()
+                && self.area.is_none()
+                && record.and_then(Placed::area_id).is_some()
+            {
+                self.owner = None;
+                skipped.push(self.owner_field.to_owned());
             }
         }
         Ok(())
@@ -654,6 +776,8 @@ async fn lock_area(id: Uuid, park_id: Uuid) -> laravel::Result<Option<Area>> {
 pub(crate) struct Placements {
     pub histories: HashMap<Uuid, Histories>,
     pub parks: HashMap<Uuid, String>,
+    pub hotels: HashMap<Uuid, String>,
+    pub districts: HashMap<Uuid, String>,
     pub areas: HashMap<Uuid, String>,
     pub memberships: HashMap<Uuid, Vec<(Event, Occurrence)>>,
 }
@@ -661,13 +785,32 @@ pub(crate) struct Placements {
 impl Placements {
     pub async fn load<R: Placed>(records: &[R]) -> laravel::Result<Self> {
         let histories = R::load_histories(records.iter().map(Placed::id).collect()).await?;
-        let park_ids: HashSet<_> = records.iter().map(Placed::park_id).collect();
+        let owner_ids = |kind| {
+            records
+                .iter()
+                .map(Placed::owner)
+                .filter(|owner| owner.kind == kind)
+                .map(|owner| owner.id)
+                .collect::<HashSet<_>>()
+        };
         let area_ids: HashSet<_> = records.iter().filter_map(Placed::area_id).collect();
         let parks = Park::query()
-            .find_many(park_ids)
+            .find_many(owner_ids(OwnerKind::Park))
             .await?
             .into_iter()
             .map(|park| (park.id, park.name))
+            .collect();
+        let hotels = Hotel::query()
+            .find_many(owner_ids(OwnerKind::Hotel))
+            .await?
+            .into_iter()
+            .map(|hotel| (hotel.id, hotel.name))
+            .collect();
+        let districts = District::query()
+            .find_many(owner_ids(OwnerKind::District))
+            .await?
+            .into_iter()
+            .map(|district| (district.id, district.name))
             .collect();
         let areas = Area::query()
             .find_many(area_ids)
@@ -679,6 +822,8 @@ impl Placements {
         Ok(Self {
             histories,
             parks,
+            hotels,
+            districts,
             areas,
             memberships,
         })

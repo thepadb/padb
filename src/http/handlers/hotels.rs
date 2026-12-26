@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::http::resources::hotel::{HotelResource, load_hotel};
+use crate::http::resources::simple_placed::OwnedBusinesses;
 use crate::http::resources::{
     DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions, record_removed_at,
 };
@@ -18,6 +19,7 @@ use crate::models::hotel::{
     Hotel, HotelFields, HotelSave, HotelSaveResult, HotelTarget, InvalidHotelSave,
 };
 use crate::models::moderation::BANNED;
+use crate::models::placed::{Owner, OwnerKind};
 use crate::models::{
     NameHistoryEntry, PartialDate, RecordType, Resort, Revision, RevisionState, User,
 };
@@ -44,6 +46,7 @@ pub struct HotelNewProps {
 #[page("Hotels/Show")]
 pub struct HotelShowProps {
     pub hotel: HotelResource,
+    pub businesses: OwnedBusinesses,
     pub resort: ResortLink,
     pub version: String,
     pub revisions: RevisionPage,
@@ -128,6 +131,11 @@ pub async fn show(Params(path): Params<HotelPath>, auth: Auth<User>) -> laravel:
     head::merge(Head::new().title(hotel.name.clone()));
     Ok(typegen::render(HotelShowProps {
         hotel,
+        businesses: OwnedBusinesses::load(Owner {
+            kind: OwnerKind::Hotel,
+            id,
+        })
+        .await?,
         resort: ResortLink::from(resort),
         version,
         revisions: list_revisions(scope, None, DEFAULT_LIMIT).await?,

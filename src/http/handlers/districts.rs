@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::http::resources::district::{DistrictResource, load_district};
+use crate::http::resources::simple_placed::OwnedBusinesses;
 use crate::http::resources::{
     DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions, record_removed_at,
 };
@@ -18,6 +19,7 @@ use crate::models::district::{
     District, DistrictFields, DistrictSave, DistrictSaveResult, DistrictTarget, InvalidDistrictSave,
 };
 use crate::models::moderation::BANNED;
+use crate::models::placed::{Owner, OwnerKind};
 use crate::models::{
     NameHistoryEntry, PartialDate, RecordType, Resort, Revision, RevisionState, User,
 };
@@ -44,6 +46,7 @@ pub struct DistrictNewProps {
 #[page("Districts/Show")]
 pub struct DistrictShowProps {
     pub district: DistrictResource,
+    pub businesses: OwnedBusinesses,
     pub resort: ResortLink,
     pub version: String,
     pub revisions: RevisionPage,
@@ -128,6 +131,11 @@ pub async fn show(Params(path): Params<DistrictPath>, auth: Auth<User>) -> larav
     head::merge(Head::new().title(district.name.clone()));
     Ok(typegen::render(DistrictShowProps {
         district,
+        businesses: OwnedBusinesses::load(Owner {
+            kind: OwnerKind::District,
+            id,
+        })
+        .await?,
         resort: ResortLink::from(resort),
         version,
         revisions: list_revisions(scope, None, DEFAULT_LIMIT).await?,

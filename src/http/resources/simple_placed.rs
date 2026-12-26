@@ -1,7 +1,38 @@
 //! Public views and read queries for Park-placed kinds with no fields of their own. See ADR 0025.
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::models::placed::{Owner, OwnerKind};
+
+use super::restaurant::{RestaurantSummaryResource, list_owner_restaurants};
+use super::shop::{ShopSummaryResource, list_owner_shops};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OwnerResource {
+    #[serde(rename = "type")]
+    pub(crate) kind: OwnerKind,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct OwnedBusinesses {
+    pub restaurants: Vec<RestaurantSummaryResource>,
+    pub shops: Vec<ShopSummaryResource>,
+}
+
+impl OwnedBusinesses {
+    pub(crate) async fn load(owner: Owner) -> laravel::Result<Self> {
+        Ok(Self {
+            restaurants: list_owner_restaurants(owner).await?,
+            shops: list_owner_shops(owner).await?,
+        })
+    }
+}
+
 macro_rules! simple_placed_resources {
-    ($Show:ident, $ShowStatusHistory:ident, $ShowSummaryResource:ident, $ShowResource:ident, $ShowPageResource:ident, $BrowseShow:ident, $BrowseShowPage:ident, $browse_shows:ident, $from_show:ident, $current_show:ident, $list_shows:ident, $list_park_shows:ident, $load_show_resources:ident, $show_id:ident, $shows:ident, $table:literal) => {
+    ($Show:ident, $ShowStatusHistory:ident, $ShowSummaryResource:ident, $ShowResource:ident, $ShowPageResource:ident, $BrowseShow:ident, $BrowseShowPage:ident, $browse_shows:ident, $from_show:ident, $current_show:ident, $list_shows:ident, $list_park_shows:ident, $load_show_resources:ident, $show_id:ident, $shows:ident, $table:literal $(, $OwnerResource:ident, $list_owner_shows:ident)?) => {
         use std::collections::HashMap;
 
         use laravel::db::{self, col};
@@ -17,6 +48,10 @@ macro_rules! simple_placed_resources {
         };
         use crate::models::placed::{Histories, Placements};
         use crate::models::{ParkStatus, $Show, $ShowStatusHistory};
+        $(
+            use crate::http::resources::simple_placed::$OwnerResource;
+            use crate::models::placed::{Owner, OwnerKind};
+        )?
 
         /// Summary shown on the Park sheet.
         #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -35,7 +70,8 @@ macro_rules! simple_placed_resources {
             /// Current name.
             pub name: String,
             /// The Park this record belongs to.
-            pub park: RideParkResource,
+            pub park: super::simple_placed::park_resource_type!(RideParkResource $(, $OwnerResource)?),
+            $(pub owner: $OwnerResource,)?
             /// Optional Area within the Park.
             pub area: Option<AreaResource>,
             /// Status History in saved order.
@@ -63,7 +99,7 @@ macro_rules! simple_placed_resources {
             name: String,
         }
 
-        #[derive(Serialize, JsonSchema)]
+        #[derive(Default, Serialize, JsonSchema)]
         pub struct $BrowseShowPage {
             $shows: Vec<$BrowseShow>,
             next: Option<String>,
@@ -100,18 +136,32 @@ macro_rules! simple_placed_resources {
         impl $ShowResource {
             pub(crate) fn $from_show(
                 show: &$Show,
-                park_name: &str,
-                area_name: Option<&str>,
+                placements: &Placements,
                 histories: &Histories,
                 occurrences: Vec<SeasonalOccurrenceResource>,
             ) -> Self {
+                let location = crate::models::placed::Placed::owner(show);
+                let park = RideParkResource {
+                    id: location.id.to_string(),
+                    name: placements.parks.get(&location.id).cloned().unwrap_or_default(),
+                };
+                $(let park = super::simple_placed::park_resource!(park, location, $OwnerResource);)?
+                let area_name = show.area_id.and_then(|id| placements.areas.get(&id));
                 Self {
                     id: show.id.to_string(),
                     name: show.name.clone(),
-                    park: RideParkResource {
-                        id: show.park_id.to_string(),
-                        name: park_name.to_owned(),
-                    },
+                    park,
+                    $(
+                        owner: $OwnerResource {
+                            kind: location.kind,
+                            id: location.id.to_string(),
+                            name: match location.kind {
+                                OwnerKind::Park => &placements.parks,
+                                OwnerKind::Hotel => &placements.hotels,
+                                OwnerKind::District => &placements.districts,
+                            }.get(&location.id).cloned().unwrap_or_default(),
+                        },
+                    )?
                     area: show.area_id.zip(area_name).map(|(id, name)| AreaResource {
                         id: id.to_string(),
                         name: name.to_owned(),
@@ -160,8 +210,18 @@ macro_rules! simple_placed_resources {
         }
 
         pub async fn $list_park_shows(park_id: Uuid) -> laravel::Result<Vec<$ShowSummaryResource>> {
+            list_at("park_id", park_id).await
+        }
+
+        $(
+            pub(crate) async fn $list_owner_shows(owner: Owner) -> laravel::Result<Vec<$ShowSummaryResource>> {
+                list_at(owner.kind.column(), owner.id).await
+            }
+        )?
+
+        async fn list_at(column: &str, owner_id: Uuid) -> laravel::Result<Vec<$ShowSummaryResource>> {
             let $shows = $Show::query()
-                .filter($Show::park_id.eq(park_id))
+                .filter(col(column).eq(owner_id))
                 .order_by($Show::name)
                 .order_by($Show::id)
                 .get()
@@ -196,22 +256,13 @@ macro_rules! simple_placed_resources {
             if $shows.is_empty() {
                 return Ok(Vec::new());
             }
-            let Placements {
-                histories,
-                parks,
-                areas,
-                memberships,
-            } = Placements::load(&$shows).await?;
+            let placements = Placements::load(&$shows).await?;
             Ok($shows
                 .iter()
                 .map(|show| {
-                    let park_name = parks.get(&show.park_id).map_or("", String::as_str);
-                    let area_name = show
-                        .area_id
-                        .and_then(|area_id| areas.get(&area_id).map(String::as_str));
-                    let history = histories.get(&show.id).cloned().unwrap_or_default();
-                    let occurrences = seasonal_occurrences(memberships.get(&show.id));
-                    $ShowResource::$from_show(show, park_name, area_name, &history, occurrences)
+                    let history = placements.histories.get(&show.id).cloned().unwrap_or_default();
+                    let occurrences = seasonal_occurrences(placements.memberships.get(&show.id));
+                    $ShowResource::$from_show(show, &placements, &history, occurrences)
                 })
                 .collect())
         }
@@ -219,3 +270,20 @@ macro_rules! simple_placed_resources {
 }
 
 pub(super) use simple_placed_resources;
+
+macro_rules! park_resource_type {
+    ($park:ident) => { $park };
+    ($park:ident, $owner:ident) => { Option<$park> };
+}
+
+macro_rules! park_resource {
+    ($park:ident, $location:ident) => {
+        $park
+    };
+    ($park:ident, $location:ident, $owner:ident) => {
+        $location.park_id().map(|_| $park)
+    };
+}
+
+pub(super) use park_resource;
+pub(crate) use park_resource_type;

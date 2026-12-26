@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { cn } from 'cn';
+import { OwnedBusinesses } from '@/components/owned-businesses';
 import { useEffect, useRef, useState } from 'react';
 import { DistrictRevisions } from '@/components/district-revisions';
 import { type NameEdit, NameEditButton, ParkNameEditor, useParkStatusEditor } from '@/components/park-editors';
@@ -10,6 +11,8 @@ import { Breadcrumbs, Placeholder, RecordName, Section } from '@/components/shee
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { change_name, change_name_history, change_status, change_status_history } from '@/generated/routes/districts';
 import type { DistrictShowProps, SharedProps } from '@/generated/types';
+import { new_district_restaurant } from '@/generated/routes/restaurants';
+import { new_district_shop } from '@/generated/routes/shops';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
@@ -17,6 +20,7 @@ const firstColumn = 'xl:col-start-1';
 
 export default function DistrictShow({
     district,
+    businesses,
     resort,
     version,
     revisions,
@@ -98,6 +102,12 @@ export default function DistrictShow({
                       ? `Your ${pending} edits to this District are awaiting review. Until they’re accepted, only you know about them.`
                       : null}
             </p>
+            <OwnedBusinesses
+                businesses={businesses}
+                newRestaurant={editable ? new_district_restaurant.url({ district: district.id }) : undefined}
+                newShop={editable ? new_district_shop.url({ district: district.id }) : undefined}
+                className={firstColumn}
+            />
             <StatusHistory {...history} entries={district.status_history} action={change_status_history.url(route)} />
             <NameHistory
                 {...history}

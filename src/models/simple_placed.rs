@@ -3,12 +3,12 @@
 macro_rules! simple_placed {
     ($Record:ident, $Names:ident, $Statuses:ident, $owner:ident,
      $SaveType:ident, $SaveResultType:ident, $Changes:ident,
-     $resource_module:ident, $Resource:ident, $from_record:ident, $label:literal, $key:literal) => {
+     $resource_module:ident, $Resource:ident, $from_record:ident, $label:literal, $key:literal
+     $(, multi($hotel:ident, $district:ident))?) => {
         use std::convert::Infallible;
 
-        use laravel::model::{create, model, update};
+        use laravel::model::{create, update};
         use laravel::str::Uuid;
-        use laravel::time::Timestamp;
         use serde::{Deserialize, Serialize};
         use serde_json::Value;
 
@@ -21,19 +21,7 @@ macro_rules! simple_placed {
         };
         use super::revision::RecordType;
 
-        #[model]
-        pub struct $Record {
-            pub id: Uuid,
-            pub park_id: Uuid,
-            pub area_id: Option<Uuid>,
-            pub name: String,
-            #[default]
-            pub version: i64,
-            pub created_at: Timestamp,
-            pub updated_at: Timestamp,
-        }
-
-        placed_record!($Record, $owner, $Names, $Statuses);
+        $crate::models::simple_placed::simple_model!($Record, $owner, $Names, $Statuses $(, $hotel, $district)?);
 
         pub(crate) type $SaveType = Save<(), ()>;
         pub(crate) type $SaveResultType = SaveResult<$Record, Infallible>;
@@ -73,13 +61,19 @@ macro_rules! simple_placed {
             async fn write(show: Option<Self>, core: Core, _write: ()) -> laravel::Result<Self> {
                 let Core {
                     id,
-                    park_id,
+                    owner,
                     area_id,
                     name,
                 } = core;
+                let park_id = $crate::models::simple_placed::simple_park_id!(owner $(, $hotel)?);
+                $(
+                    let $hotel = (owner.kind == crate::models::placed::OwnerKind::Hotel).then_some(owner.id);
+                    let $district = (owner.kind == crate::models::placed::OwnerKind::District).then_some(owner.id);
+                )?
                 if let Some(mut show) = show {
                     let version = show.version + 1;
                     update!(show {
+                        $(park_id, $hotel, $district,)?
                         area_id,
                         name,
                         version
@@ -90,6 +84,7 @@ macro_rules! simple_placed {
                     create!($Record {
                         id,
                         park_id,
+                        $($hotel, $district,)?
                         area_id,
                         name,
                     })
@@ -98,26 +93,16 @@ macro_rules! simple_placed {
             }
 
             async fn current(shows: Vec<Self>) -> laravel::Result<Vec<(Self, Histories, Value)>> {
-                let Placements {
-                    mut histories,
-                    parks,
-                    areas,
-                    memberships,
-                } = Placements::load(&shows).await?;
+                let mut placements = Placements::load(&shows).await?;
                 shows
                     .into_iter()
                     .map(|show| {
-                        let park_name = parks.get(&show.park_id).map_or("", String::as_str);
-                        let area_name = show
-                            .area_id
-                            .and_then(|area_id| areas.get(&area_id).map(String::as_str));
-                        let history = histories.remove(&show.id).unwrap_or_default();
+                        let history = placements.histories.remove(&show.id).unwrap_or_default();
                         let view = serde_json::to_value($Resource::$from_record(
                             &show,
-                            park_name,
-                            area_name,
+                            &placements,
                             &history,
-                            seasonal_occurrences(memberships.get(&show.id)),
+                            seasonal_occurrences(placements.memberships.get(&show.id)),
                         ))?;
                         Ok((show, history, view))
                     })
@@ -128,3 +113,47 @@ macro_rules! simple_placed {
 }
 
 pub(super) use simple_placed;
+
+macro_rules! simple_model {
+    ($record:ident, $owner:ident, $names:ident, $statuses:ident) => {
+        #[laravel::model::model]
+        pub struct $record {
+            pub id: Uuid,
+            pub park_id: Uuid,
+            pub area_id: Option<Uuid>,
+            pub name: String,
+            #[default]
+            pub version: i64,
+            pub created_at: laravel::time::Timestamp,
+            pub updated_at: laravel::time::Timestamp,
+        }
+        placed_record!($record, $owner, $names, $statuses);
+    };
+    ($record:ident, $owner:ident, $names:ident, $statuses:ident, $hotel:ident, $district:ident) => {
+        #[laravel::model::model]
+        pub struct $record {
+            pub id: Uuid,
+            pub park_id: Option<Uuid>,
+            pub $hotel: Option<Uuid>,
+            pub $district: Option<Uuid>,
+            pub area_id: Option<Uuid>,
+            pub name: String,
+            #[default]
+            pub version: i64,
+            pub created_at: laravel::time::Timestamp,
+            pub updated_at: laravel::time::Timestamp,
+        }
+        placed_record!($record, $owner, $names, $statuses, multi);
+    };
+}
+
+macro_rules! simple_park_id {
+    ($owner:ident) => {
+        $owner.id
+    };
+    ($owner:ident, $hotel:ident) => {
+        $owner.park_id()
+    };
+}
+
+pub(super) use {simple_model, simple_park_id};

@@ -10,11 +10,16 @@ import { draftText, useTermsDraft } from '@/components/terms-gate';
 import { pageHeading, textLink, touchTarget } from '@/components/text';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { index as parksIndex } from '@/generated/routes/parks';
-import type { ParkStatus, ShowNewProps } from '@/generated/types';
-import { parkUrl } from '@/lib/park';
+import type { OwnerResource, ParkStatus, ShowNewProps } from '@/generated/types';
+import { ownerUrl, ownerValue } from '@/lib/owner';
 import type { PartialDate } from '@/lib/partial-date';
 
-type NewProps = ShowNewProps & { action: string; label: string };
+type NewProps = Omit<ShowNewProps, 'park'> & {
+    park: ShowNewProps['park'] | null;
+    owner?: OwnerResource;
+    action: string;
+    label: string;
+};
 
 export function SimplePlacedNew({ action, label, ...props }: NewProps) {
     const { data } = useTermsDraft(action);
@@ -23,12 +28,14 @@ export function SimplePlacedNew({ action, label, ...props }: NewProps) {
 
 function SimplePlacedNewForm({
     park,
+    owner,
     areas,
     data,
     action,
     label,
 }: NewProps & { data: ReturnType<typeof useTermsDraft>['data'] }) {
     const title = `New ${label}`;
+    const location = owner ?? (park && { ...park, type: 'park' as const });
     const [areaId, setAreaId] = useState<string | null>(draftText(data, 'area') ?? null);
     const [status, setStatus] = useState<ParkStatus | null>(
         (draftText(data, 'status') as ParkStatus | undefined) ?? null,
@@ -42,15 +49,26 @@ function SimplePlacedNewForm({
                     <Link key="parks" href={parksIndex.url()} className={cn(textLink, touchTarget)}>
                         Parks
                     </Link>,
-                    <Link key="park" href={parkUrl(park)} className={cn(textLink, touchTarget)}>
-                        {park.name}
-                    </Link>,
+                    ...(location
+                        ? [
+                              <Link key="owner" href={ownerUrl(location)} className={cn(textLink, touchTarget)}>
+                                  {location.name}
+                              </Link>,
+                          ]
+                        : []),
                     title,
                 ]}
             </Breadcrumbs>
             <h1 className={`my-5 ${pageHeading}`}>{title}</h1>
             <ParkForm action={action} label={title}>
-                <input type="hidden" name="park" value={park.id} />
+                {owner ? (
+                    <Field name="owner">
+                        <input type="hidden" name="owner" value={ownerValue(owner)} />
+                        <FieldError />
+                    </Field>
+                ) : (
+                    <input type="hidden" name="park" value={park?.id ?? ''} />
+                )}
                 <input type="hidden" name="area" value={areaId ?? ''} />
                 <input type="hidden" name="status" value={status ?? ''} />
                 <input type="hidden" name="began" value={began ?? ''} />

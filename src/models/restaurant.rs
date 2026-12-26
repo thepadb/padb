@@ -12,5 +12,6 @@ simple_placed!(
     RestaurantResource,
     from_restaurant,
     "Restaurant",
-    "restaurant"
+    "restaurant",
+    multi(hotel_id, district_id)
 );
