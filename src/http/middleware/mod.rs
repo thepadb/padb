@@ -1,4 +1,5 @@
 mod handle_inertia_requests;
+mod public_api;
 
 use laravel::auth::Auth;
 use laravel::http::{Next, middleware};
@@ -9,6 +10,7 @@ use crate::http::handlers::onboarding::welcome_page;
 use crate::models::User;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
+pub use public_api::{ApiRateLimitConfig, render_rate_limit, throttle_public_api};
 
 pub(crate) const SESSION_VERSION: &str = "session_version";
 

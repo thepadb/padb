@@ -21,6 +21,27 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     );
 
     let paths = doc["paths"].as_object().expect("paths object");
+    for (path, item) in paths {
+        let responses = item["get"]["responses"].as_object().expect(path);
+        let rate_limited = &responses["429"];
+        assert_eq!(
+            rate_limited["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ErrorBody",
+            "{path}"
+        );
+        for (status, response) in responses {
+            for name in ["X-RateLimit-Limit", "X-RateLimit-Remaining"] {
+                assert_eq!(
+                    response["headers"][name]["schema"]["type"], "integer",
+                    "{path} {status}"
+                );
+            }
+        }
+        assert_eq!(
+            rate_limited["headers"]["Retry-After"]["schema"]["type"], "integer",
+            "{path}"
+        );
+    }
     let mut operations: Vec<String> = paths
         .iter()
         .flat_map(|(path, item)| {
