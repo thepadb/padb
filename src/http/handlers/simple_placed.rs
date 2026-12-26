@@ -19,7 +19,7 @@ macro_rules! simple_placed_handlers {
             ChangeName, ChangeNameHistory, ChangeStatus, ChangeStatusHistory, NewPlacement, area_change,
             load_park_areas, park_change, saved,
         };
-        use crate::http::resources::park::{BrowsePark, BrowseParkPage, browse_park};
+        use crate::http::resources::destination::{BrowseContext, browse_park};
         use crate::http::resources::ride::RideParkResource;
         use crate::http::resources::$resource_module::{$BrowseShowPage, $ShowResource, $browse_shows, $current_show};
         use crate::http::resources::{
@@ -51,8 +51,7 @@ macro_rules! simple_placed_handlers {
             pub version: String,
             pub revisions: RevisionPage,
             pub pending_revisions: u64,
-            pub browse_park: Option<BrowsePark>,
-            pub browse_parks: Option<BrowseParkPage>,
+            pub browse: Option<BrowseContext>,
             pub $browse_prop: $BrowseShowPage,
         }
 
@@ -134,11 +133,10 @@ macro_rules! simple_placed_handlers {
             } else {
                 0
             };
-            let (browse_park, browse_parks) = browse_park(park_id)
+            let browse = browse_park(park_id)
                 .await
-                .map(|(park, page)| (Some(park), Some(page)))
                 .map_err(laravel::report)
-                .unwrap_or_default();
+                .ok();
             let $browse_shows = $browse_shows(park_id, None).await?;
             head::merge(Head::new().title(show.name.clone()));
             Ok(typegen::render($ShowShowProps {
@@ -147,8 +145,7 @@ macro_rules! simple_placed_handlers {
                 version: version.to_string(),
                 revisions,
                 pending_revisions,
-                browse_park,
-                browse_parks,
+                browse,
                 $browse_prop: $browse_shows,
             })
             .into_response())

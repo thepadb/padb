@@ -715,9 +715,9 @@ async fn api_lists_attractions_with_park_filter_and_cursor_paging(
         assert!(page2["next"].is_null());
 
         // Browse endpoints report has_shows and list park's shows.
-        let browse_parks: Value =
-            serde_json::from_str(&app.get("/browse/parks").await.text()).unwrap();
-        let p1 = browse_parks["parks"]
+        let browse_destinations: Value =
+            serde_json::from_str(&app.get("/browse/destinations").await.text()).unwrap();
+        let p1 = browse_destinations["destinations"]
             .as_array()
             .unwrap()
             .iter()

@@ -4,9 +4,10 @@ use laravel::routing::Params;
 use laravel::str::Uuid;
 use serde::Deserialize;
 
+use crate::http::resources::destination::{BrowseDestinationPage, browse_destinations};
 use crate::http::resources::event::{BrowseEventPage, browse_events};
 use crate::http::resources::meet_and_greet::{BrowseMeetAndGreetPage, browse_meet_and_greets};
-use crate::http::resources::park::{BrowseParkPage, browse_parks};
+use crate::http::resources::park::{BrowseParkPage, browse_resort_parks};
 use crate::http::resources::restaurant::{BrowseRestaurantPage, browse_restaurants};
 use crate::http::resources::ride::{BrowseRidePage, browse_rides};
 use crate::http::resources::shop::{BrowseShopPage, browse_shops};
@@ -15,7 +16,7 @@ use crate::http::resources::walk_through::{BrowseWalkThroughPage, browse_walk_th
 use crate::models::Country;
 
 #[derive(Deserialize)]
-pub struct BrowseParksQuery {
+pub struct BrowseDestinationsQuery {
     country: Option<Country>,
     after: Option<Uuid>,
 }
@@ -30,10 +31,24 @@ pub struct BrowseParkPath {
     park: Uuid,
 }
 
-pub async fn parks(Query(query): Query<BrowseParksQuery>) -> laravel::Result<Json<BrowseParkPage>> {
+#[derive(Deserialize)]
+pub struct BrowseResortPath {
+    resort: Uuid,
+}
+
+pub async fn destinations(
+    Query(query): Query<BrowseDestinationsQuery>,
+) -> laravel::Result<Json<BrowseDestinationPage>> {
     Ok(Json(
-        browse_parks(query.country.as_ref().map(Country::as_str), query.after).await?,
+        browse_destinations(query.country.as_ref().map(Country::as_str), query.after).await?,
     ))
+}
+
+pub async fn resort_parks(
+    Params(path): Params<BrowseResortPath>,
+    Query(query): Query<BrowseQuery>,
+) -> laravel::Result<Json<BrowseParkPage>> {
+    Ok(Json(browse_resort_parks(path.resort, query.after).await?))
 }
 
 pub async fn rides(

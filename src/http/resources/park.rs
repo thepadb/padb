@@ -89,7 +89,7 @@ pub struct ParkPageResource {
 
 #[derive(Clone, Serialize, JsonSchema)]
 pub struct BrowsePark {
-    id: String,
+    pub(super) id: String,
     name: String,
     country: String,
     has_rides: bool,
@@ -103,26 +103,38 @@ pub struct BrowsePark {
 
 #[derive(Serialize, JsonSchema)]
 pub struct BrowseParkPage {
-    parks: Vec<BrowsePark>,
+    pub(super) parks: Vec<BrowsePark>,
     next: Option<String>,
 }
 
-pub async fn browse_parks(
-    country: Option<&str>,
+pub async fn browse_resort_parks(
+    resort: Uuid,
     after: Option<Uuid>,
 ) -> laravel::Result<BrowseParkPage> {
-    let mut query = db::table("parks").select(["id", "name", "country"]);
-    if let Some(country) = country {
-        query = query.filter(col("country").eq(country));
-    }
+    let mut query = Park::query().filter(Park::resort_id.eq(resort));
     if let Some(after) = after {
-        query = query.filter(col("id").gt(after));
+        query = query.filter(Park::id.gt(after));
     }
-    let mut rows: Vec<(Uuid, String, String)> =
-        query.order_by("id").limit(DEFAULT_LIMIT + 1).get().await?;
+    let mut rows = query
+        .order_by(Park::id)
+        .limit(DEFAULT_LIMIT + 1)
+        .get()
+        .await?;
     let has_more = rows.len() > DEFAULT_LIMIT as usize;
     rows.truncate(DEFAULT_LIMIT as usize);
-    let park_ids: Vec<_> = rows.iter().map(|(id, _, _)| *id).collect();
+    let parks = load_browse_parks(rows).await?;
+    let next = parks
+        .last()
+        .filter(|_| has_more)
+        .map(|park| park.id.clone());
+    Ok(BrowseParkPage { parks, next })
+}
+
+pub(super) async fn load_browse_parks(rows: Vec<Park>) -> laravel::Result<Vec<BrowsePark>> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let park_ids: Vec<_> = rows.iter().map(|park| park.id).collect();
     let with_rides = parks_with("rides", &park_ids).await?;
     let with_shows = parks_with("shows", &park_ids).await?;
     let with_meet_and_greets = parks_with("meet_and_greets", &park_ids).await?;
@@ -130,26 +142,25 @@ pub async fn browse_parks(
     let with_restaurants = parks_with("restaurants", &park_ids).await?;
     let with_shops = parks_with("shops", &park_ids).await?;
     let with_events = parks_with("events", &park_ids).await?;
-    let parks: Vec<_> = rows
+    Ok(rows
         .into_iter()
-        .map(|(id, name, country)| BrowsePark {
-            id: id.to_string(),
-            name,
-            country,
-            has_rides: with_rides.contains(&id),
-            has_shows: with_shows.contains(&id),
-            has_meet_and_greets: with_meet_and_greets.contains(&id),
-            has_walk_throughs: with_walk_throughs.contains(&id),
-            has_restaurants: with_restaurants.contains(&id),
-            has_shops: with_shops.contains(&id),
-            has_events: with_events.contains(&id),
-        })
-        .collect();
-    let next = parks
-        .last()
-        .filter(|_| has_more)
-        .map(|park| park.id.clone());
-    Ok(BrowseParkPage { parks, next })
+        .map(
+            |Park {
+                 id, name, country, ..
+             }| BrowsePark {
+                id: id.to_string(),
+                name,
+                country,
+                has_rides: with_rides.contains(&id),
+                has_shows: with_shows.contains(&id),
+                has_meet_and_greets: with_meet_and_greets.contains(&id),
+                has_walk_throughs: with_walk_throughs.contains(&id),
+                has_restaurants: with_restaurants.contains(&id),
+                has_shops: with_shops.contains(&id),
+                has_events: with_events.contains(&id),
+            },
+        )
+        .collect())
 }
 
 async fn parks_with(table: &str, park_ids: &[Uuid]) -> laravel::Result<HashSet<Uuid>> {
@@ -160,33 +171,6 @@ async fn parks_with(table: &str, park_ids: &[Uuid]) -> laravel::Result<HashSet<U
         .pluck("park_id")
         .await?;
     Ok(ids.into_iter().collect())
-}
-
-pub async fn browse_park(id: Uuid) -> laravel::Result<(BrowsePark, BrowseParkPage)> {
-    async fn has(table: &str, park: Uuid) -> laravel::Result<bool> {
-        db::table(table)
-            .filter(col("park_id").eq(park))
-            .exists()
-            .await
-    }
-    let park = Park::find_or_fail(id).await?;
-    let page = browse_parks(Some(&park.country), None).await?;
-    if let Some(current) = page.parks.iter().find(|park| park.id == id.to_string()) {
-        return Ok((current.clone(), page));
-    }
-    let park = BrowsePark {
-        id: id.to_string(),
-        name: park.name,
-        country: park.country,
-        has_rides: has("rides", id).await?,
-        has_shows: has("shows", id).await?,
-        has_meet_and_greets: has("meet_and_greets", id).await?,
-        has_walk_throughs: has("walk_throughs", id).await?,
-        has_restaurants: has("restaurants", id).await?,
-        has_shops: has("shops", id).await?,
-        has_events: has("events", id).await?,
-    };
-    Ok((park, page))
 }
 
 /// Loads a single Park with its Areas, Status History, Name History and Operator History.
