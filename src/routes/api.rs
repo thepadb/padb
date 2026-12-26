@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::api::{
-    contributors, health, manufacturers, operators, parks, ride_models, rides,
+    contributors, health, manufacturers, operators, parks, ride_models, rides, shows,
 };
 
 pub fn routes(route: &mut Router) {
@@ -22,6 +22,9 @@ pub fn routes(route: &mut Router) {
         route.get("/rides", rides::index);
         route.get("/rides/{ride}", rides::show);
         route.get("/rides/{ride}/revisions", rides::revisions);
+        route.get("/shows", shows::index);
+        route.get("/shows/{show}", shows::show);
+        route.get("/shows/{show}/revisions", shows::revisions);
         route.get("/ride-models", ride_models::index);
         route.get("/ride-models/{ride_model}", ride_models::show);
         route.get(

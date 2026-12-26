@@ -30,3 +30,16 @@ export const rides = Object.assign(
     get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: rides.url(args, options), method: 'get' }),
   },
 )
+
+/**
+ * `GET|HEAD /browse/parks/{park}/shows`
+ * @see app::http::handlers::browse::shows
+ */
+export const shows = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: shows.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/browse/parks/{park}/shows' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(shows.definition, args, options),
+    get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: shows.url(args, options), method: 'get' }),
+  },
+)

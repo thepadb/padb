@@ -4,6 +4,11 @@ import { signInContributor } from './contributor-fixture';
 import { expectAccessible, expectShell } from './expectations';
 import { heading, section, sheet } from './park-sheet';
 
+async function addFromPark(page: Page, kind: 'Ride' | 'Show') {
+    await section(page, 'In this Park').getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: kind, exact: true }).click();
+}
+
 async function createParkWithAreas(page: Page, parkName: string, areas: ReadonlyArray<string>): Promise<string> {
     await page.goto('/parks/new');
     const form = sheet(page).getByRole('form', { name: 'New Park' });
@@ -34,7 +39,7 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
     await expectAccessible(page);
 
     // Add a Ride from the Park sheet.
-    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    await addFromPark(page, 'Ride');
     await expect(heading(page)).toHaveText('New Ride');
     await expectAccessible(page);
 
@@ -89,7 +94,9 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
 
     // Park sheet groups the Ride under its Area.
     await page.goto(parkUrl);
-    const ridesSection = section(page, 'Rides');
+    const ridesSection = section(page, 'In this Park').locator('section', {
+        has: page.getByRole('heading', { name: 'Rides', level: 3 }),
+    });
     await expect(ridesSection).toContainText('X-Sector');
     await expect(ridesSection.getByRole('link', { name: renamed, exact: true })).toBeVisible();
     await expectAccessible(page);
@@ -102,7 +109,7 @@ test('a Retheme stays on the same Ride and a Relocation links both Ride sheets',
     const rethemed = `${original} Reborn`;
     const relocated = `Ridge Racer ${suffix}`;
     await createParkWithAreas(page, `Cedar Valley ${suffix}`, []);
-    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    await addFromPark(page, 'Ride');
     const newRide = sheet(page).getByRole('form', { name: 'New Ride' });
     await newRide.getByLabel('Name', { exact: true }).fill(original);
     await newRide.getByRole('combobox', { name: 'Category' }).click();
@@ -124,7 +131,7 @@ test('a Retheme stays on the same Ride and a Relocation links both Ride sheets',
     await expect(history.getByText(rethemed, { exact: true })).toBeVisible();
 
     await createParkWithAreas(page, `Silver Ridge ${suffix}`, []);
-    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    await addFromPark(page, 'Ride');
     await newRide.getByLabel('Name', { exact: true }).fill(relocated);
     await newRide.getByRole('combobox', { name: 'Category' }).click();
     await page.getByRole('option', { name: 'Flat Ride', exact: true }).click();
@@ -151,7 +158,7 @@ test('Review shows why a Pending Relocation cannot be Accepted', async ({ page, 
 
     async function newRide(editor: Page, park: string, name: string, source?: string) {
         await editor.goto(park);
-        await section(editor, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+        await addFromPark(editor, 'Ride');
         const form = sheet(editor).getByRole('form', { name: 'New Ride' });
         await form.getByLabel('Name', { exact: true }).fill(name);
         await form.getByRole('combobox', { name: 'Category' }).click();
@@ -188,7 +195,7 @@ test('Review shows why a Pending Relocation cannot be Accepted', async ({ page, 
 test('a Flat Ride has no Coaster stats on its form or sheet', async ({ page }) => {
     await signInContributor(page, 'trusted_contributor');
     await createParkWithAreas(page, `Flat Ride Park ${crypto.randomUUID().slice(0, 8)}`, []);
-    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    await addFromPark(page, 'Ride');
     const form = sheet(page).getByRole('form', { name: 'New Ride' });
     await form.getByLabel('Name', { exact: true }).fill('Carousel');
     await form.getByRole('combobox', { name: 'Category' }).click();
@@ -217,7 +224,7 @@ test('a Ride names a Manufacturer and appears on its sheet', async ({ page }) =>
     await expect(section(page, 'Rides')).toContainText('No Rides yet.');
 
     await createParkWithAreas(page, `Park ${suffix}`, []);
-    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    await addFromPark(page, 'Ride');
     const rideForm = sheet(page).getByRole('form', { name: 'New Ride' });
     await rideForm.getByLabel('Name', { exact: true }).fill(rideName);
     await rideForm.getByRole('combobox', { name: 'Category' }).click();
@@ -261,7 +268,7 @@ test('a Pending Ride appears in Your Revisions and can be accepted from Review',
     try {
         await signInContributor(author);
         await author.goto(parkUrl);
-        await section(author, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+        await addFromPark(author, 'Ride');
         const form = sheet(author).getByRole('form', { name: 'New Ride' });
         const rideName = `Pending Coaster ${crypto.randomUUID().slice(0, 8)}`;
         await form.getByLabel('Name', { exact: true }).fill(rideName);

@@ -9,12 +9,14 @@ use crate::http::handlers::manufacturers::ManufacturerPath;
 use crate::http::handlers::operators::OperatorPath;
 use crate::http::handlers::ride_models::RideModelPath;
 use crate::http::handlers::rides::RidePath;
+use crate::http::handlers::shows::ShowPath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::operator::{OperatorPageResource, OperatorResource};
 use crate::http::resources::ride::{RidePageResource, RideResource};
 use crate::http::resources::ride_model::{RideModelPageResource, RideModelResource};
+use crate::http::resources::show::{ShowPageResource, ShowResource};
 use crate::http::resources::{
     ContributorProfile, ErrorBody, ParkPageResource, ParkResource, RevisionPage,
 };
@@ -237,6 +239,37 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
                             .response_with::<ErrorBody>(404, "No Ride with that ID")
+                    })
+                    .operation(api::shows::index, |operation| {
+                        operation
+                            .summary("List Shows")
+                            .tag("Shows")
+                            .unauthenticated()
+                            .query::<api::shows::ListShowsQuery>()
+                            .response_with::<ShowPageResource>(200, "A page of Shows")
+                            .response_with::<ErrorBody>(400, "Invalid cursor, limit or park")
+                    })
+                    .operation(api::shows::show, |operation| {
+                        operation
+                            .summary("Get a Show")
+                            .tag("Shows")
+                            .unauthenticated()
+                            .path::<ShowPath>()
+                            .response_with::<ShowResource>(200, "The requested Show")
+                            .response_with::<ErrorBody>(400, "Not a Show ID")
+                            .response_with::<ErrorBody>(404, "No Show with that ID")
+                            .response_with::<api::shows::ShowRemoved>(410, "The Show was removed")
+                    })
+                    .operation(api::shows::revisions, |operation| {
+                        operation
+                            .summary("List a Show's Revisions")
+                            .tag("Shows")
+                            .unauthenticated()
+                            .path::<ShowPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Show with that ID")
                     })
                     .operation(api::contributors::show, |operation| {
                         operation

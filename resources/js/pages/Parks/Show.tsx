@@ -13,11 +13,20 @@ import { ParkRevisions } from '@/components/park-revisions';
 import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section, StatusName } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { quietNote, textLink, touchTarget } from '@/components/text';
-import { buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { change_country, change_name, change_status, index as parksIndex } from '@/generated/routes/parks';
 import { new_ride } from '@/generated/routes/rides';
+import { new_show } from '@/generated/routes/shows';
 import type { ParkShowProps, SharedProps } from '@/generated/types';
-import { categoryName, groupRidesByArea, rideUrl } from '@/lib/ride';
+import { groupByArea } from '@/lib/placed';
+import { categoryName, rideUrl } from '@/lib/ride';
+import { showUrl } from '@/lib/show';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
@@ -28,6 +37,7 @@ export default function ParkShow({
     park,
     operators,
     rides,
+    shows,
     version,
     revisions,
     pending_revisions: pending,
@@ -70,7 +80,9 @@ export default function ParkShow({
         editable: canEdit,
     });
     const sections = { park, parkParam, version, editable: canEdit };
-    const rideGroups = groupRidesByArea(park.areas, rides);
+    const rideGroups = groupByArea(park.areas, rides);
+    const showGroups = groupByArea(park.areas, shows);
+    const hasContents = rideGroups.length > 0 || showGroups.length > 0;
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
             <Breadcrumbs className={firstColumn}>
@@ -131,52 +143,107 @@ export default function ParkShow({
             </Section>
             <ParkAreas {...sections} className={firstColumn} />
             <Section
-                title="Rides"
+                title="In this Park"
                 className={firstColumn}
                 action={
                     canEdit && (
-                        <Link
-                            href={new_ride.url({ park: parkParam })}
-                            className={buttonVariants({ size: 'sm', variant: 'outline' })}
-                        >
-                            Add Ride
-                        </Link>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
+                                Add
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start">
+                                <DropdownMenuItem render={<Link href={new_ride.url({ park: parkParam })} />}>
+                                    Ride
+                                </DropdownMenuItem>
+                                <DropdownMenuItem render={<Link href={new_show.url({ park: parkParam })} />}>
+                                    Show
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )
                 }
             >
-                {rideGroups.length === 0 ? (
-                    <EmptyNote>No Rides yet.</EmptyNote>
-                ) : (
-                    <div className="space-y-5">
-                        {rideGroups.map(group => (
-                            <div key={group.area?.id ?? 'unassigned'}>
-                                <h3 className="mb-2 text-sm font-medium text-muted-foreground">
-                                    {group.area ? group.area.name : 'Unassigned'}
+                {hasContents ? (
+                    <div className="space-y-8">
+                        {rideGroups.length > 0 && (
+                            <section aria-labelledby="park-kind-rides">
+                                <h3 id="park-kind-rides" className="mb-3 text-base font-semibold">
+                                    Rides
                                 </h3>
-                                <ul className="divide-y divide-border border-y border-border">
-                                    {group.rides.map(ride => (
-                                        <li
-                                            key={ride.id}
-                                            className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
-                                        >
-                                            <Link href={rideUrl(ride)} className={cn(textLink, touchTarget)}>
-                                                {ride.name}
-                                            </Link>
-                                            <span className={cn('flex items-center gap-2', quietNote)}>
-                                                <span>{categoryName(ride.category)}</span>
-                                                {ride.status && (
-                                                    <>
-                                                        <span aria-hidden="true">·</span>
-                                                        <StatusName status={ride.status} />
-                                                    </>
-                                                )}
-                                            </span>
-                                        </li>
+                                <div className="space-y-5">
+                                    {rideGroups.map(group => (
+                                        <div key={group.area?.id ?? 'unassigned'}>
+                                            <h4 className="mb-2 text-sm font-medium text-muted-foreground">
+                                                {group.area ? group.area.name : 'Unassigned'}
+                                            </h4>
+                                            <ul className="divide-y divide-border border-y border-border">
+                                                {group.items.map(ride => (
+                                                    <li
+                                                        key={ride.id}
+                                                        className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+                                                    >
+                                                        <Link
+                                                            href={rideUrl(ride)}
+                                                            className={cn(textLink, touchTarget)}
+                                                        >
+                                                            {ride.name}
+                                                        </Link>
+                                                        <span className={cn('flex items-center gap-2', quietNote)}>
+                                                            <span>{categoryName(ride.category)}</span>
+                                                            {ride.status && (
+                                                                <>
+                                                                    <span aria-hidden="true">·</span>
+                                                                    <StatusName status={ride.status} />
+                                                                </>
+                                                            )}
+                                                        </span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
                                     ))}
-                                </ul>
-                            </div>
-                        ))}
+                                </div>
+                            </section>
+                        )}
+                        {showGroups.length > 0 && (
+                            <section aria-labelledby="park-kind-shows">
+                                <h3 id="park-kind-shows" className="mb-3 text-base font-semibold">
+                                    Shows
+                                </h3>
+                                <div className="space-y-5">
+                                    {showGroups.map(group => (
+                                        <div key={group.area?.id ?? 'unassigned'}>
+                                            <h4 className="mb-2 text-sm font-medium text-muted-foreground">
+                                                {group.area ? group.area.name : 'Unassigned'}
+                                            </h4>
+                                            <ul className="divide-y divide-border border-y border-border">
+                                                {group.items.map(show => (
+                                                    <li
+                                                        key={show.id}
+                                                        className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+                                                    >
+                                                        <Link
+                                                            href={showUrl(show)}
+                                                            className={cn(textLink, touchTarget)}
+                                                        >
+                                                            {show.name}
+                                                        </Link>
+                                                        {show.status && (
+                                                            <span className={cn('flex items-center gap-2', quietNote)}>
+                                                                <StatusName status={show.status} />
+                                                            </span>
+                                                        )}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
                     </div>
+                ) : (
+                    <EmptyNote>Nothing added yet.</EmptyNote>
                 )}
             </Section>
             <ParkOperatorHistory {...sections} operators={operators} className={firstColumn} />

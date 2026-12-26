@@ -39,6 +39,7 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
     app.get("/api/v1/operators").await.assert_ok();
     app.get("/api/v1/rides").await.assert_ok();
     app.get("/api/v1/ride-models").await.assert_ok();
+    app.get("/api/v1/shows").await.assert_ok();
     app.get("/api/v1/contributors/system").await.assert_ok();
     app.get("/api/v1/contributors/system/revisions")
         .await
@@ -102,6 +103,15 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
                 .statement()
                 .await?;
             db::query!("SELECT count(*) AS count FROM ride_model_coasters")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM shows")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM show_name_histories")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM show_status_histories")
                 .statement()
                 .await?;
 

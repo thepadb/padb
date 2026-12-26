@@ -20,6 +20,7 @@ export type BrowsePark = {
   id: string
   name: string
   has_rides: boolean
+  has_shows: boolean
 }
 
 export type BrowseParkPage = {
@@ -34,6 +35,16 @@ export type BrowseRide = {
 
 export type BrowseRidePage = {
   rides: BrowseRide[]
+  next: string | null
+}
+
+export type BrowseShow = {
+  id: string
+  name: string
+}
+
+export type BrowseShowPage = {
+  shows: BrowseShow[]
   next: string | null
 }
 
@@ -239,6 +250,7 @@ export type ParkShowProps = {
   /** The Operators an Operator History may name, for someone who may edit it. */
   operators: OperatorRefResource[]
   rides: RideSummaryResource[]
+  shows: ShowSummaryResource[]
   version: string
   revisions: RevisionPage
   pending_revisions: number
@@ -262,7 +274,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator'
+export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show'
 
 export type ResetPasswordProps = {
   email: string
@@ -488,6 +500,50 @@ export type SharedProps = {
   tree: BrowseParkPage | null
   viewer: Viewer | null
   termsVersion: string
+}
+
+export type ShowNewProps = {
+  park: RideParkResource
+  areas: AreaResource[]
+}
+
+export type ShowRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** A Show as exposed by the public API and Inertia pages. */
+export type ShowResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name of the Show. */
+  name: string
+  /** The Park this Show belongs to. */
+  park: RideParkResource
+  /** Optional Area within the Park. */
+  area: AreaResource | null
+  /** Status History in saved order. */
+  status_history: StatusHistoryEntryResource[]
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type ShowShowProps = {
+  show: ShowResource
+  areas: AreaResource[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+  browse_shows: BrowseShowPage
+}
+
+/** Summary of a Show shown on its Park's sheet. */
+export type ShowSummaryResource = {
+  id: string
+  name: string
+  area_id: string | null
+  status: ParkStatus | null
 }
 
 export type SignInLinkProps = {

@@ -7,6 +7,7 @@ import type {
     RecordType,
     RideModelResource,
     RideResource,
+    ShowResource,
     StatusHistoryEntryResource,
 } from '@/generated/types';
 import { countryName } from './country';
@@ -16,6 +17,7 @@ import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
 import { categoryName, coasterFields, coasterKeys, formatCoasterValue, formatHeightCm, rideUrl } from './ride';
 import { rideModelUrl } from './ride-model';
+import { showUrl } from './show';
 import { statusName } from './status';
 
 /** The longest reason a Rejection may give; the server refuses longer (`MAX_REASON_LENGTH` in `src/models/review.rs`). */
@@ -197,7 +199,7 @@ function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
     return fields;
 }
 
-function rideFields(payload: unknown, ride: RideResource | RideModelResource | null): Array<Field> {
+function rideFields(payload: unknown, ride: RideResource | RideModelResource | ShowResource | null): Array<Field> {
     const changes = payload as RidePayload;
     const fields: Array<Field> = [];
     if (changes.name)
@@ -228,7 +230,7 @@ function rideFields(payload: unknown, ride: RideResource | RideModelResource | n
                     proposed: changes.category.to ? categoryName(changes.category.to) : null,
                 },
             ],
-            current: ride?.category ? categoryName(ride.category) : null,
+            current: ride && 'category' in ride && ride.category ? categoryName(ride.category) : null,
         });
     if (changes.area)
         fields.push({
@@ -252,7 +254,7 @@ function rideFields(payload: unknown, ride: RideResource | RideModelResource | n
                     proposed: changes.manufacturer.to?.name ?? null,
                 },
             ],
-            current: ride?.manufacturer?.name ?? null,
+            current: ride && 'manufacturer' in ride ? (ride.manufacturer?.name ?? null) : null,
         });
     if (changes.ride_model)
         fields.push({
@@ -288,7 +290,7 @@ function rideFields(payload: unknown, ride: RideResource | RideModelResource | n
                     proposed: formatHeightCm(changes.min_height_cm.to),
                 },
             ],
-            current: ride ? formatHeightCm(ride.min_height_cm) : null,
+            current: ride && 'min_height_cm' in ride ? formatHeightCm(ride.min_height_cm) : null,
         });
     if (changes.max_height_cm)
         fields.push({
@@ -300,7 +302,7 @@ function rideFields(payload: unknown, ride: RideResource | RideModelResource | n
                     proposed: formatHeightCm(changes.max_height_cm.to),
                 },
             ],
-            current: ride ? formatHeightCm(ride.max_height_cm) : null,
+            current: ride && 'max_height_cm' in ride ? formatHeightCm(ride.max_height_cm) : null,
         });
     for (const key of coasterKeys) {
         const change = changes[key];
@@ -310,7 +312,7 @@ function rideFields(payload: unknown, ride: RideResource | RideModelResource | n
                 rows: [
                     { key, before: formatCoasterValue(key, change.from), proposed: formatCoasterValue(key, change.to) },
                 ],
-                current: formatCoasterValue(key, ride?.coaster?.[key] ?? null),
+                current: formatCoasterValue(key, ride && 'coaster' in ride ? (ride.coaster?.[key] ?? null) : null),
             });
         }
     }
@@ -368,6 +370,13 @@ export const recordReviews: Record<RecordType, RecordReview> = {
         fields: (payload, current) => rideFields(payload, current as RideModelResource | null),
         url: current => (current ? rideModelUrl(current as RideModelResource) : null),
         recordUrl: rideModelUrl,
+    },
+    show: {
+        label: 'Show',
+        fieldNames: rideFieldNames,
+        fields: (payload, current) => rideFields(payload, current as ShowResource | null),
+        url: current => (current ? showUrl(current as ShowResource) : null),
+        recordUrl: ({ id }) => showUrl({ id }),
     },
 };
 
