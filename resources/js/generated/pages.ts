@@ -3,7 +3,7 @@
  * Do not edit manually.
  */
 
-import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, NotFoundProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
+import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
@@ -26,6 +26,10 @@ export type Pages = {
   'Manufacturers/Removed': ManufacturerRemovedProps
   'Manufacturers/Show': ManufacturerShowProps
   NotFound: NotFoundProps
+  'Operators/Index': OperatorsIndexProps
+  'Operators/New': OperatorNewProps
+  'Operators/Removed': OperatorRemovedProps
+  'Operators/Show': OperatorShowProps
   'Parks/Index': ParksIndexProps
   'Parks/New': ParkNewProps
   'Parks/Removed': ParkRemovedProps

@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::http::handlers::not_found;
+use crate::http::handlers::operators::operator_choices;
+use crate::http::resources::operator::OperatorRefResource;
 use crate::http::resources::park::load_current_park_resource;
 use crate::http::resources::ride::{RideSummaryResource, list_park_rides};
 use crate::http::resources::{
@@ -22,8 +24,8 @@ use crate::http::resources::{
 };
 use crate::models::moderation::BANNED;
 use crate::models::{
-    AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkFields, ParkSave,
-    ParkSaveResult, ParkStatus, PartialDate, RecordType, Revision, RevisionState,
+    AreaSave, Country, InvalidParkSave, NameHistoryEntry, OperatorHistorySave, Park, ParkFields,
+    ParkSave, ParkSaveResult, ParkStatus, PartialDate, RecordType, Revision, RevisionState,
     StatusHistoryEntry, User,
 };
 
@@ -52,6 +54,8 @@ pub struct ParksIndexProps {
 #[page("Parks/Show")]
 pub struct ParkShowProps {
     pub park: ParkResource,
+    /// The Operators an Operator History may name, for someone who may edit it.
+    pub operators: Vec<OperatorRefResource>,
     pub rides: Vec<RideSummaryResource>,
     pub version: String,
     pub revisions: RevisionPage,
@@ -130,6 +134,14 @@ pub struct ChangeNameHistory {
 #[laravel::input]
 #[validate(authenticated)]
 #[serde(deny_unknown_fields)]
+pub struct ChangeOperatorHistory {
+    operator_history: Value,
+    version: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+#[serde(deny_unknown_fields)]
 pub struct ChangeStatusHistory {
     status_history: Value,
     version: String,
@@ -193,7 +205,13 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
         DEFAULT_LIMIT,
     )
     .await?;
-    let pending_revisions = if let Some(user) = auth.user().await? {
+    let user = auth.user().await?;
+    let operators = if user.as_ref().is_some_and(User::has_completed_onboarding) {
+        operator_choices().await?
+    } else {
+        Vec::new()
+    };
+    let pending_revisions = if let Some(user) = user {
         Revision::query()
             .filter(Revision::record_type.eq(RecordType::Park))
             .filter(Revision::record_id.eq(id))
@@ -208,6 +226,7 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
         park,
+        operators,
         rides,
         version,
         revisions,
@@ -321,6 +340,7 @@ pub async fn store(
             areas: areas
                 .map(|areas| parse_entries(areas, "areas", "areas"))
                 .transpose()?,
+            operators: None,
         }),
     };
     let Some(park) = saved(Park::save_revision(None, user.id, edit).await?)? else {
@@ -472,6 +492,28 @@ pub async fn change_status_history(
     .await
 }
 
+pub async fn change_operator_history(
+    laravel::auth::Authenticated(user): laravel::auth::Authenticated<User>,
+    Params(path): Params<ParkSlugPath>,
+    form: ValidRequest<ChangeOperatorHistory>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = form.into_parts();
+    let value = park_json(&request)
+        .remove("operator_history")
+        .unwrap_or(form.operator_history);
+    let operators = operator_entries(value)?;
+    edit_park(
+        user.id,
+        &path.park,
+        &form.version,
+        ParkSave::Fields(ParkFields {
+            operators: Some(operators),
+            ..ParkFields::default()
+        }),
+    )
+    .await
+}
+
 // Section names are saved as entered and Partial Dates must match their exact syntax.
 pub(super) fn park_json(request: &Request) -> Map<String, Value> {
     request
@@ -535,6 +577,69 @@ pub(super) fn status_entries(value: Value) -> Result<Vec<StatusHistoryEntry>, In
             .and_then(|began| status_part(began, &mut errors, index, "began"));
         if let Some(status) = status {
             entries.push(StatusHistoryEntry { status, began });
+        }
+    }
+    if errors.is_empty() {
+        Ok(entries)
+    } else {
+        Err(errors)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OperatorDraft {
+    operator: Option<Value>,
+    took_over: Option<Value>,
+}
+
+fn operator_entries(value: Value) -> Result<Vec<OperatorHistorySave>, InvalidInput> {
+    let Value::Array(rows) = value else {
+        return Err(InvalidInput::new().with(
+            "operator_history",
+            "Send a list of Operator History entries.",
+        ));
+    };
+    let mut errors = InvalidInput::new();
+    let mut entries = Vec::with_capacity(rows.len());
+    for (index, row) in rows.into_iter().enumerate() {
+        let mut refuse = |field: &str, message: &str| {
+            if !errors.errors().contains_key("operator_history") {
+                errors.add("operator_history", message);
+            }
+            errors.add(format!("operator_history[{index}].{field}"), message);
+        };
+        let draft: OperatorDraft = match serde_json::from_value(row) {
+            Ok(draft) => draft,
+            Err(error) => {
+                refuse("operator", &error.to_string());
+                continue;
+            }
+        };
+        let operator = match draft.operator.map(serde_json::from_value::<Uuid>) {
+            Some(Ok(operator)) => Some(operator),
+            Some(Err(_)) => {
+                refuse("operator", "Choose an existing Operator.");
+                None
+            }
+            None => {
+                refuse("operator", "Choose an Operator.");
+                None
+            }
+        };
+        let took_over = match draft.took_over.map(serde_json::from_value) {
+            Some(Ok(date)) => Some(date),
+            Some(Err(error)) => {
+                refuse("took_over", &error.to_string());
+                None
+            }
+            None => None,
+        };
+        if let Some(operator) = operator {
+            entries.push(OperatorHistorySave {
+                operator,
+                took_over,
+            });
         }
     }
     if errors.is_empty() {
@@ -617,6 +722,10 @@ fn saved(result: ParkSaveResult) -> laravel::Result<Option<Park>> {
                 | InvalidParkSave::DuplicateArea(index, _) => {
                     invalid!(areas => &message, format!("areas[{index}].id") => message)
                 }
+                InvalidParkSave::UnknownOperator(index) => invalid!(
+                    operator_history => "Choose an existing Operator.",
+                    format!("operator_history[{index}].operator") => "Choose an existing Operator."
+                ),
             }
         }
     }

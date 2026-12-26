@@ -34,7 +34,8 @@ async fn reads_a_park_by_id_with_empty_histories_and_areas(
             "resort": null,
             "status_history": [],
             "name_history": [{ "name": "Alton Towers", "first_used": null }],
-            "areas": []
+            "areas": [],
+            "operator_history": []
         })
     );
     Ok(())

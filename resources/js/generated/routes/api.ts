@@ -6,6 +6,7 @@
 export * as contributors from './api/contributors'
 export * as health from './api/health'
 export * as manufacturers from './api/manufacturers'
+export * as operators from './api/operators'
 export * as parks from './api/parks'
 export * as ride_models from './api/ride_models'
 export * as rides from './api/rides'

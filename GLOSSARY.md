@@ -67,6 +67,10 @@ _Avoid_: Refurbished (as a Status), Under maintenance, Closed (for a planned reo
 Every Status something has had, in order, each with the Partial Date it began; the last is its current Status. Ordered by sequence, not by date, since Partial Dates cannot always be compared. A Status can recur (e.g. operating, refurbishing, operating).
 _Avoid_: Timeline, Lifecycle.
 
+**Operator History**:
+Every Operator a Park has had, in order, each with the Partial Date it took over; the last is its current Operator. Ordered by sequence, not by date. An Operator can recur.
+_Avoid_: Ownership history.
+
 **SBNO**:
 Standing But Not Operating: still physically present but not running, with no confirmed closure.
 _Avoid_: Defunct, Mothballed.

@@ -191,6 +191,7 @@ pub async fn show(
             Some("manufacturer") => Some(RecordType::Manufacturer),
             Some("ride") => Some(RecordType::Ride),
             Some("ride_model") => Some(RecordType::RideModel),
+            Some("operator") => Some(RecordType::Operator),
             _ => None,
         },
         revision_record: filters.record.map(|record| record.to_string()),

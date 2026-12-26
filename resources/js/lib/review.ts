@@ -2,6 +2,7 @@ import type {
     Category,
     ManufacturerResource,
     NameHistoryEntryResource,
+    OperatorResource,
     ParkResource,
     RecordType,
     RideModelResource,
@@ -10,6 +11,7 @@ import type {
 } from '@/generated/types';
 import { countryName } from './country';
 import { manufacturerUrl } from './manufacturer';
+import { operatorUrl } from './operator';
 import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
 import { categoryName, coasterFields, coasterKeys, formatCoasterValue, formatHeightCm, rideUrl } from './ride';
@@ -30,7 +32,9 @@ type ManufacturerPayload = {
     country?: Change<string>;
     name_history?: History<NameHistoryEntryResource>;
 };
+type OperatorEntry = { operator: { id: string; name: string }; took_over: string | null };
 type ParkPayload = ManufacturerPayload & {
+    operator_history?: History<OperatorEntry>;
     status_history?: History<StatusHistoryEntryResource>;
     areas?: {
         added?: Array<{ id: string; name: string }>;
@@ -60,6 +64,7 @@ const manufacturerFieldNames = {
 };
 const parkFieldNames = {
     ...manufacturerFieldNames,
+    operator_history: 'Operator History',
     status_history: 'Status History',
     areas: 'Areas',
 };
@@ -112,7 +117,14 @@ function statusEntry({ status, began }: StatusHistoryEntryResource): string {
     return `${statusName(status)}, ${began ? partialDateName(began) : 'date unknown'}`;
 }
 
-function basicFields(changes: ManufacturerPayload, record: ManufacturerResource | ParkResource | null): Array<Field> {
+function operatorEntry({ operator, took_over }: OperatorEntry): string {
+    return `${operator.name}, ${took_over ? partialDateName(took_over) : 'date unknown'}`;
+}
+
+function basicFields(
+    changes: ManufacturerPayload,
+    record: ManufacturerResource | OperatorResource | ParkResource | null,
+): Array<Field> {
     const fields: Array<Field> = [];
     const country = (code: string | null) => (code ? countryName(code) : null);
     if (changes.name)
@@ -141,7 +153,8 @@ function nameHistoryField(
     };
 }
 
-function manufacturerFields(payload: unknown, manufacturer: ManufacturerResource | null): Array<Field> {
+/** The fields of a Manufacturer's or an Operator's Revision, which record the same facts. */
+function companyFields(payload: unknown, manufacturer: ManufacturerResource | OperatorResource | null): Array<Field> {
     const changes = payload as ManufacturerPayload;
     const fields = basicFields(changes, manufacturer);
     if (changes.name_history) fields.push(nameHistoryField(changes.name_history, manufacturer?.name_history));
@@ -151,6 +164,12 @@ function manufacturerFields(payload: unknown, manufacturer: ManufacturerResource
 function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
     const changes = payload as ParkPayload;
     const fields = basicFields(changes, park);
+    if (changes.operator_history)
+        fields.push({
+            key: 'operator_history',
+            rows: historyRows(changes.operator_history, operatorEntry),
+            current: park?.operator_history.map(operatorEntry).join('; ') ?? null,
+        });
     if (changes.status_history)
         fields.push({
             key: 'status_history',
@@ -318,9 +337,16 @@ export const recordReviews: Record<RecordType, RecordReview> = {
     manufacturer: {
         label: 'Manufacturer',
         fieldNames: manufacturerFieldNames,
-        fields: (payload, current) => manufacturerFields(payload, current as ManufacturerResource | null),
+        fields: (payload, current) => companyFields(payload, current as ManufacturerResource | null),
         url: current => (current ? manufacturerUrl(current as ManufacturerResource) : null),
         recordUrl: manufacturerUrl,
+    },
+    operator: {
+        label: 'Operator',
+        fieldNames: manufacturerFieldNames,
+        fields: (payload, current) => companyFields(payload, current as OperatorResource | null),
+        url: current => (current ? operatorUrl(current as OperatorResource) : null),
+        recordUrl: operatorUrl,
     },
     park: {
         label: 'Park',

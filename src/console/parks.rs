@@ -7,8 +7,8 @@ use serde::Deserialize;
 use crate::http::resources::load_park_resources;
 use crate::models::review::{MAX_REASON_LENGTH, delete_record};
 use crate::models::{
-    AreaSave, Country, InvalidParkSave, NameHistoryEntry, Park, ParkFields, ParkSave,
-    ParkSaveResult, RecordType, StatusHistoryEntry,
+    AreaSave, Country, InvalidParkSave, NameHistoryEntry, OperatorHistorySave, Park, ParkFields,
+    ParkSave, ParkSaveResult, RecordType, StatusHistoryEntry,
 };
 
 #[derive(Deserialize)]
@@ -20,6 +20,8 @@ struct CreatePark {
     status_history: Vec<StatusHistoryEntry>,
     #[serde(default)]
     areas: Vec<AreaSave>,
+    #[serde(default)]
+    operator_history: Vec<OperatorHistorySave>,
 }
 
 #[derive(Default, Deserialize)]
@@ -33,6 +35,8 @@ struct UpdatePark {
     status_history: Option<Vec<StatusHistoryEntry>>,
     #[serde(deserialize_with = "present")]
     areas: Option<Vec<AreaSave>>,
+    #[serde(deserialize_with = "present")]
+    operator_history: Option<Vec<OperatorHistorySave>>,
 }
 
 /// Delete a Park as an Admin, erasing the contents of its Revisions.
@@ -116,6 +120,7 @@ async fn create_park() -> laravel::Result<()> {
                 names: Some(spec.name_history),
                 statuses: Some(spec.status_history),
                 areas: Some(spec.areas),
+                operators: Some(spec.operator_history),
             },
         )
         .await;
@@ -145,6 +150,7 @@ async fn update_park(id: String) -> laravel::Result<()> {
             names: spec.name_history,
             statuses: spec.status_history,
             areas: spec.areas,
+            operators: spec.operator_history,
         },
     )
     .await?;

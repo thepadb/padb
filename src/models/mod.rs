@@ -2,6 +2,7 @@ mod coaster;
 mod country;
 pub(crate) mod manufacturer;
 pub(crate) mod moderation;
+pub(crate) mod operator;
 mod park;
 mod partial_date;
 pub(crate) mod review;
@@ -15,10 +16,12 @@ pub use country::{Country, is_alpha_2};
 pub use manufacturer::{
     Manufacturer, ManufacturerNameHistory, ManufacturerSave, ManufacturerSaveResult,
 };
+pub use operator::{Operator, OperatorNameHistory, OperatorSave, OperatorSaveResult};
 pub(crate) use park::ParkDetails;
 pub use park::{
-    Area, AreaSave, InvalidParkSave, Park, ParkFields, ParkNameHistory, ParkSave, ParkSaveResult,
-    ParkStatus, ParkStatusHistory, StatusHistoryEntry,
+    Area, AreaSave, InvalidParkSave, OperatorHistoryEntry, OperatorHistorySave, OperatorRef, Park,
+    ParkFields, ParkNameHistory, ParkOperatorHistory, ParkSave, ParkSaveResult, ParkStatus,
+    ParkStatusHistory, StatusHistoryEntry,
 };
 pub use partial_date::{DatePrecision, PartialDate};
 pub use revision::{Change, NameHistoryEntry, RecordType, Revision, RevisionState};
