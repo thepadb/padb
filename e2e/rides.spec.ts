@@ -95,6 +95,96 @@ test('a Trusted Contributor creates a Ride in an Area and edits it', async ({ pa
     await expectAccessible(page);
 });
 
+test('a Retheme stays on the same Ride and a Relocation links both Ride sheets', async ({ page }) => {
+    await signInContributor(page, 'trusted_contributor');
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const original = `Timber Run ${suffix}`;
+    const rethemed = `${original} Reborn`;
+    const relocated = `Ridge Racer ${suffix}`;
+    await createParkWithAreas(page, `Cedar Valley ${suffix}`, []);
+    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    const newRide = sheet(page).getByRole('form', { name: 'New Ride' });
+    await newRide.getByLabel('Name', { exact: true }).fill(original);
+    await newRide.getByRole('combobox', { name: 'Category' }).click();
+    await page.getByRole('option', { name: 'Flat Ride', exact: true }).click();
+    await newRide.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(original);
+    const oldRideUrl = page.url();
+
+    const history = section(page, 'Name History');
+    await history.getByRole('button', { name: 'Edit Name History' }).click();
+    const historyForm = history.getByRole('form', { name: 'Edit the Name History' });
+    await historyForm.getByRole('button', { name: 'Add an entry' }).click();
+    await historyForm.getByRole('textbox', { name: 'Name', exact: true }).last().fill(rethemed);
+    await expectAccessible(page);
+    await historyForm.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(rethemed);
+    await expect(page).toHaveURL(oldRideUrl);
+    await expect(history.getByText(original, { exact: true })).toBeVisible();
+    await expect(history.getByText(rethemed, { exact: true })).toBeVisible();
+
+    await createParkWithAreas(page, `Silver Ridge ${suffix}`, []);
+    await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+    await newRide.getByLabel('Name', { exact: true }).fill(relocated);
+    await newRide.getByRole('combobox', { name: 'Category' }).click();
+    await page.getByRole('option', { name: 'Flat Ride', exact: true }).click();
+    await newRide.getByLabel('Relocated from').fill(oldRideUrl);
+    await expectAccessible(page);
+    await newRide.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(relocated);
+    await expectAccessible(page);
+    const details = section(page, 'Details');
+    await expect(details.getByText('Relocated from', { exact: true })).toBeVisible();
+    await details.getByRole('link', { name: rethemed, exact: true }).click();
+    await expect(heading(page)).toHaveText(rethemed);
+    await expect(details.getByText('Relocated to', { exact: true })).toBeVisible();
+    await expectAccessible(page);
+    await details.getByRole('link', { name: relocated, exact: true }).click();
+    await expect(heading(page)).toHaveText(relocated);
+});
+
+test('Review shows why a Pending Relocation cannot be Accepted', async ({ page, browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL });
+    const author = await context.newPage();
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const pendingName = `Pending Relocation ${suffix}`;
+
+    async function newRide(editor: Page, park: string, name: string, source?: string) {
+        await editor.goto(park);
+        await section(editor, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+        const form = sheet(editor).getByRole('form', { name: 'New Ride' });
+        await form.getByLabel('Name', { exact: true }).fill(name);
+        await form.getByRole('combobox', { name: 'Category' }).click();
+        await editor.getByRole('option', { name: 'Flat Ride', exact: true }).click();
+        if (source) await form.getByLabel('Relocated from').fill(source);
+        await form.getByRole('button', { name: 'Save' }).click();
+    }
+
+    try {
+        await signInContributor(page, 'moderator');
+        const oldPark = await createParkWithAreas(page, `Old Park ${suffix}`, []);
+        const newPark = await createParkWithAreas(page, `New Park ${suffix}`, []);
+        const sourceName = `Original Ride ${suffix}`;
+        await newRide(page, oldPark, sourceName);
+        await expect(heading(page)).toHaveText(sourceName);
+        const source = page.url();
+
+        await signInContributor(author);
+        await newRide(author, newPark, pendingName, source);
+        await expect(author).toHaveURL('/settings?created=ride#your-revisions');
+        const acceptedName = `Accepted Relocation ${suffix}`;
+        await newRide(page, newPark, acceptedName, source);
+        await expect(heading(page)).toHaveText(acceptedName);
+
+        await page.goto('/review');
+        const card = sheet(page).getByRole('listitem', { name: pendingName, exact: true });
+        await card.getByRole('button', { name: 'Accept', exact: true }).click();
+        await expect(card.getByRole('alert')).toHaveText(/has not already relocated/);
+    } finally {
+        await context.close();
+    }
+});
+
 test('a Flat Ride has no Coaster stats on its form or sheet', async ({ page }) => {
     await signInContributor(page, 'trusted_contributor');
     await createParkWithAreas(page, `Flat Ride Park ${crypto.randomUUID().slice(0, 8)}`, []);

@@ -25,6 +25,65 @@ pub struct RideParkResource {
     pub name: String,
 }
 
+/// A Ride as referenced by a Relocation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RideRefResource {
+    /// UUIDv7 identifier.
+    pub id: String,
+    /// Current name of the Ride.
+    pub name: String,
+}
+
+impl From<Ride> for RideRefResource {
+    fn from(ride: Ride) -> Self {
+        Self {
+            id: ride.id.to_string(),
+            name: ride.name,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct RideRelocations {
+    from: Option<RideRefResource>,
+    to: Option<RideRefResource>,
+}
+
+// See ADR 0004.
+pub(crate) async fn load_relocations(
+    rides: &[Ride],
+) -> laravel::Result<HashMap<Uuid, RideRelocations>> {
+    if rides.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let source_ids: HashSet<_> = rides
+        .iter()
+        .filter_map(|ride| ride.relocated_from)
+        .collect();
+    let sources: HashMap<_, _> = Ride::query()
+        .find_many(source_ids)
+        .await?
+        .into_iter()
+        .map(|ride| (ride.id, RideRefResource::from(ride)))
+        .collect();
+    let ids: Vec<_> = rides.iter().map(|ride| ride.id).collect();
+    let mut destinations: HashMap<_, _> = Ride::query()
+        .filter(Ride::relocated_from.is_in(ids))
+        .get()
+        .await?
+        .into_iter()
+        .filter_map(|ride| Some((ride.relocated_from?, RideRefResource::from(ride))))
+        .collect();
+    Ok(rides
+        .iter()
+        .map(|ride| {
+            let from = ride.relocated_from.and_then(|id| sources.get(&id).cloned());
+            let to = destinations.remove(&ride.id);
+            (ride.id, RideRelocations { from, to })
+        })
+        .collect())
+}
+
 /// A compact Ride summary for listing Rides on a Park sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RideSummaryResource {
@@ -85,6 +144,10 @@ pub struct RideResource {
     pub manufacturer: Option<ManufacturerRefResource>,
     /// The Ride Model, or null if not recorded.
     pub ride_model: Option<RideModelRefResource>,
+    /// The earlier Ride at its old Park, or null if not recorded.
+    pub relocated_from: Option<RideRefResource>,
+    /// The new Ride at its new Park, or null if no Ride names this one as its source.
+    pub relocated_to: Option<RideRefResource>,
     /// Broad Category of the Ride.
     pub category: Category,
     /// Minimum rider height in centimetres, or null if none or unknown.
@@ -154,6 +217,7 @@ impl RideResource {
         manufacturer_name: Option<&str>,
         ride_model_name: Option<&str>,
         details: &RideDetails,
+        relocations: &RideRelocations,
     ) -> Self {
         Self {
             id: ride.id.to_string(),
@@ -179,6 +243,8 @@ impl RideResource {
                     name: name.to_owned(),
                 }
             }),
+            relocated_from: relocations.from.clone(),
+            relocated_to: relocations.to.clone(),
             category: ride.category,
             min_height_cm: ride.min_height_cm,
             max_height_cm: ride.max_height_cm,
@@ -232,6 +298,7 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
     let ride_models =
         ride_model_names(rides.iter().filter_map(|ride| ride.ride_model_id).collect()).await?;
     let details = RideDetails::load(ride_ids).await?;
+    let relocations = load_relocations(&rides).await?;
     let parks: HashMap<_, _> = Park::query()
         .find_many(park_ids)
         .await?
@@ -245,6 +312,7 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
         .map(|area| (area.id, area.name))
         .collect();
     let empty = RideDetails::default();
+    let no_relocation = RideRelocations::default();
     Ok(rides
         .iter()
         .filter_map(|ride| {
@@ -262,6 +330,7 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
                 ride.ride_model_id
                     .and_then(|id| ride_models.get(&id).map(String::as_str)),
                 ride_details,
+                relocations.get(&ride.id).unwrap_or(&no_relocation),
             ))
         })
         .collect())
