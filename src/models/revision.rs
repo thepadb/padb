@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
+use std::marker::PhantomData;
 use std::pin::Pin;
 
 use laravel::db::{self, Json};
@@ -15,7 +16,8 @@ use super::PartialDate;
 use super::manufacturer::ManufacturerRevisionRecord;
 use super::operator::OperatorRevisionRecord;
 use super::park::ParkRevisionRecord;
-use super::ride::RideRevisionRecord;
+use super::placed::Records;
+use super::ride::Ride;
 use super::ride_model::RideModelRevisionRecord;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, JsonSchema)]
@@ -76,7 +78,7 @@ pub struct Revision {
 pub(crate) type RecordKey = (RecordType, Uuid);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Direction {
+pub(crate) enum Direction {
     Apply,
     Undo,
 }
@@ -127,13 +129,13 @@ impl RecordType {
         match self {
             Self::Park => &ParkRevisionRecord,
             Self::Manufacturer => &ManufacturerRevisionRecord,
-            Self::Ride => &RideRevisionRecord,
+            Self::Ride => &Records::<Ride>(PhantomData),
             Self::RideModel => &RideModelRevisionRecord,
             Self::Operator => &OperatorRevisionRecord,
         }
     }
 
-    pub(super) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         self.handler().label()
     }
 
@@ -226,6 +228,38 @@ impl<T: Eq + Clone> FieldChange<T> {
             to: Some(to.clone()),
         })
     }
+}
+
+/// The value a change leaves a field at, or none when it isn't eligible or the field has moved on. See ADR 0012.
+pub(super) fn planned<T: Eq + Clone>(
+    eligible: bool,
+    undo: bool,
+    change: &FieldChange<T>,
+    current: Option<&T>,
+) -> Option<Option<T>> {
+    let (from, to) = if undo {
+        (&change.to, &change.from)
+    } else {
+        (&change.from, &change.to)
+    };
+    (eligible && current == from.as_ref()).then(|| to.clone())
+}
+
+/// [`planned`] for a change that recorded more than the ID it stores.
+pub(super) fn planned_ref<T>(
+    eligible: bool,
+    undo: bool,
+    change: Option<&FieldChange<T>>,
+    current: Option<&Uuid>,
+    id: impl Fn(&T) -> Uuid,
+) -> Option<Option<Uuid>> {
+    change.and_then(|change| {
+        let ids = FieldChange {
+            from: change.from.as_ref().map(&id),
+            to: change.to.as_ref().map(&id),
+        };
+        planned(eligible, undo, &ids, current)
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

@@ -2,6 +2,7 @@ pub mod contributor;
 pub mod manufacturer;
 pub mod operator;
 pub mod park;
+pub mod placed;
 pub mod revision;
 pub mod ride;
 pub mod ride_model;

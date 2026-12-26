@@ -8,11 +8,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::http::resources::manufacturer::{ManufacturerRefResource, manufacturer_names};
+use crate::http::resources::placed::{name_history, status_history};
 use crate::http::resources::{
     AreaResource, DEFAULT_LIMIT, NameHistoryEntryResource, StatusHistoryEntryResource,
 };
+use crate::models::placed::{Histories, Placed, Placements};
 use crate::models::ride::RideDetails;
-use crate::models::{Area, Category, CoasterStats, Park, ParkStatus, Ride};
+use crate::models::{Category, CoasterStats, ParkStatus, Ride};
 
 use super::ride_model::{RideModelRefResource, ride_model_names};
 
@@ -249,22 +251,8 @@ impl RideResource {
             min_height_cm: ride.min_height_cm,
             max_height_cm: ride.max_height_cm,
             coaster: (ride.category == Category::Coaster).then(|| details.coaster.into()),
-            status_history: details
-                .statuses
-                .iter()
-                .map(|entry| StatusHistoryEntryResource {
-                    status: entry.status,
-                    began: entry.began,
-                })
-                .collect(),
-            name_history: details
-                .names
-                .iter()
-                .map(|entry| NameHistoryEntryResource {
-                    name: entry.name.clone(),
-                    first_used: entry.first_used,
-                })
-                .collect(),
+            status_history: status_history(&details.histories),
+            name_history: name_history(&details.histories),
         }
     }
 }
@@ -286,8 +274,6 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
         return Ok(Vec::new());
     }
     let ride_ids: Vec<_> = rides.iter().map(|ride| ride.id).collect();
-    let park_ids: HashSet<_> = rides.iter().map(|ride| ride.park_id).collect();
-    let area_ids: HashSet<_> = rides.iter().filter_map(|ride| ride.area_id).collect();
     let manufacturers = manufacturer_names(
         rides
             .iter()
@@ -297,20 +283,13 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
     .await?;
     let ride_models =
         ride_model_names(rides.iter().filter_map(|ride| ride.ride_model_id).collect()).await?;
-    let details = RideDetails::load(ride_ids).await?;
+    let Placements {
+        histories,
+        parks,
+        areas,
+    } = Placements::load(&rides).await?;
+    let details = RideDetails::with_coasters(histories, ride_ids).await?;
     let relocations = load_relocations(&rides).await?;
-    let parks: HashMap<_, _> = Park::query()
-        .find_many(park_ids)
-        .await?
-        .into_iter()
-        .map(|park| (park.id, park.name))
-        .collect();
-    let areas: HashMap<_, _> = Area::query()
-        .find_many(area_ids)
-        .await?
-        .into_iter()
-        .map(|area| (area.id, area.name))
-        .collect();
     let empty = RideDetails::default();
     let no_relocation = RideRelocations::default();
     Ok(rides
@@ -382,14 +361,11 @@ pub async fn list_park_rides(park_id: Uuid) -> laravel::Result<Vec<RideSummaryRe
     if rows.is_empty() {
         return Ok(Vec::new());
     }
-    let details = RideDetails::load(rows.iter().map(|ride| ride.id).collect()).await?;
+    let histories = Ride::load_histories(rows.iter().map(|ride| ride.id).collect()).await?;
     Ok(rows
         .into_iter()
         .map(|ride| {
-            let status = details
-                .get(&ride.id)
-                .and_then(|entry| entry.statuses.last())
-                .map(|entry| entry.status);
+            let status = histories.get(&ride.id).and_then(Histories::status);
             RideSummaryResource {
                 id: ride.id.to_string(),
                 name: ride.name,
