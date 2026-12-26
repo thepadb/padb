@@ -27,3 +27,4 @@ pub mod shops;
 pub mod shows;
 mod simple_placed;
 pub mod walk_throughs;
+pub mod web_reads;

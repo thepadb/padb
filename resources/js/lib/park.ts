@@ -1,4 +1,4 @@
-import { index as listParks } from '@/generated/routes/api/parks';
+import { parks as listParks } from '@/generated/routes/web_reads';
 import { show as showPark } from '@/generated/routes/parks';
 import type { ParkResource, ParksIndexProps } from '@/generated/types';
 

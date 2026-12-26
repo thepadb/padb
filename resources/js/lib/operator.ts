@@ -1,4 +1,4 @@
-import { index as listOperators } from '@/generated/routes/api/operators';
+import { operators as listOperators } from '@/generated/routes/web_reads';
 import { show } from '@/generated/routes/operators';
 import type { OperatorsIndexProps } from '@/generated/types';
 

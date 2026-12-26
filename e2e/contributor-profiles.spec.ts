@@ -115,7 +115,9 @@ test('Load more appends older Revisions, announces them and moves focus on the l
     const items = revisions(page).getByRole('listitem');
     await expect(items).toHaveCount(50);
     // The first request is deliberately answered with 503 to exercise the retry.
-    await browserErrors.failRoute(page, '**/api/v1/contributors/*/revisions?*', 503, { times: 1 });
+    await browserErrors.failRoute(page, url => url.pathname === `/contributors/${username}/revisions`, 503, {
+        times: 1,
+    });
     await sheet(page).getByRole('button', { name: 'Load more' }).click();
     await expect(sheet(page).getByRole('status')).toHaveText('The Revisions could not be loaded.');
     await sheet(page).getByRole('button', { name: 'Try again' }).click();

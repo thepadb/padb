@@ -7,7 +7,7 @@ import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate'
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { inputBox } from '@/components/ui/input';
-import { revisions } from '@/generated/routes/api/events';
+import { event_revisions as revisions } from '@/generated/routes/web_reads';
 import type { RevisionPage, Season } from '@/generated/types';
 import { seasonNames } from '@/lib/event';
 import { useHydrated } from '@/lib/use-hydrated';

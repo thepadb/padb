@@ -1,5 +1,5 @@
 import { RevisionList } from '@/components/revision-list';
-import { revisions } from '@/generated/routes/api/hotels';
+import { hotel_revisions as revisions } from '@/generated/routes/web_reads';
 import type { RevisionPage } from '@/generated/types';
 
 export function HotelRevisions({ id, page }: { id: string; page: RevisionPage }) {

@@ -12,7 +12,7 @@ const sheet = (page: Page) => page.getByRole('main');
 const parkLinks = (page: Page) => sheet(page).getByRole('list', { name: 'Parks' }).getByRole('link');
 const countryFilter = (page: Page) => sheet(page).getByRole('combobox', { name: 'Country' });
 
-const parksApi = (url: URL) => url.pathname === '/api/v1/parks';
+const parksPage = (url: URL) => url.pathname === '/browse/pages/parks';
 
 /** Goes to a path once the page has hydrated, so the filter and "Load more" do something when used. */
 async function goHydrated(page: Page, path: string) {
@@ -127,11 +127,11 @@ test('says when more Parks could not be loaded, and tries again', async ({ brows
     await seedPageAndOne('GL');
     await goHydrated(page, '/parks?country=GL');
     // Deliberately aborted to exercise the retry.
-    await browserErrors.failRoute(page, parksApi, 'aborted');
+    await browserErrors.failRoute(page, parksPage, 'aborted');
     await sheet(page).getByRole('button', { name: 'Load more' }).click();
     await expect(sheet(page).getByRole('status')).toHaveText('Parks could not be loaded.');
     await expect(parkLinks(page)).toHaveCount(pageSize);
-    await page.unroute(parksApi);
+    await page.unroute(parksPage);
     await sheet(page).getByRole('button', { name: 'Try again' }).click();
     await expect(parkLinks(page)).toHaveCount(pageSize + 1);
 });
