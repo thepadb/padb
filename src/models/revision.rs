@@ -19,6 +19,7 @@ use super::meet_and_greet::MeetAndGreet;
 use super::operator::OperatorRevisionRecord;
 use super::park::ParkRevisionRecord;
 use super::placed::Records;
+use super::resort::ResortRevisionRecord;
 use super::restaurant::Restaurant;
 use super::ride::Ride;
 use super::ride_model::RideModelRevisionRecord;
@@ -30,6 +31,7 @@ use super::walk_through::WalkThrough;
 #[serde(rename_all = "snake_case")]
 pub enum RecordType {
     Park,
+    Resort,
     Manufacturer,
     Ride,
     RideModel,
@@ -140,6 +142,7 @@ impl RecordType {
     fn handler(self) -> &'static dyn RevisionRecord {
         match self {
             Self::Park => &ParkRevisionRecord,
+            Self::Resort => &ResortRevisionRecord,
             Self::Manufacturer => &ManufacturerRevisionRecord,
             Self::Ride => &Records::<Ride>(PhantomData),
             Self::RideModel => &RideModelRevisionRecord,

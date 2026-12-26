@@ -6,9 +6,9 @@ use app::models::{
     ShowStatusHistory, User,
 };
 use app::models::{
-    MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory, Restaurant, RestaurantName,
-    RestaurantStatus, Shop, ShopName, ShopStatus, WalkThrough, WalkThroughNameHistory,
-    WalkThroughStatusHistory,
+    MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory, Resort, ResortNameHistory,
+    ResortStatusHistory, Restaurant, RestaurantName, RestaurantStatus, Shop, ShopName, ShopStatus,
+    WalkThrough, WalkThroughNameHistory, WalkThroughStatusHistory,
 };
 use laravel::db;
 use laravel::model::Model;
@@ -75,6 +75,9 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<Change>(&["id"]).await?);
     problems.extend(check::<ParkStatusHistory>(&["id"]).await?);
     problems.extend(check::<ParkNameHistory>(&["id"]).await?);
+    problems.extend(check::<Resort>(&["id", "created_at", "updated_at", "version"]).await?);
+    problems.extend(check::<ResortNameHistory>(&["id"]).await?);
+    problems.extend(check::<ResortStatusHistory>(&["id"]).await?);
     problems.extend(check::<Manufacturer>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<ManufacturerNameHistory>(&["id"]).await?);
     problems.extend(check::<Operator>(&["id", "created_at", "updated_at", "version"]).await?);
