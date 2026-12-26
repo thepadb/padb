@@ -4,6 +4,7 @@ use laravel::head::{Head, OgType};
 use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
+use serde_json::json;
 
 use crate::http::handlers::events::EventPath;
 use crate::http::handlers::manufacturers::ManufacturerPath;
@@ -16,7 +17,10 @@ use crate::http::handlers::shops::ShopPath;
 use crate::http::handlers::shows::ShowPath;
 use crate::http::handlers::walk_throughs::WalkThroughPath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
-use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
+use crate::http::middleware::{
+    ApiRateLimitConfig, HandleInertiaRequests, check_session_version, read_only_database,
+    render_rate_limit, throttle_public_api,
+};
 use crate::http::resources::country::CountriesResource;
 use crate::http::resources::destination::DestinationPageResource;
 use crate::http::resources::district::{DistrictDetailResource, DistrictPageResource};
@@ -72,6 +76,39 @@ pub fn configure() -> ApplicationBuilder {
             providers.add(
                 laravel_openapi::OpenApiServiceProvider::new()
                     .ignore_default_routes()
+                    .with_operation_transformers(|operation, _| {
+                        operation.responses.insert(
+                            "429".into(),
+                            json!({
+                                "description": "The client IP's request allowance has been exhausted",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {"$ref": "#/components/schemas/ErrorBody"}
+                                    }
+                                },
+                                "headers": {
+                                    "Retry-After": {
+                                        "description": "Seconds to wait before retrying",
+                                        "schema": {"type": "integer"}
+                                    },
+                                    "X-RateLimit-Reset": {
+                                        "description": "Unix timestamp when the allowance resets",
+                                        "schema": {"type": "integer"}
+                                    }
+                                }
+                            }),
+                        );
+                        for response in operation.responses.values_mut() {
+                            response["headers"]["X-RateLimit-Limit"] = json!({
+                                "description": "Requests allowed per minute for the client IP (default 60)",
+                                "schema": {"type": "integer"}
+                            });
+                            response["headers"]["X-RateLimit-Remaining"] = json!({
+                                "description": "Requests remaining in the current window",
+                                "schema": {"type": "integer"}
+                            });
+                        }
+                    })
                     .operation(api::health::show, |operation| {
                         operation
                             .summary("Health check")
@@ -630,6 +667,11 @@ pub fn configure() -> ApplicationBuilder {
                 None => Vec::new(),
             };
             config.set(ProxiesConfig { trusted });
+            config.set(ApiRateLimitConfig {
+                requests_per_minute: env
+                    .get("API_REQUESTS_PER_MINUTE")
+                    .unwrap_or(std::num::NonZeroU32::new(60).unwrap()),
+            });
             config.set(AccountsConfig {
                 signups_open: env.get::<String>("SIGNUPS_OPEN").as_deref() == Some("true"),
             });
@@ -678,6 +720,8 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, config| {
             middleware.trust_proxies(&config.section::<ProxiesConfig>().trusted);
+            // The router returns 405 before running route middleware.
+            middleware.prepend(throttle_public_api);
             middleware
                 .remove::<TrimStrings>()
                 .remove::<ConvertEmptyStringsToNull>();
@@ -692,6 +736,9 @@ pub fn configure() -> ApplicationBuilder {
                 api.append(ConvertEmptyStringsToNull::default());
                 api.append(read_only_database);
             });
+        })
+        .with_errors(|errors, _| {
+            errors.render(render_rate_limit);
         })
 }
 
