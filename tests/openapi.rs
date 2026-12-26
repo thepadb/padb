@@ -42,6 +42,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         vec![
             "GET /contributors/{username}",
             "GET /contributors/{username}/revisions",
+            "GET /countries",
             "GET /events",
             "GET /events/{event}",
             "GET /events/{event}/revisions",
@@ -174,6 +175,8 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         .expect("component schemas");
     for expected in [
         "ContributorProfile",
+        "CountryResource",
+        "CountriesResource",
         "ManufacturerResource",
         "ManufacturerRefResource",
         "ManufacturerPageResource",

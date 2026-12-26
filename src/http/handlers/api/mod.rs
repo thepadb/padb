@@ -1,4 +1,5 @@
 pub mod contributors;
+pub mod countries;
 pub mod events;
 pub mod health;
 pub mod manufacturers;
