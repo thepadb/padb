@@ -18,6 +18,7 @@ export function usePages<T extends { id: string }>({
     announce,
     focusable = 'a',
     focusOnAppend = false,
+    excludeId,
 }: {
     firstPage: Page<T> | null | undefined;
     fetchPage: (after: string | undefined) => Promise<Page<T> | null>;
@@ -25,6 +26,7 @@ export function usePages<T extends { id: string }>({
     /** A selector matching one element per record, e.g. `li` for records without links */
     focusable?: string;
     focusOnAppend?: boolean;
+    excludeId?: string;
 }) {
     const [items, setItems] = useState(firstPage?.items ?? []);
     // The page `load` asks for: a cursor, undefined for the first page, or null once all are in
@@ -36,6 +38,8 @@ export function usePages<T extends { id: string }>({
         setItems(firstPage.items);
         setCursor(firstPage.next);
         setFailed(false);
+    } else if (excludeId && items.some(item => item.id === excludeId)) {
+        setItems(items.filter(item => item.id !== excludeId));
     }
 
     async function load(list: HTMLElement | null) {
