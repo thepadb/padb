@@ -297,9 +297,9 @@ export type ModerationResource = {
   can_change_standing: boolean
 }
 
-/** One entry in a Park's Name History. See ADR 0018. */
+/** One entry in a record's Name History. See ADR 0018. */
 export type NameHistoryEntryResource = {
-  /** The name the Park used. */
+  /** The name the record used. */
   name: string
   /** When this name was first used, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown. */
   first_used: PartialDate | null
@@ -412,8 +412,8 @@ export type ParkResource = {
   name: string
   /** Officially assigned ISO 3166-1 alpha-2 country code. */
   country: string
-  /** Optional Resort identifier. Always null until Resorts exist. */
-  resort: string | null
+  /** The Resort this Park belongs to, or null for a standalone Park. */
+  resort: ResortRefResource | null
   /** Status History in saved order. */
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
@@ -426,6 +426,8 @@ export type ParkResource = {
 
 export type ParkShowProps = {
   park: ParkResource
+  resort: ResortLink | null
+  resorts: ResortLink[]
   browse_parks: BrowseParkPage | null
   /** The Operators an Operator History may name, for someone who may edit it. */
   operators: OperatorRefResource[]
@@ -459,11 +461,46 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
+export type RecordType = 'park' | 'resort' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
 
 export type ResetPasswordProps = {
   email: string
   token: string
+}
+
+export type ResortLink = {
+  id: string
+  name: string
+  slug: string
+}
+
+export type ResortNewProps = Record<string, unknown>
+
+export type ResortRefResource = {
+  id: string
+  name: string
+}
+
+export type ResortRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+export type ResortResource = {
+  id: string
+  name: string
+  country: string
+  name_history: NameHistoryEntryResource[]
+  status_history: StatusHistoryEntryResource[]
+}
+
+export type ResortShowProps = {
+  resort: ResortResource
+  parks: ParkResource[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
 }
 
 export type RestaurantNewProps = {
@@ -867,9 +904,9 @@ export type SignUpProps = {
   signupsOpen: boolean
 }
 
-/** One entry in a Park's Status History. */
+/** One entry in a record's Status History. */
 export type StatusHistoryEntryResource = {
-  /** The Park's Status during this period. */
+  /** The record's Status during this period. */
   status: ParkStatus
   /** When this Status began, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown. */
   began: PartialDate | null

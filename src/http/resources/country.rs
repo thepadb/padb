@@ -1,5 +1,7 @@
 //! Public view structs and read query for Countries. See ADR 0009, ADR 0025.
 
+use std::collections::BTreeMap;
+
 use laravel::db::{self, col};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -8,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub struct CountryResource {
     /// Officially assigned ISO 3166-1 alpha-2 country code.
     pub code: String,
-    /// Number of Destinations in this country. Until Resorts exist, all are Parks.
+    /// Number of Resorts and standalone Parks in this country.
     pub destinations: u64,
 }
 
@@ -19,14 +21,20 @@ pub struct CountriesResource {
 }
 
 pub async fn list_countries() -> laravel::Result<CountriesResource> {
-    let rows: Vec<(String, u64)> = db::table("parks")
+    let standalone_parks = db::table("parks")
+        .filter(col("resort_id").is_null())
         .select(("country", col("id").count()))
-        .group_by(["country"])
-        .order_by("country")
-        .get()
-        .await?;
+        .group_by(["country"]);
+    let resorts = db::table("resorts")
+        .select(("country", col("id").count()))
+        .group_by(["country"]);
+    let rows: Vec<(String, u64)> = db::union_all([standalone_parks, resorts]).get().await?;
+    let mut counts = BTreeMap::new();
+    for (code, count) in rows {
+        *counts.entry(code).or_default() += count;
+    }
     Ok(CountriesResource {
-        countries: rows
+        countries: counts
             .into_iter()
             .map(|(code, destinations)| CountryResource { code, destinations })
             .collect(),

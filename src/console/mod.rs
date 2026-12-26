@@ -10,6 +10,7 @@ mod migrate_isolated;
 mod moderation;
 mod operators;
 mod parks;
+mod resorts;
 mod restaurants;
 mod ride_models;
 mod rides;

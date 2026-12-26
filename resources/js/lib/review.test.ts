@@ -95,6 +95,32 @@ const park: ParkResource = {
     areas: [{ id: 'area', name: 'Valley' }],
 };
 
+it('shows Resort history and resolves Resort revision links', () => {
+    const resort = recordReviews.resort;
+    expect(resort.fields({}, null)).toEqual([]);
+    expect(resort.url(null)).toBeNull();
+    expect(resort.recordUrl({ id: 'resort', name: null })).toBe('/resorts/resort');
+    expect(
+        resort.fields({ status_history: { added: [{ position: 0, status: 'operating', began: null }] } }, null),
+    ).toEqual([
+        {
+            key: 'status_history',
+            rows: [{ key: 'added-0', label: 'Added entry 1', before: null, proposed: 'Operating, date unknown' }],
+            current: null,
+        },
+    ]);
+});
+
+it('shows a Park’s Resort being set and cleared in review', () => {
+    const resort = { id: 'resort', name: 'Resort' };
+    expect(reviewFields({ resort: { from: null, to: resort.id } }, park)).toEqual([
+        { key: 'resort', rows: [{ key: 'resort', before: null, proposed: resort.id }], current: null },
+    ]);
+    expect(reviewFields({ resort: { from: resort.id, to: null } }, { ...park, resort })).toEqual([
+        { key: 'resort', rows: [{ key: 'resort', before: resort.name, proposed: null }], current: resort.name },
+    ]);
+});
+
 it('describes an Event’s Occurrences as one list field', () => {
     const payload = { occurrences: { added: [{ position: 0, id: 'new', start: '2025-09', end: null }] } };
 

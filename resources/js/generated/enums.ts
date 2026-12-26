@@ -34,9 +34,10 @@ export const ParkStatus = {
   Relocated: 'relocated',
 } as const satisfies Record<string, ParkStatus>
 
-export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
+export type RecordType = 'park' | 'resort' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
 export const RecordType = {
   Park: 'park',
+  Resort: 'resort',
   Manufacturer: 'manufacturer',
   Ride: 'ride',
   RideModel: 'ride_model',

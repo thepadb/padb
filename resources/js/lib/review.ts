@@ -7,12 +7,14 @@ import type {
     OperatorResource,
     ParkResource,
     RecordType,
+    ResortResource,
     RideModelResource,
     RideResource,
     Season,
     ShowResource,
     StatusHistoryEntryResource,
 } from '@/generated/types';
+import { show as showResort } from '@/generated/routes/resorts';
 import { countryName } from './country';
 import { eventUrl, occurrenceDates, seasonNames } from './event';
 import { manufacturerUrl } from './manufacturer';
@@ -39,9 +41,12 @@ type ManufacturerPayload = {
     name_history?: History<NameHistoryEntryResource>;
 };
 type OperatorEntry = { operator: { id: string; name: string }; took_over: string | null };
-type ParkPayload = ManufacturerPayload & {
-    operator_history?: History<OperatorEntry>;
+type ResortPayload = ManufacturerPayload & {
     status_history?: History<StatusHistoryEntryResource>;
+};
+type ParkPayload = ResortPayload & {
+    resort?: Change<string>;
+    operator_history?: History<OperatorEntry>;
     areas?: {
         added?: Array<{ id: string; name: string }>;
         removed?: Array<{ id: string; name: string }>;
@@ -68,10 +73,14 @@ const manufacturerFieldNames = {
     country: 'Country',
     name_history: 'Name History',
 };
-const parkFieldNames = {
+const resortFieldNames = {
     ...manufacturerFieldNames,
-    operator_history: 'Operator History',
     status_history: 'Status History',
+};
+const parkFieldNames = {
+    ...resortFieldNames,
+    resort: 'Resort',
+    operator_history: 'Operator History',
     areas: 'Areas',
 };
 const rideFieldNames = {
@@ -135,7 +144,7 @@ function operatorEntry({ operator, took_over }: OperatorEntry): string {
 
 function basicFields(
     changes: ManufacturerPayload,
-    record: ManufacturerResource | OperatorResource | ParkResource | null,
+    record: Pick<ResortResource, 'name' | 'country'> | ManufacturerResource | null,
 ): Array<Field> {
     const fields: Array<Field> = [];
     const country = (code: string | null) => (code ? countryName(code) : null);
@@ -173,22 +182,36 @@ function companyFields(payload: unknown, manufacturer: ManufacturerResource | Op
     return fields;
 }
 
+function resortFields(changes: ResortPayload, record: ResortResource | null): Array<Field> {
+    const fields = basicFields(changes, record);
+    if (changes.status_history)
+        fields.push({
+            key: 'status_history',
+            rows: historyRows(changes.status_history, statusEntry),
+            current: record?.status_history.map(statusEntry).join('; ') ?? null,
+        });
+    if (changes.name_history) fields.push(nameHistoryField(changes.name_history, record?.name_history));
+    return fields;
+}
+
 function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
     const changes = payload as ParkPayload;
-    const fields = basicFields(changes, park);
+    const fields = resortFields(changes, park);
+    if (changes.resort) {
+        const { from, to } = changes.resort;
+        const display = (id: string | null) => (id && park?.resort?.id === id ? park.resort.name : id);
+        fields.push({
+            key: 'resort',
+            rows: [{ key: 'resort', before: display(from), proposed: display(to) }],
+            current: park?.resort?.name ?? null,
+        });
+    }
     if (changes.operator_history)
         fields.push({
             key: 'operator_history',
             rows: historyRows(changes.operator_history, operatorEntry),
             current: park?.operator_history.map(operatorEntry).join('; ') ?? null,
         });
-    if (changes.status_history)
-        fields.push({
-            key: 'status_history',
-            rows: historyRows(changes.status_history, statusEntry),
-            current: park?.status_history.map(statusEntry).join('; ') ?? null,
-        });
-    if (changes.name_history) fields.push(nameHistoryField(changes.name_history, park?.name_history));
     if (changes.areas) {
         const { added = [], removed = [], changed = [] } = changes.areas;
         fields.push({
@@ -395,6 +418,13 @@ export const recordReviews: Record<RecordType, RecordReview> = {
         fields: (payload, current) => parkFields(payload, current as ParkResource | null),
         url: current => (current ? parkUrl(current as ParkResource) : null),
         recordUrl: ({ id, name }) => parkUrl({ id, name: name ?? '' }),
+    },
+    resort: {
+        label: 'Resort',
+        fieldNames: resortFieldNames,
+        fields: (payload, current) => resortFields(payload as ResortPayload, current as ResortResource | null),
+        url: current => (current ? showResort.url({ resort: (current as ResortResource).id }) : null),
+        recordUrl: ({ id }) => showResort.url({ resort: id }),
     },
     ride: {
         label: 'Ride',
