@@ -9,6 +9,7 @@ import {
     useParkStatusEditor,
 } from '@/components/park-editors';
 import { ParkAreas, ParkNameHistory, ParkOperatorHistory, ParkStatusHistory } from '@/components/park-list-editors';
+import { ParkResortEditor } from '@/components/park-resort-editor';
 import { ParkRevisions } from '@/components/park-revisions';
 import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section, StatusName } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
@@ -21,7 +22,13 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { change_country, change_name, change_status, index as parksIndex } from '@/generated/routes/parks';
+import {
+    change_country,
+    change_name,
+    change_resort,
+    change_status,
+    index as parksIndex,
+} from '@/generated/routes/parks';
 import { new_ride } from '@/generated/routes/rides';
 import { new_meet_and_greet } from '@/generated/routes/meet_and_greets';
 import { new_walk_through } from '@/generated/routes/walk_throughs';
@@ -41,6 +48,8 @@ const firstColumn = 'xl:col-start-1';
 
 export default function ParkShow({
     park,
+    resort,
+    resorts,
     operators,
     rides,
     shows,
@@ -167,6 +176,22 @@ export default function ParkShow({
                                 />
                             ),
                         },
+                        ...(resort || (canEdit && resorts.length > 0)
+                            ? [
+                                  {
+                                      label: 'Resort',
+                                      value: (
+                                          <ParkResortEditor
+                                              action={change_resort.url({ park: parkParam })}
+                                              resort={resort}
+                                              resorts={resorts}
+                                              version={version}
+                                              editable={canEdit}
+                                          />
+                                      ),
+                                  },
+                              ]
+                            : []),
                     ]}
                 />
             </Section>
