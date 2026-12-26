@@ -297,10 +297,14 @@ pub async fn require_park_contributor(
     let create_path: Option<String> = match request.path() {
         "/parks" | "/parks/new" => Some("/parks/new".to_string()),
         "/resorts" | "/resorts/new" => Some("/resorts/new".to_string()),
-        path if path.starts_with("/resorts/") && path.ends_with("/hotels/new") => {
+        path if path.starts_with("/resorts/")
+            && (path.ends_with("/hotels/new") || path.ends_with("/districts/new")) =>
+        {
             Some(path.to_string())
         }
-        path if path.starts_with("/resorts/") && path.ends_with("/hotels") => {
+        path if path.starts_with("/resorts/")
+            && (path.ends_with("/hotels") || path.ends_with("/districts")) =>
+        {
             Some(format!("{path}/new"))
         }
         _ => None,
