@@ -73,6 +73,11 @@ test('a Contributor creates a Resort and edits its name in place', async ({ page
     await expect(heading(page)).toHaveText(renamed);
     await expect(section(page, 'Name History').getByRole('cell', { name, exact: true })).toBeVisible();
     await expect(section(page, 'Revisions').getByRole('listitem')).toHaveCount(2);
+    await expect(section(page, 'Revisions').getByRole('listitem')).toHaveText([
+        /Saved .*accepted/i,
+        /Saved .*accepted/i,
+    ]);
+    await expectAccessible(page);
 });
 
 test('a Trusted Contributor edits a Resort’s Operator History and visitors can read it', async ({
@@ -211,6 +216,27 @@ for (const move of [false, true]) {
             .toEqual({ former: 0, current: 1 });
     });
 }
+
+test('a Resort’s public Revisions show why it was removed', async ({ page }) => {
+    await setUniqueClientIp(page);
+    await signInContributor(page, 'moderator');
+    const name = `Removed Resort ${crypto.randomUUID().slice(0, 8)}`;
+    const path = await createResort(page, name);
+    await page.goto('/review?tab=recent');
+    const card = sheet(page).getByRole('listitem', { name, exact: true });
+    await card.getByRole('button', { name: 'Reject' }).click();
+    await card.getByRole('textbox', { name: 'Reason' }).fill('Duplicate Resort');
+    await card.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
+    await expect(card.getByRole('status').filter({ hasText: 'Rejected.' })).toHaveText(
+        'Rejected. Reason: Duplicate Resort',
+    );
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(410);
+    await expect(heading(page)).toHaveText('Resort removed');
+    await expect(section(page, 'Revisions').getByRole('listitem')).toContainText(/rejected/i);
+    await expect(section(page, 'Revisions').getByText('Duplicate Resort', { exact: true })).toBeVisible();
+    await expectAccessible(page);
+});
 
 test('a removed Resort renders a 410 sheet with public Revisions', async ({ page }) => {
     await setUniqueClientIp(page);

@@ -103,7 +103,28 @@ async fn assert_revision_history(
         .await
         .assert_ok()
         .assert_inertia()
-        .equals("revisions.revisions.0.id", edit.id.to_string());
+        .equals("revisions.revisions.0.id", edit.id.to_string())
+        .equals("revisions.revisions.0.state", "accepted")
+        .equals("revisions.revisions.0.rejected_reason", Value::Null);
+
+    app.post(format!("/revisions/{}/reject", edit.id))
+        .acting_as(admin)
+        .form([("reason", "Incorrect name")])
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    app.get(&api)
+        .await
+        .assert_ok()
+        .assert_json_path("revisions.0.id", edit.id.to_string())
+        .assert_json_path("revisions.0.state", "rejected")
+        .assert_json_path("revisions.0.rejected_reason", "Incorrect name");
+    app.get(format!("{path}/{id}"))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("revisions.revisions.0.id", edit.id.to_string())
+        .equals("revisions.revisions.0.state", "rejected")
+        .equals("revisions.revisions.0.rejected_reason", "Incorrect name");
 
     app.post(format!("/revisions/{}/reject", creation.id))
         .acting_as(admin)
@@ -120,7 +141,9 @@ async fn assert_revision_history(
         .await
         .assert_status(410)
         .assert_inertia()
-        .equals("revisions.revisions.1.id", creation.id.to_string());
+        .equals("revisions.revisions.1.id", creation.id.to_string())
+        .equals("revisions.revisions.1.state", "rejected")
+        .equals("revisions.revisions.1.rejected_reason", "Duplicate record");
 
     app.command(&format!(
         "{delete_command} {id} --as history_admin --reason Copyright"
@@ -200,6 +223,48 @@ async fn new_record_types_have_public_revision_histories(app: Application) -> la
     ] {
         assert_revision_history(&app, &author, &admin, record, path, park.record_id, command)
             .await?;
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn resort_hotel_and_district_have_public_revision_histories(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("history_author", Role::TrustedContributor).await?;
+    let admin = contributor("history_admin", Role::Admin).await?;
+    let resort = create_record(
+        &app,
+        &author,
+        "/resorts",
+        RecordType::Resort,
+        json!({"name": "Resort", "country": "GB"}),
+    )
+    .await?;
+    let resort_id = resort.record_id;
+    let hotel = create_record(
+        &app,
+        &author,
+        &format!("/resorts/{resort_id}/hotels"),
+        RecordType::Hotel,
+        json!({"name": "Hotel"}),
+    )
+    .await?;
+    let district = create_record(
+        &app,
+        &author,
+        &format!("/resorts/{resort_id}/districts"),
+        RecordType::District,
+        json!({"name": "District"}),
+    )
+    .await?;
+    let hotel_id = hotel.record_id;
+    for (record, path, wrong_type, command) in [
+        (hotel, "/hotels", resort_id, "delete-hotel"),
+        (district, "/districts", resort_id, "delete-district"),
+        (resort, "/resorts", hotel_id, "delete-resort"),
+    ] {
+        assert_revision_history(&app, &author, &admin, record, path, wrong_type, command).await?;
     }
     Ok(())
 }
