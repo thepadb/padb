@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 
 use super::PartialDate;
 use super::event::EventRevisionRecord;
+use super::hotel::HotelRevisionRecord;
 use super::manufacturer::ManufacturerRevisionRecord;
 use super::meet_and_greet::MeetAndGreet;
 use super::operator::OperatorRevisionRecord;
@@ -32,6 +33,7 @@ use super::walk_through::WalkThrough;
 pub enum RecordType {
     Park,
     Resort,
+    Hotel,
     Manufacturer,
     Ride,
     RideModel,
@@ -143,6 +145,7 @@ impl RecordType {
         match self {
             Self::Park => &ParkRevisionRecord,
             Self::Resort => &ResortRevisionRecord,
+            Self::Hotel => &HotelRevisionRecord,
             Self::Manufacturer => &ManufacturerRevisionRecord,
             Self::Ride => &Records::<Ride>(PhantomData),
             Self::RideModel => &RideModelRevisionRecord,

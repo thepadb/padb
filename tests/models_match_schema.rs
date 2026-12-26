@@ -76,6 +76,10 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<ParkStatusHistory>(&["id"]).await?);
     problems.extend(check::<ParkNameHistory>(&["id"]).await?);
     problems.extend(check::<Resort>(&["id", "created_at", "updated_at", "version"]).await?);
+    problems
+        .extend(check::<app::models::Hotel>(&["id", "created_at", "updated_at", "version"]).await?);
+    problems.extend(check::<app::models::HotelNameHistory>(&["id"]).await?);
+    problems.extend(check::<app::models::HotelStatusHistory>(&["id"]).await?);
     problems.extend(check::<ResortNameHistory>(&["id"]).await?);
     problems.extend(check::<ResortStatusHistory>(&["id"]).await?);
     problems.extend(check::<Manufacturer>(&["id", "created_at", "updated_at", "version"]).await?);

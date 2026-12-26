@@ -20,6 +20,7 @@ use crate::http::middleware::{HandleInertiaRequests, check_session_version, read
 use crate::http::resources::country::CountriesResource;
 use crate::http::resources::destination::DestinationPageResource;
 use crate::http::resources::event::{EventPageResource, EventResource};
+use crate::http::resources::hotel::{HotelPageResource, HotelResource};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::meet_and_greet::{MeetAndGreetPageResource, MeetAndGreetResource};
 use crate::http::resources::operator::{OperatorPageResource, OperatorResource};
@@ -144,7 +145,7 @@ pub fn configure() -> ApplicationBuilder {
                             .path::<api::resorts::ResortPath>()
                             .response_with::<ResortDetailResource>(
                                 200,
-                                "The requested Resort and its Parks",
+                                "The requested Resort and its Parks and Hotels",
                             )
                             .response_with::<ErrorBody>(400, "Not a Resort ID")
                             .response_with::<ErrorBody>(404, "No Resort with that ID")
@@ -163,6 +164,37 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid cursor or limit")
                             .response_with::<ErrorBody>(404, "No Resort with that ID")
+                    })
+                    .operation(api::hotels::index, |operation| {
+                        operation
+                            .summary("List Hotels")
+                            .tag("Hotels")
+                            .unauthenticated()
+                            .query::<api::hotels::ListHotelsQuery>()
+                            .response_with::<HotelPageResource>(200, "A page of Hotels")
+                            .response_with::<ErrorBody>(400, "Invalid cursor, limit or Resort ID")
+                    })
+                    .operation(api::hotels::show, |operation| {
+                        operation
+                            .summary("Get a Hotel")
+                            .tag("Hotels")
+                            .unauthenticated()
+                            .path::<api::hotels::HotelPath>()
+                            .response_with::<HotelResource>(200, "The requested Hotel")
+                            .response_with::<ErrorBody>(400, "Not a Hotel ID")
+                            .response_with::<ErrorBody>(404, "No Hotel with that ID")
+                            .response_with::<api::hotels::HotelRemoved>(410, "The Hotel was removed")
+                    })
+                    .operation(api::hotels::revisions, |operation| {
+                        operation
+                            .summary("List a Hotel's Revisions")
+                            .tag("Hotels")
+                            .unauthenticated()
+                            .path::<api::hotels::HotelPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid Hotel ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Hotel with that ID")
                     })
                     .operation(api::manufacturers::index, |operation| {
                         operation
