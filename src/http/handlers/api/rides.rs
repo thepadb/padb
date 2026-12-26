@@ -30,6 +30,8 @@ pub struct ListRidesQuery {
     pub park: Option<String>,
     /// Filter Rides by Manufacturer UUIDv7.
     pub manufacturer: Option<String>,
+    /// Filter Rides by Ride Model UUIDv7.
+    pub ride_model: Option<String>,
     /// Filter Rides by Category.
     #[schemars(with = "Option<Category>")]
     pub category: Option<String>,
@@ -77,8 +79,15 @@ pub async fn index(
             }
         },
     };
+    let ride_model = match query.ride_model {
+        None => None,
+        Some(raw) => match Uuid::parse_str(&raw) {
+            Ok(id) => Some(id),
+            Err(_) => return Ok(Err(bad_request(format!("{raw:?} is not a Ride Model ID")))),
+        },
+    };
     Ok(Ok(Json(
-        list_rides(after, limit, park, category, manufacturer).await?,
+        list_rides(after, limit, park, category, manufacturer, ride_model).await?,
     )))
 }
 

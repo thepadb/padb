@@ -3,7 +3,7 @@ import { cn } from 'cn';
 import { useState } from 'react';
 import { ParkForm, ParkNameField } from '@/components/park-editors';
 import { PartialDatePicker } from '@/components/partial-date-picker';
-import { CategorySelect, OptionalRecordSelect } from '@/components/ride-editors';
+import { CategorySelect, OptionalRecordSelect, RideModelField } from '@/components/ride-editors';
 import { Breadcrumbs, Section } from '@/components/sheet';
 import { StatusSelect } from '@/components/status-select';
 import { draftText, useTermsDraft } from '@/components/terms-gate';
@@ -15,21 +15,44 @@ import { store } from '@/generated/routes/rides';
 import type { Category, ParkStatus, RideNewProps } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import type { PartialDate } from '@/lib/partial-date';
+import { copyRideModelStats } from '@/lib/ride';
 
-export default function RideNew({ park, areas, manufacturers }: RideNewProps) {
+export default function RideNew(props: RideNewProps) {
     const action = store.url();
     const { data } = useTermsDraft(action);
+    return <RideNewForm key={data ? 'restored' : 'new'} {...props} data={data} />;
+}
+
+function RideNewForm({
+    park,
+    areas,
+    manufacturers,
+    ride_models: rideModels,
+    data,
+}: RideNewProps & { data: ReturnType<typeof useTermsDraft>['data'] }) {
+    const action = store.url();
     const [category, setCategory] = useState<Category | null>(
         (draftText(data, 'category') as Category | undefined) ?? null,
     );
     const [areaId, setAreaId] = useState<string | null>(draftText(data, 'area') ?? null);
     const [manufacturerId, setManufacturerId] = useState<string | null>(draftText(data, 'manufacturer') ?? null);
+    const [modelId, setModelId] = useState<string | null>(draftText(data, 'ride_model') || null);
     const [status, setStatus] = useState<ParkStatus | null>(
         (draftText(data, 'status') as ParkStatus | undefined) ?? null,
     );
     const [began, setBegan] = useState<PartialDate | null>(draftText(data, 'began') ?? null);
     const [minHeight, setMinHeight] = useState(draftText(data, 'min_height_cm') ?? '');
     const [maxHeight, setMaxHeight] = useState(draftText(data, 'max_height_cm') ?? '');
+    const selectModel = (id: string | null) => {
+        setModelId(id);
+        const model = rideModels.find(option => option.id === id);
+        if (!model) return;
+        setManufacturerId(manufacturerId || model.manufacturer.id);
+        const stats = copyRideModelStats({ category, minHeight, maxHeight }, model);
+        setCategory(stats.category);
+        setMinHeight(stats.minHeight);
+        setMaxHeight(stats.maxHeight);
+    };
     return (
         <>
             <Breadcrumbs>
@@ -44,11 +67,12 @@ export default function RideNew({ park, areas, manufacturers }: RideNewProps) {
                 ]}
             </Breadcrumbs>
             <h1 className={`my-5 ${pageHeading}`}>New Ride</h1>
-            <ParkForm key={data ? 'restored' : 'new'} action={action} label="New Ride">
+            <ParkForm action={action} label="New Ride">
                 <input type="hidden" name="park" value={park.id} />
                 <input type="hidden" name="category" value={category ?? ''} />
                 <input type="hidden" name="area" value={areaId ?? ''} />
                 <input type="hidden" name="manufacturer" value={manufacturerId ?? ''} />
+                <input type="hidden" name="ride_model" value={modelId ?? ''} />
                 <input type="hidden" name="status" value={status ?? ''} />
                 <input type="hidden" name="began" value={began ?? ''} />
                 <ParkNameField initial={draftText(data, 'name')} />
@@ -77,10 +101,19 @@ export default function RideNew({ park, areas, manufacturers }: RideNewProps) {
                                 records={manufacturers}
                                 emptyLabel="No Manufacturer"
                                 value={manufacturerId}
-                                onValueChange={setManufacturerId}
+                                onValueChange={id => {
+                                    setManufacturerId(id);
+                                    if (id !== manufacturerId) setModelId(null);
+                                }}
                             />
                             <FieldError />
                         </Field>
+                        <RideModelField
+                            models={rideModels}
+                            manufacturerId={manufacturerId}
+                            value={modelId}
+                            onValueChange={selectModel}
+                        />
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field name="min_height_cm">
                                 <FieldLabel>Minimum height (cm)</FieldLabel>

@@ -11,5 +11,6 @@ pub mod onboarding;
 pub mod parks;
 pub mod passkeys;
 pub mod review;
+pub mod ride_models;
 pub mod rides;
 pub mod settings;

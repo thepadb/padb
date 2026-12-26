@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::http::resources::manufacturer::ManufacturerResource;
-use crate::models::{Country, DatePrecision, PartialDate, Ride, User};
+use crate::models::{Country, DatePrecision, PartialDate, Ride, RideModel, User};
 
 use super::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
@@ -327,12 +327,42 @@ impl RevisionRecord for ManufacturerRevisionRecord {
 
     fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
         Box::pin(async move {
+            let ride_models = RideModel::query()
+                .filter(RideModel::manufacturer_id.eq(id))
+                .order_by(RideModel::name)
+                .order_by(RideModel::id)
+                .get()
+                .await?;
             let rides = Ride::query()
                 .filter(Ride::manufacturer_id.eq(id))
                 .order_by(Ride::name)
                 .order_by(Ride::id)
                 .get()
                 .await?;
+            if !ride_models.is_empty() {
+                let names = ride_models
+                    .iter()
+                    .map(|record| record.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let rides = rides
+                    .iter()
+                    .map(|record| record.name.as_str())
+                    .collect::<Vec<_>>();
+                let rides_message = if rides.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " These Rides still name this Manufacturer: {}.",
+                        rides.join(", ")
+                    )
+                };
+                laravel::validation::invalid!(
+                    revision => format!(
+                        "These Ride Models still belong to this Manufacturer: {names}.{rides_message}"
+                    )
+                );
+            }
             if !rides.is_empty() {
                 let names = rides
                     .iter()

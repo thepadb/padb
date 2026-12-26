@@ -30,6 +30,7 @@ import { show as home } from '@/generated/routes/home';
 import { index as manufacturersIndex } from '@/generated/routes/manufacturers';
 import { index as parksIndex, new_park as newPark } from '@/generated/routes/parks';
 import { show as review } from '@/generated/routes/review';
+import { index as rideModelsIndex } from '@/generated/routes/ride_models';
 import { show as settings } from '@/generated/routes/settings';
 import type { SharedProps } from '@/generated/types';
 import { accountInitial } from '@/lib/account-initial';
@@ -79,6 +80,13 @@ export function Shell({ children }: { children: ReactNode }) {
                                     aria-current={current(manufacturersIndex.url())}
                                 >
                                     Manufacturers
+                                </Link>
+                                <Link
+                                    href={rideModelsIndex.url()}
+                                    className={headerLink}
+                                    aria-current={current(rideModelsIndex.url())}
+                                >
+                                    Ride Models
                                 </Link>
                                 {canEdit && (
                                     <Link href={newPark.url()} className={headerLink} aria-current={creating}>
@@ -255,6 +263,13 @@ function BottomNav({
                                 onClick={() => setBrowsing(false)}
                             >
                                 Manufacturers
+                            </Link>
+                            <Link
+                                href={rideModelsIndex.url()}
+                                className={cn(touchTarget, 'flex border-b px-4 text-sm font-medium text-primary')}
+                                onClick={() => setBrowsing(false)}
+                            >
+                                Ride Models
                             </Link>
                             <BrowseTree onSelect={() => setBrowsing(false)} />
                         </div>
