@@ -1,4 +1,5 @@
 pub mod contributor;
+pub mod country;
 pub mod event;
 pub mod manufacturer;
 pub mod meet_and_greet;
