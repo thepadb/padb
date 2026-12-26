@@ -229,7 +229,7 @@ async fn resort_creation_and_history_edits_follow_review(app: Application) -> la
         .assert_unprocessable();
     app.get(format!("/api/v1/resorts/{resort}")).await.assert_ok()
         .assert_exact_json(json!({"id": resort, "name": "New Resort", "country": "IE",
-            "name_history": [{"name": "New Resort", "first_used": null}], "status_history": [], "parks": [], "hotels": []}));
+            "name_history": [{"name": "New Resort", "first_used": null}], "status_history": [], "parks": [], "hotels": [], "districts": []}));
     app.get(format!("/api/v1/resorts/{resort}/revisions"))
         .await
         .assert_ok()

@@ -4,6 +4,7 @@ use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::district::{DistrictResource, resort_districts};
 use super::hotel::{HotelResource, resort_hotels};
 use super::{
     NameHistoryEntryResource, ParkResource, StatusHistoryEntryResource, load_park_resources,
@@ -67,6 +68,7 @@ pub struct ResortDetailResource {
     pub resort: ResortResource,
     pub parks: Vec<ParkResource>,
     pub hotels: Vec<HotelResource>,
+    pub districts: Vec<DistrictResource>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -130,5 +132,6 @@ pub(crate) async fn load_resort(resort: Resort) -> laravel::Result<Option<Resort
         resort: ResortResource::from_resort(&resort, &history),
         parks: load_park_resources(parks).await?,
         hotels: resort_hotels(resort.id).await?,
+        districts: resort_districts(resort.id).await?,
     }))
 }

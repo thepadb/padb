@@ -44,6 +44,9 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /contributors/{username}/revisions",
             "GET /countries",
             "GET /destinations",
+            "GET /districts",
+            "GET /districts/{district}",
+            "GET /districts/{district}/revisions",
             "GET /events",
             "GET /events/{event}",
             "GET /events/{event}/revisions",
@@ -98,6 +101,18 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     assert_eq!(limit["schema"]["minimum"], 1);
     assert_eq!(limit["schema"]["maximum"], 100);
     assert_eq!(limit["schema"]["default"], 50);
+    let district_params = doc["paths"]["/districts"]["get"]["parameters"]
+        .as_array()
+        .expect("list District parameters");
+    for name in ["after", "limit", "resort"] {
+        assert!(
+            district_params
+                .iter()
+                .any(|param| param["name"] == name && param["in"] == "query"),
+            "missing District query parameter: {name}",
+        );
+    }
+    assert!(doc["paths"]["/districts/{district}"]["get"]["responses"]["410"].is_object());
     let ride_params = doc["paths"]["/rides"]["get"]["parameters"]
         .as_array()
         .expect("list rides parameters");

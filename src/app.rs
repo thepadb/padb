@@ -19,6 +19,7 @@ use crate::http::handlers::{accounts::AccountsConfig, api, contributors::Contrib
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
 use crate::http::resources::country::CountriesResource;
 use crate::http::resources::destination::DestinationPageResource;
+use crate::http::resources::district::{DistrictPageResource, DistrictResource};
 use crate::http::resources::event::{EventPageResource, EventResource};
 use crate::http::resources::hotel::{HotelPageResource, HotelResource};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
@@ -145,7 +146,7 @@ pub fn configure() -> ApplicationBuilder {
                             .path::<api::resorts::ResortPath>()
                             .response_with::<ResortDetailResource>(
                                 200,
-                                "The requested Resort and its Parks and Hotels",
+                                "The requested Resort and its Parks, Hotels and Districts",
                             )
                             .response_with::<ErrorBody>(400, "Not a Resort ID")
                             .response_with::<ErrorBody>(404, "No Resort with that ID")
@@ -195,6 +196,37 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid Hotel ID, cursor or limit")
                             .response_with::<ErrorBody>(404, "No Hotel with that ID")
+                    })
+                    .operation(api::districts::index, |operation| {
+                        operation
+                            .summary("List Districts")
+                            .tag("Districts")
+                            .unauthenticated()
+                            .query::<api::districts::ListDistrictsQuery>()
+                            .response_with::<DistrictPageResource>(200, "A page of Districts")
+                            .response_with::<ErrorBody>(400, "Invalid cursor, limit or Resort ID")
+                    })
+                    .operation(api::districts::show, |operation| {
+                        operation
+                            .summary("Get a District")
+                            .tag("Districts")
+                            .unauthenticated()
+                            .path::<api::districts::DistrictPath>()
+                            .response_with::<DistrictResource>(200, "The requested District")
+                            .response_with::<ErrorBody>(400, "Not a District ID")
+                            .response_with::<ErrorBody>(404, "No District with that ID")
+                            .response_with::<api::districts::DistrictRemoved>(410, "The District was removed")
+                    })
+                    .operation(api::districts::revisions, |operation| {
+                        operation
+                            .summary("List a District's Revisions")
+                            .tag("Districts")
+                            .unauthenticated()
+                            .path::<api::districts::DistrictPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid District ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No District with that ID")
                     })
                     .operation(api::manufacturers::index, |operation| {
                         operation
