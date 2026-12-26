@@ -135,16 +135,20 @@ function useViewedRecords() {
             record: walk_through,
             firstPage: props.browse_walk_throughs && kindPage('walk_throughs', props.browse_walk_throughs),
         },
-        restaurant && {
-            kind: 'restaurants' as const,
-            record: restaurant,
-            firstPage: props.browse_restaurants && kindPage('restaurants', props.browse_restaurants),
-        },
-        shop && {
-            kind: 'shops' as const,
-            record: shop,
-            firstPage: props.browse_shops && kindPage('shops', props.browse_shops),
-        },
+        restaurant?.park
+            ? {
+                  kind: 'restaurants' as const,
+                  record: restaurant,
+                  firstPage: props.browse_restaurants && kindPage('restaurants', props.browse_restaurants),
+              }
+            : undefined,
+        shop?.park
+            ? {
+                  kind: 'shops' as const,
+                  record: shop,
+                  firstPage: props.browse_shops && kindPage('shops', props.browse_shops),
+              }
+            : undefined,
         event && {
             kind: 'events' as const,
             record: event,

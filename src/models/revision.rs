@@ -273,13 +273,13 @@ pub(super) fn planned<T: Eq + Clone>(
 }
 
 /// [`planned`] for a change that recorded more than the ID it stores.
-pub(super) fn planned_ref<T>(
+pub(super) fn planned_ref<T, I: Eq + Clone>(
     eligible: bool,
     undo: bool,
     change: Option<&FieldChange<T>>,
-    current: Option<&Uuid>,
-    id: impl Fn(&T) -> Uuid,
-) -> Option<Option<Uuid>> {
+    current: Option<&I>,
+    id: impl Fn(&T) -> I,
+) -> Option<Option<I>> {
     change.and_then(|change| {
         let ids = FieldChange {
             from: change.from.as_ref().map(&id),

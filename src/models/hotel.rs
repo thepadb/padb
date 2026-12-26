@@ -503,6 +503,12 @@ impl RevisionRecord for HotelRevisionRecord {
 
     fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
         Box::pin(async move {
+            super::placed::Owner {
+                kind: super::placed::OwnerKind::Hotel,
+                id,
+            }
+            .check_remove()
+            .await?;
             Hotel::query().filter(Hotel::id.eq(id)).delete().await?;
             Ok(())
         })

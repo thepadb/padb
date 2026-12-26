@@ -19,9 +19,9 @@ use crate::http::handlers::{accounts::AccountsConfig, api, contributors::Contrib
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
 use crate::http::resources::country::CountriesResource;
 use crate::http::resources::destination::DestinationPageResource;
-use crate::http::resources::district::{DistrictPageResource, DistrictResource};
+use crate::http::resources::district::{DistrictDetailResource, DistrictPageResource};
 use crate::http::resources::event::{EventPageResource, EventResource};
-use crate::http::resources::hotel::{HotelPageResource, HotelResource};
+use crate::http::resources::hotel::{HotelDetailResource, HotelPageResource};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::meet_and_greet::{MeetAndGreetPageResource, MeetAndGreetResource};
 use crate::http::resources::operator::{OperatorPageResource, OperatorResource};
@@ -181,7 +181,7 @@ pub fn configure() -> ApplicationBuilder {
                             .tag("Hotels")
                             .unauthenticated()
                             .path::<api::hotels::HotelPath>()
-                            .response_with::<HotelResource>(200, "The requested Hotel")
+                            .response_with::<HotelDetailResource>(200, "The requested Hotel")
                             .response_with::<ErrorBody>(400, "Not a Hotel ID")
                             .response_with::<ErrorBody>(404, "No Hotel with that ID")
                             .response_with::<api::hotels::HotelRemoved>(410, "The Hotel was removed")
@@ -212,7 +212,7 @@ pub fn configure() -> ApplicationBuilder {
                             .tag("Districts")
                             .unauthenticated()
                             .path::<api::districts::DistrictPath>()
-                            .response_with::<DistrictResource>(200, "The requested District")
+                            .response_with::<DistrictDetailResource>(200, "The requested District")
                             .response_with::<ErrorBody>(400, "Not a District ID")
                             .response_with::<ErrorBody>(404, "No District with that ID")
                             .response_with::<api::districts::DistrictRemoved>(410, "The District was removed")

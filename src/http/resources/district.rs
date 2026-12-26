@@ -4,6 +4,7 @@ use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::simple_placed::OwnedBusinesses;
 use super::{NameHistoryEntryResource, StatusHistoryEntryResource};
 use crate::models::district::{District, DistrictDetails};
 
@@ -40,6 +41,14 @@ impl DistrictResource {
                 .collect(),
         }
     }
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DistrictDetailResource {
+    #[serde(flatten)]
+    pub district: DistrictResource,
+    #[serde(flatten)]
+    pub businesses: OwnedBusinesses,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

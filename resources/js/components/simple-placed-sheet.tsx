@@ -10,8 +10,8 @@ import { RevisionList } from '@/components/revision-list';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
 import { index as parksIndex } from '@/generated/routes/parks';
-import type { SharedProps, ShowShowProps } from '@/generated/types';
-import { parkUrl } from '@/lib/park';
+import type { OwnerResource, SharedProps, ShowShowProps } from '@/generated/types';
+import { ownerLabels, ownerUrl } from '@/lib/owner';
 import type { SimplePlacedActions } from '@/lib/simple-placed';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
@@ -26,8 +26,11 @@ export function SimplePlacedSheet({
     revisions,
     pending_revisions: pending,
     actions,
-}: Pick<ShowShowProps, 'show' | 'areas' | 'version' | 'revisions' | 'pending_revisions'> & {
+    ownerChoices,
+}: Pick<ShowShowProps, 'areas' | 'version' | 'revisions' | 'pending_revisions'> & {
+    show: ShowShowProps['show'] | (Omit<ShowShowProps['show'], 'park'> & { owner: OwnerResource });
     actions: SimplePlacedActions;
+    ownerChoices?: Array<OwnerResource>;
 }) {
     const { props } = usePage<SharedProps>();
     const { whenAccepted } = useTermsGate();
@@ -61,6 +64,7 @@ export function SimplePlacedSheet({
     };
 
     const line = statusLine(show.status_history);
+    const owner = 'owner' in show ? show.owner : { ...show.park, type: 'park' as const };
     const status = useParkStatusEditor({
         action: actions.changeStatus,
         current: show.status_history.at(-1),
@@ -76,8 +80,8 @@ export function SimplePlacedSheet({
                     <Link key="parks" href={parksIndex.url()} className={cn(textLink, touchTarget)}>
                         Parks
                     </Link>,
-                    <Link key="park" href={parkUrl(show.park)} className={cn(textLink, touchTarget)}>
-                        {show.park.name}
+                    <Link key="owner" href={ownerUrl(owner)} className={cn(textLink, touchTarget)}>
+                        {owner.name}
                     </Link>,
                     show.name,
                 ]}
@@ -122,11 +126,14 @@ export function SimplePlacedSheet({
                     areas={areas}
                     version={version}
                     canEdit={canEdit}
-                    parkLink={
-                        <Link href={parkUrl(show.park)} className={cn(textLink, touchTarget)}>
-                            {show.park.name}
+                    owner={owner}
+                    ownerChoices={ownerChoices}
+                    ownerLink={
+                        <Link href={ownerUrl(owner)} className={cn(textLink, touchTarget)}>
+                            {owner.name}
                         </Link>
                     }
+                    ownerLabel={ownerLabels[owner.type]}
                 />
             </Section>
             <SeasonalOccurrences occurrences={show.occurrences} className={firstColumn} />

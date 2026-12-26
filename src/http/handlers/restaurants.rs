@@ -22,5 +22,10 @@ simple_placed_handlers!(
     "Restaurants/Removed",
     "Restaurant",
     "/restaurants",
-    "restaurant"
+    "restaurant",
+    owner,
+    owner_choices,
+    OwnerResource,
+    new_hotel_restaurant,
+    new_district_restaurant
 );

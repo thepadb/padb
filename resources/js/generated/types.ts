@@ -224,6 +224,7 @@ export type DistrictResource = {
 
 export type DistrictShowProps = {
   district: DistrictResource
+  businesses: OwnedBusinesses
   resort: ResortLink
   version: string
   revisions: RevisionPage
@@ -302,6 +303,7 @@ export type HotelResource = {
 
 export type HotelShowProps = {
   hotel: HotelResource
+  businesses: OwnedBusinesses
   resort: ResortLink
   version: string
   revisions: RevisionPage
@@ -503,6 +505,19 @@ export type OperatorsIndexProps = {
   next: string | null
 }
 
+export type OwnedBusinesses = {
+  restaurants: RestaurantSummaryResource[]
+  shops: ShopSummaryResource[]
+}
+
+export type OwnerKind = 'park' | 'hotel' | 'district'
+
+export type OwnerResource = {
+  type: OwnerKind
+  id: string
+  name: string
+}
+
 /** Something an Occurrence could list, with the Area that tells namesakes apart. */
 export type ParkMemberResource = {
   id: string
@@ -622,7 +637,8 @@ export type ResortShowProps = {
 }
 
 export type RestaurantNewProps = {
-  park: RideParkResource
+  park: RideParkResource | null
+  owner: OwnerResource
   areas: AreaResource[]
 }
 
@@ -639,7 +655,8 @@ export type RestaurantResource = {
   /** Current name. */
   name: string
   /** The Park this record belongs to. */
-  park: RideParkResource
+  park: RideParkResource | null
+  owner: OwnerResource
   /** Optional Area within the Park. */
   area: AreaResource | null
   /** Status History in saved order. */
@@ -660,6 +677,7 @@ export type RestaurantShowProps = {
   pending_revisions: number
   browse: BrowseContext | null
   browse_restaurants: BrowseRestaurantPage
+  owner_choices: OwnerResource[]
 }
 
 /** Summary shown on the Park sheet. */
@@ -908,7 +926,8 @@ export type SharedProps = {
 }
 
 export type ShopNewProps = {
-  park: RideParkResource
+  park: RideParkResource | null
+  owner: OwnerResource
   areas: AreaResource[]
 }
 
@@ -925,7 +944,8 @@ export type ShopResource = {
   /** Current name. */
   name: string
   /** The Park this record belongs to. */
-  park: RideParkResource
+  park: RideParkResource | null
+  owner: OwnerResource
   /** Optional Area within the Park. */
   area: AreaResource | null
   /** Status History in saved order. */
@@ -946,6 +966,7 @@ export type ShopShowProps = {
   pending_revisions: number
   browse: BrowseContext | null
   browse_shops: BrowseShopPage
+  owner_choices: OwnerResource[]
 }
 
 /** Summary shown on the Park sheet. */

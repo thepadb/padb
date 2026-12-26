@@ -16,5 +16,7 @@ simple_placed_resources!(
     load_restaurant_resources,
     restaurant_id,
     restaurants,
-    "restaurants"
+    "restaurants",
+    OwnerResource,
+    list_owner_restaurants
 );

@@ -187,7 +187,7 @@ pub(crate) async fn check_members(
         if ids.is_empty() {
             continue;
         }
-        let rows: Vec<(Uuid, String, Uuid)> = db::table(kind.table())
+        let rows: Vec<(Uuid, String, Option<Uuid>)> = db::table(kind.table())
             .select(["id", "name", "park_id"])
             .filter(col("id").is_in(ids))
             .order_by("id")
@@ -208,7 +208,10 @@ pub(crate) async fn check_members(
                 member.id
             )));
         };
-        if *park_id != park {
+        if park_id.is_none() {
+            return Ok(Err(format!("{label} “{name}” is not at a Park.")));
+        }
+        if *park_id != Some(park) {
             return Ok(Err(format!("{label} “{name}” is at another Park.")));
         }
         if !seen.insert(member) {
