@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::park::{BrowsePark, BrowseParkPage, browse_resort_parks, load_browse_parks};
-use super::resort::{ResortDetailResource, ResortRefResource, ResortResource};
+use super::resort::{ResortRefResource, ResortResource};
 use super::{DEFAULT_LIMIT, ParkResource, load_park_resources};
 use crate::models::Park;
 use crate::models::resort::{Resort, ResortDetails};
@@ -17,7 +17,7 @@ use crate::models::resort::{Resort, ResortDetails};
 pub enum DestinationResource {
     Resort {
         #[serde(flatten)]
-        resort: ResortDetailResource,
+        resort: ResortDestinationResource,
     },
     Park {
         #[serde(flatten)]
@@ -29,6 +29,13 @@ pub enum DestinationResource {
 pub struct DestinationPageResource {
     pub destinations: Vec<DestinationResource>,
     pub next: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ResortDestinationResource {
+    #[serde(flatten)]
+    pub resort: ResortResource,
+    pub parks: Vec<ParkResource>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -224,7 +231,7 @@ pub async fn list_destinations(
         let resort = ResortResource::from_resort(&resort, &history);
         let parks = grouped.remove(&resort.id).unwrap_or_default();
         destinations.push(DestinationResource::Resort {
-            resort: ResortDetailResource { resort, parks },
+            resort: ResortDestinationResource { resort, parks },
         });
     }
     destinations.sort_unstable_by(|left, right| {

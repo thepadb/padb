@@ -16,7 +16,9 @@ use super::revision::{
     NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
     RevisionState,
 };
-use super::{Country, DatePrecision, Park, ParkStatus, PartialDate, StatusHistoryEntry, User};
+use super::{
+    Country, DatePrecision, Hotel, Park, ParkStatus, PartialDate, StatusHistoryEntry, User,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 struct ResortChanges {
@@ -530,6 +532,15 @@ impl RevisionRecord for ResortRevisionRecord {
             {
                 laravel::validation::invalid!(
                     revision => "This Resort still has Parks. Clear their Resort before removing it."
+                );
+            }
+            if Hotel::query()
+                .filter(Hotel::resort_id.eq(id))
+                .exists()
+                .await?
+            {
+                laravel::validation::invalid!(
+                    revision => "This Resort still has Hotels. Remove them before removing the Resort."
                 );
             }
             Resort::query().filter(Resort::id.eq(id)).delete().await?;

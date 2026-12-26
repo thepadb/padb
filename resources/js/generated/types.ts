@@ -255,6 +255,33 @@ export type ForgotPasswordProps = {
 
 export type HomeProps = Record<string, unknown>
 
+export type HotelNewProps = {
+  resort: ResortLink
+}
+
+export type HotelRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+export type HotelResource = {
+  id: string
+  name: string
+  resort_id: string
+  name_history: NameHistoryEntryResource[]
+  status_history: StatusHistoryEntryResource[]
+}
+
+export type HotelShowProps = {
+  hotel: HotelResource
+  resort: ResortLink
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+  removal_revision: string | null
+}
+
 export type ManufacturerNewProps = Record<string, unknown>
 
 export type ManufacturerRefResource = {
@@ -522,7 +549,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'resort' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
+export type RecordType = 'park' | 'resort' | 'hotel' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
 
 export type ResetPasswordProps = {
   email: string
@@ -559,6 +586,7 @@ export type ResortResource = {
 export type ResortShowProps = {
   resort: ResortResource
   parks: ParkResource[]
+  hotels: HotelResource[]
   browse: BrowseContext | null
   version: string
   revisions: RevisionPage

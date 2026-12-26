@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::http::resources::destination::{BrowseContext, browse_resort};
+use crate::http::resources::hotel::HotelResource;
 use crate::http::resources::resort::{ResortResource, load_resort};
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_revisions, record_removed_at,
@@ -41,6 +42,7 @@ pub struct ResortNewProps {}
 pub struct ResortShowProps {
     pub resort: ResortResource,
     pub parks: Vec<ParkResource>,
+    pub hotels: Vec<HotelResource>,
     pub browse: Option<BrowseContext>,
     pub version: String,
     pub revisions: RevisionPage,
@@ -62,6 +64,16 @@ pub struct ResortLink {
     pub slug: String,
 }
 
+impl From<Resort> for ResortLink {
+    fn from(resort: Resort) -> Self {
+        Self {
+            id: resort.id.to_string(),
+            slug: record_slug(&resort.name),
+            name: resort.name,
+        }
+    }
+}
+
 pub(super) async fn resort_choices(country: &str) -> laravel::Result<Vec<ResortLink>> {
     Ok(Resort::query()
         .filter(Resort::country.eq(country))
@@ -70,11 +82,7 @@ pub(super) async fn resort_choices(country: &str) -> laravel::Result<Vec<ResortL
         .get()
         .await?
         .into_iter()
-        .map(|resort| ResortLink {
-            id: resort.id.to_string(),
-            slug: record_slug(&resort.name),
-            name: resort.name,
-        })
+        .map(ResortLink::from)
         .collect())
 }
 
@@ -125,6 +133,7 @@ pub async fn show(Params(path): Params<ResortPath>, auth: Auth<User>) -> laravel
     Ok(typegen::render(ResortShowProps {
         resort: detail.resort,
         parks: detail.parks,
+        hotels: detail.hotels,
         browse,
         version,
         revisions: list_revisions(scope, None, DEFAULT_LIMIT).await?,
