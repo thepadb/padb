@@ -54,7 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const canReview = !!page.props.viewer?.can_review;
     const reviewing = current(review.url());
     return (
-        <BrowseTreePages firstPage={page.props.tree}>
+        <BrowseTreePages codes={page.props.tree}>
             <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
                 <a
                     href="#content"

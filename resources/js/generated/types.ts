@@ -34,6 +34,7 @@ export type BrowseMeetAndGreetPage = {
 export type BrowsePark = {
   id: string
   name: string
+  country: string
   has_rides: boolean
   has_shows: boolean
   has_meet_and_greets: boolean
@@ -174,6 +175,7 @@ export type EventShowProps = {
   revisions: RevisionPage
   pending_revisions: number
   browse_park: BrowsePark | null
+  browse_parks: BrowseParkPage | null
   browse_events: BrowseEventPage
   /** What the Occurrence editor picks members from. */
   park_members: ParkMemberResource[]
@@ -268,6 +270,7 @@ export type MeetAndGreetShowProps = {
   revisions: RevisionPage
   pending_revisions: number
   browse_park: BrowsePark | null
+  browse_parks: BrowseParkPage | null
   browse_meet_and_greets: BrowseMeetAndGreetPage
 }
 
@@ -423,6 +426,7 @@ export type ParkResource = {
 
 export type ParkShowProps = {
   park: ParkResource
+  browse_parks: BrowseParkPage | null
   /** The Operators an Operator History may name, for someone who may edit it. */
   operators: OperatorRefResource[]
   rides: RideSummaryResource[]
@@ -500,6 +504,7 @@ export type RestaurantShowProps = {
   revisions: RevisionPage
   pending_revisions: number
   browse_park: BrowsePark | null
+  browse_parks: BrowseParkPage | null
   browse_restaurants: BrowseRestaurantPage
 }
 
@@ -696,6 +701,7 @@ export type RideResource = {
 export type RideShowProps = {
   ride: RideResource
   browse_park: BrowsePark | null
+  browse_parks: BrowseParkPage | null
   browse_rides: BrowseRidePage | null
   areas: AreaResource[]
   manufacturers: ManufacturerRefResource[]
@@ -743,7 +749,7 @@ export type SettingsProps = {
 
 export type SharedProps = {
   name: string
-  tree: BrowseParkPage | null
+  tree: string[] | null
   viewer: Viewer | null
   termsVersion: string
 }
@@ -786,6 +792,7 @@ export type ShopShowProps = {
   revisions: RevisionPage
   pending_revisions: number
   browse_park: BrowsePark | null
+  browse_parks: BrowseParkPage | null
   browse_shops: BrowseShopPage
 }
 
@@ -835,6 +842,7 @@ export type ShowShowProps = {
   revisions: RevisionPage
   pending_revisions: number
   browse_park: BrowsePark | null
+  browse_parks: BrowseParkPage | null
   browse_shows: BrowseShowPage
 }
 
@@ -916,6 +924,7 @@ export type WalkThroughShowProps = {
   revisions: RevisionPage
   pending_revisions: number
   browse_park: BrowsePark | null
+  browse_parks: BrowseParkPage | null
   browse_walk_throughs: BrowseWalkThroughPage
 }
 
