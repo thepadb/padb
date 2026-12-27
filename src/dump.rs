@@ -9,7 +9,7 @@ use laravel::str::{Uuid, uuid7};
 use laravel::time::{Dates, Timestamp};
 use schemars::{Schema, generate::SchemaSettings};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::http::resources::change::{ChangeRecord, safe_cursor};
 use crate::http::resources::revision::{RevisionResource, dump_revisions};
@@ -36,7 +36,7 @@ pub struct DumpManifest {
     pub created_at: String,
     /// Safe Change Feed cursor for this snapshot, or null when no safe change exists yet.
     pub cursor: Option<String>,
-    /// Data formats included in this Dump (e.g. `["jsonl", "csv"]`).
+    /// Data formats included in this Dump (e.g. `["jsonl", "csv", "sql"]`).
     pub formats: Vec<String>,
     /// Licence identifier for the published data.
     pub licence: String,
@@ -59,7 +59,8 @@ impl StagedFile {
         record_type: &'static str,
         records: &[Value],
         schema: &Schema,
-    ) -> laravel::Result<[Self; 2]> {
+    ) -> laravel::Result<[Self; 3]> {
+        let columns = dump_columns(schema)?;
         Ok([
             Self {
                 name: format!("{stem}.jsonl"),
@@ -71,7 +72,13 @@ impl StagedFile {
                 name: format!("{stem}.csv"),
                 format: "csv",
                 record_type: Some(record_type),
-                bytes: to_csv(records, schema)?,
+                bytes: to_csv(records, &columns)?,
+            },
+            Self {
+                name: format!("{stem}.sql"),
+                format: "sql",
+                record_type: Some(record_type),
+                bytes: to_sql(stem, records, &columns)?,
             },
         ])
     }
@@ -126,7 +133,7 @@ async fn read_snapshot() -> laravel::Result<DumpSnapshot> {
         let created_at: Timestamp = laravel::now().into();
         let cursor = safe_cursor().await?;
 
-        let mut files = Vec::with_capacity((RecordType::ALL.len() + 1) * 2 + 1);
+        let mut files = Vec::with_capacity((RecordType::ALL.len() + 1) * 3 + 1);
         for record_type in RecordType::ALL {
             let records = ChangeRecord::load_all(record_type).await?;
             files.extend(StagedFile::records(
@@ -189,7 +196,7 @@ async fn publish_snapshot(
     let manifest = DumpManifest {
         created_at: snapshot.created_at.format("%Y-%m-%dT%H:%M:%SZ"),
         cursor: snapshot.cursor.clone(),
-        formats: vec!["jsonl".to_owned(), "csv".to_owned()],
+        formats: ["jsonl", "csv", "sql"].map(str::to_owned).into(),
         licence: "ODbL-1.0".to_owned(),
         licence_file: format!("{LATEST_PREFIX}/{LICENCE_NAME}"),
         files: manifest_files.clone(),
@@ -240,29 +247,55 @@ fn to_jsonl(items: &[Value]) -> laravel::Result<Vec<u8>> {
     Ok(out)
 }
 
-fn to_csv(items: &[Value], schema: &Schema) -> laravel::Result<Vec<u8>> {
+struct DumpColumn<'a> {
+    name: &'a str,
+    sql_type: &'static str,
+}
+
+fn dump_columns(schema: &Schema) -> laravel::Result<Vec<DumpColumn<'_>>> {
     let columns = schema
         .get("properties")
         .and_then(Value::as_object)
-        .ok_or_else(|| laravel::Error::msg("A public Dump view has no CSV columns"))?;
-    let mut headers: Vec<_> = columns.keys().map(String::as_str).collect();
-    headers.sort_unstable();
+        .ok_or_else(|| laravel::Error::msg("A public Dump view has no columns"))?;
+    let mut columns: Vec<_> = columns
+        .iter()
+        .map(|(name, schema)| DumpColumn {
+            name,
+            sql_type: sql_type(schema),
+        })
+        .collect();
+    columns.sort_unstable_by_key(|column| column.name);
+    Ok(columns)
+}
 
+fn dump_record<'a>(
+    item: &'a Value,
+    columns: &[DumpColumn<'_>],
+) -> laravel::Result<&'a Map<String, Value>> {
+    let record = item
+        .as_object()
+        .ok_or_else(|| laravel::Error::msg("A public Dump record is not an object"))?;
+    if let Some(key) = record.keys().find(|key| {
+        columns
+            .binary_search_by_key(&key.as_str(), |column| column.name)
+            .is_err()
+    }) {
+        return Err(laravel::Error::msg(format!(
+            "A public Dump record has no column for {key}"
+        )));
+    }
+    Ok(record)
+}
+
+fn to_csv(items: &[Value], columns: &[DumpColumn<'_>]) -> laravel::Result<Vec<u8>> {
     let mut out = String::new();
-    csv_row(&mut out, headers.iter().copied());
+    csv_row(&mut out, columns.iter().map(|column| column.name));
 
     for item in items {
-        let record = item
-            .as_object()
-            .ok_or_else(|| laravel::Error::msg("A public Dump record is not an object"))?;
-        if let Some(key) = record.keys().find(|key| !columns.contains_key(*key)) {
-            return Err(laravel::Error::msg(format!(
-                "A public Dump record has no CSV column for {key}"
-            )));
-        }
+        let record = dump_record(item, columns)?;
         csv_row(
             &mut out,
-            headers.iter().map(|key| match record.get(*key) {
+            columns.iter().map(|column| match record.get(column.name) {
                 None | Some(Value::Null) => Cow::Borrowed(""),
                 Some(Value::String(text)) => Cow::Borrowed(text.as_str()),
                 Some(value) => Cow::Owned(value.to_string()),
@@ -287,4 +320,76 @@ fn csv_row(out: &mut String, cells: impl IntoIterator<Item = impl AsRef<str>>) {
         }
     }
     out.push_str("\r\n");
+}
+
+fn sql_type(schema: &Value) -> &'static str {
+    let kind = match schema.get("type") {
+        Some(Value::String(kind)) => Some(kind.as_str()),
+        Some(Value::Array(kinds))
+            if kinds.len() == 2 && kinds.iter().any(|kind| kind == "null") =>
+        {
+            kinds
+                .iter()
+                .filter_map(Value::as_str)
+                .find(|kind| *kind != "null")
+        }
+        _ => None,
+    };
+    match kind {
+        Some("string") => "text",
+        Some("integer" | "number") => "numeric",
+        Some("boolean") => "boolean",
+        _ => "jsonb",
+    }
+}
+
+fn to_sql(stem: &str, items: &[Value], columns: &[DumpColumn<'_>]) -> laravel::Result<Vec<u8>> {
+    let table = sql_identifier(stem);
+    let definitions = columns
+        .iter()
+        .map(|column| format!("    {} {}", sql_identifier(column.name), column.sql_type))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let mut out = format!(
+        "CREATE TABLE {table} (\n{definitions}\n);\n\nCOPY {table} FROM stdin WITH (ENCODING 'UTF8');\n"
+    );
+
+    for item in items {
+        let record = dump_record(item, columns)?;
+        for (index, column) in columns.iter().enumerate() {
+            if index > 0 {
+                out.push('\t');
+            }
+            match record.get(column.name) {
+                None | Some(Value::Null) => out.push_str("\\N"),
+                Some(Value::String(text)) if column.sql_type == "text" => copy_text(&mut out, text),
+                Some(value) => copy_text(&mut out, &value.to_string()),
+            }
+        }
+        out.push('\n');
+    }
+    out.push_str("\\.\n");
+    Ok(out.into_bytes())
+}
+
+fn sql_identifier(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+fn copy_text(out: &mut String, text: &str) {
+    for character in text.chars() {
+        out.push_str(match character {
+            '\\' => "\\\\",
+            '\t' => "\\t",
+            '\n' => "\\n",
+            '\r' => "\\r",
+            '\x08' => "\\b",
+            '\x0c' => "\\f",
+            '\x0b' => "\\v",
+            _ => {
+                out.push(character);
+                continue;
+            }
+        });
+    }
 }
