@@ -1,3 +1,4 @@
+mod api_key;
 mod coaster;
 mod country;
 pub(crate) mod district;
@@ -23,6 +24,7 @@ mod simple_placed;
 mod user;
 pub(crate) mod walk_through;
 
+pub use api_key::ApiKey;
 pub use coaster::{CoasterStats, RideCoaster, RideModelCoaster};
 pub use country::{Country, is_alpha_2};
 pub use district::{District, DistrictNameHistory, DistrictStatusHistory};

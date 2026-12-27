@@ -181,6 +181,10 @@ _Avoid_: Merge (for duplicates), Remove (which keeps the Revisions).
 
 ## Integration
 
+**API key**:
+A free secret a Contributor creates to identify their app to the public API. Shown once, when created; up to 5 can be active, and a revoked one stays revoked.
+_Avoid_: Token, API token.
+
 **External ID**:
 The identifier another service uses for the same thing, stored so consumers can cross-reference.
 _Avoid_: Foreign ID, Mapping.

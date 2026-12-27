@@ -1,5 +1,5 @@
 use app::models::{
-    Area, Change, Event, EventName, Manufacturer, ManufacturerNameHistory, Occurrence,
+    ApiKey, Area, Change, Event, EventName, Manufacturer, ManufacturerNameHistory, Occurrence,
     OccurrenceMember, Operator, OperatorNameHistory, Park, ParkNameHistory, ParkOperatorHistory,
     ParkStatusHistory, Revision, Ride, RideCoaster, RideModel, RideModelCoaster,
     RideModelNameHistory, RideNameHistory, RideStatusHistory, Show, ShowNameHistory,
@@ -70,6 +70,7 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(
         check::<User>(&["id", "created_at", "updated_at", "session_version", "role"]).await?,
     );
+    problems.extend(check::<ApiKey>(&["id", "created_at"]).await?);
     problems.extend(check::<Park>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<Area>(&["id"]).await?);
     problems.extend(check::<Change>(&["id"]).await?);
