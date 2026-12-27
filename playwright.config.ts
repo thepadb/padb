@@ -36,6 +36,8 @@ export default defineConfig({
                 MAIL_HOST: '127.0.0.1',
                 MAIL_PORT: process.env.SMTP_PORT ?? '1025',
                 QUEUE_CONNECTION: 'database',
+                AWS_BUCKET: 'padb-e2e',
+                AWS_URL: 'https://downloads.example.com',
             },
         },
     ],

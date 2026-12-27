@@ -10,9 +10,9 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, api_keys, browse, contributors, destinations, dev_components, districts,
-    home, hotels, manufacturers, moderation, not_found, onboarding, operators, parks, passkeys,
-    resorts, review, ride_models, rides, settings, shows, web_reads,
+    accounts, api::health, api_keys, browse, contributors, data, destinations, dev_components,
+    districts, home, hotels, manufacturers, moderation, not_found, onboarding, operators, parks,
+    passkeys, resorts, review, ride_models, rides, settings, shows, web_reads,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -21,6 +21,7 @@ pub fn routes(route: &mut Router, development: bool) {
     route.middleware(require_onboarding).group(onboarded_routes);
     account_access_routes(route);
     route.get("/health", || async { health::show().await });
+    route.get("/data", data::show);
     route.get("/browse/destinations", browse::destinations);
     route.get("/browse/resorts/{resort}/parks", browse::resort_parks);
     route.get("/browse/parks/{park}/rides", browse::rides);

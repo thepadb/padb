@@ -195,6 +195,11 @@ export type ContributorShowProps = {
   moderation: ModerationResource | null
 }
 
+export type DataProps = {
+  attribution: string
+  dump: DumpView | null
+}
+
 export type DestinationResource = {
   id: string
   name: string
@@ -256,6 +261,18 @@ export type DistrictShowProps = {
   revisions: RevisionPage
   pending_revisions: number
   removal_revision: string | null
+}
+
+export type DumpFileView = {
+  name: string
+  url: string
+  size: number
+}
+
+export type DumpView = {
+  created_at: string
+  cursor: string | null
+  files: DumpFileView[]
 }
 
 export type EventNewProps = {
