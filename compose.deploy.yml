@@ -15,6 +15,7 @@ services:
             SIGNUPS_OPEN:
             TRUSTED_PROXIES:
             API_REQUESTS_PER_MINUTE:
+            API_KEY_REQUESTS_PER_MINUTE:
             MAIL_MAILER: smtp
             MAIL_HOST: mailpit
         ports:

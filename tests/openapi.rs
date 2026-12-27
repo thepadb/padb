@@ -20,9 +20,20 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         doc["openapi"]
     );
 
+    let scheme = &doc["components"]["securitySchemes"]["apiKey"];
+    assert_eq!(scheme["type"], "http");
+    assert_eq!(scheme["scheme"], "bearer");
+    assert_eq!(doc["security"], serde_json::json!([{"apiKey": []}, {}]));
+
     let paths = doc["paths"].as_object().expect("paths object");
     for (path, item) in paths {
+        assert!(item["get"]["security"].is_null(), "{path}");
         let responses = item["get"]["responses"].as_object().expect(path);
+        assert_eq!(
+            responses["401"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ErrorBody",
+            "{path}"
+        );
         let rate_limited = &responses["429"];
         assert_eq!(
             rate_limited["content"]["application/json"]["schema"]["$ref"],

@@ -4,6 +4,7 @@ use laravel::head::{Head, OgType};
 use laravel::http::header::{HeaderName, RETRY_AFTER};
 use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia, model};
+use laravel_openapi::SecurityScheme;
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 use serde_json::json;
 
@@ -20,7 +21,7 @@ use crate::http::handlers::walk_throughs::WalkThroughPath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{
     ApiRateLimitConfig, HandleInertiaRequests, check_session_version, read_only_database,
-    render_rate_limit, throttle_public_api,
+    refuse_broken_api_key, render_rate_limit, throttle_public_api,
 };
 use crate::http::resources::country::CountriesResource;
 use crate::http::resources::destination::DestinationPageResource;
@@ -81,7 +82,7 @@ pub fn configure() -> ApplicationBuilder {
                         operation.responses.insert(
                             "429".into(),
                             json!({
-                                "description": "The client IP's request allowance has been exhausted",
+                                "description": "The request allowance of the client IP, or of the API key's Contributor, has been exhausted",
                                 "content": {
                                     "application/json": {
                                         "schema": {"$ref": "#/components/schemas/ErrorBody"}
@@ -99,9 +100,20 @@ pub fn configure() -> ApplicationBuilder {
                                 }
                             }),
                         );
+                        operation.responses.insert(
+                            "401".into(),
+                            json!({
+                                "description": "The API key is unknown or revoked, or its Contributor is banned",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {"$ref": "#/components/schemas/ErrorBody"}
+                                    }
+                                }
+                            }),
+                        );
                         for response in operation.responses.values_mut() {
                             response["headers"]["X-RateLimit-Limit"] = json!({
-                                "description": "Requests allowed per minute for the client IP (default 60)",
+                                "description": "Requests allowed per minute for the client IP (default 60), or with an API key for its Contributor (default 600)",
                                 "schema": {"type": "integer"}
                             });
                             response["headers"]["X-RateLimit-Remaining"] = json!({
@@ -110,18 +122,25 @@ pub fn configure() -> ApplicationBuilder {
                             });
                         }
                     })
+                    .with_document_transformers(|document| {
+                        document.secure(
+                            SecurityScheme::http("bearer")
+                                .as_name("apiKey")
+                                .description("An optional API key, for a higher limit (default 600 requests a minute) shared by all of a Contributor's keys"),
+                        );
+                        // The empty requirement makes the key optional.
+                        document.security.push(json!({}));
+                    })
                     .operation(api::health::show, |operation| {
                         operation
                             .summary("Health check")
                             .tag("System")
-                            .unauthenticated()
                             .response_with::<String>(200, "Service is healthy")
                     })
                     .operation(api::countries::index, |operation| {
                         operation
                             .summary("List Countries")
                             .tag("Countries")
-                            .unauthenticated()
                             .response_with::<CountriesResource>(
                                 200,
                                 "Countries and Destination counts",
@@ -131,7 +150,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Destinations")
                             .tag("Destinations")
-                            .unauthenticated()
                             .query::<api::destinations::ListDestinationsQuery>()
                             .response_with::<DestinationPageResource>(200, "A page of Resorts with their Parks and standalone Parks, oldest first")
                             .response_with::<ErrorBody>(400, "Invalid cursor, limit or country")
@@ -140,7 +158,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Parks")
                             .tag("Parks")
-                            .unauthenticated()
                             .query::<api::parks::ListParksQuery>()
                             .response_with::<ParkPageResource>(200, "A page of Parks")
                             .response_with::<ErrorBody>(400, "Invalid cursor, limit or country")
@@ -149,7 +166,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Park")
                             .tag("Parks")
-                            .unauthenticated()
                             .path::<api::parks::ParkPath>()
                             .response_with::<ParkResource>(200, "The requested Park")
                             .response_with::<ErrorBody>(400, "Not a Park ID")
@@ -160,7 +176,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Park's Revisions")
                             .tag("Parks")
-                            .unauthenticated()
                             .path::<api::parks::ParkPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -171,7 +186,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Resorts")
                             .tag("Resorts")
-                            .unauthenticated()
                             .query::<api::resorts::ListResortsQuery>()
                             .response_with::<ResortPageResource>(200, "A page of Resorts")
                             .response_with::<ErrorBody>(400, "Invalid cursor, limit or country")
@@ -180,7 +194,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Resort")
                             .tag("Resorts")
-                            .unauthenticated()
                             .path::<api::resorts::ResortPath>()
                             .response_with::<ResortDetailResource>(
                                 200,
@@ -197,7 +210,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Resort's Revisions")
                             .tag("Resorts")
-                            .unauthenticated()
                             .path::<api::resorts::ResortPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -208,7 +220,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Hotels")
                             .tag("Hotels")
-                            .unauthenticated()
                             .query::<api::hotels::ListHotelsQuery>()
                             .response_with::<HotelPageResource>(200, "A page of Hotels")
                             .response_with::<ErrorBody>(400, "Invalid cursor, limit or Resort ID")
@@ -217,7 +228,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Hotel")
                             .tag("Hotels")
-                            .unauthenticated()
                             .path::<api::hotels::HotelPath>()
                             .response_with::<HotelDetailResource>(200, "The requested Hotel")
                             .response_with::<ErrorBody>(400, "Not a Hotel ID")
@@ -228,7 +238,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Hotel's Revisions")
                             .tag("Hotels")
-                            .unauthenticated()
                             .path::<api::hotels::HotelPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -239,7 +248,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Districts")
                             .tag("Districts")
-                            .unauthenticated()
                             .query::<api::districts::ListDistrictsQuery>()
                             .response_with::<DistrictPageResource>(200, "A page of Districts")
                             .response_with::<ErrorBody>(400, "Invalid cursor, limit or Resort ID")
@@ -248,7 +256,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a District")
                             .tag("Districts")
-                            .unauthenticated()
                             .path::<api::districts::DistrictPath>()
                             .response_with::<DistrictDetailResource>(200, "The requested District")
                             .response_with::<ErrorBody>(400, "Not a District ID")
@@ -259,7 +266,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a District's Revisions")
                             .tag("Districts")
-                            .unauthenticated()
                             .path::<api::districts::DistrictPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -270,7 +276,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Manufacturers")
                             .tag("Manufacturers")
-                            .unauthenticated()
                             .query::<api::manufacturers::ListManufacturersQuery>()
                             .response_with::<ManufacturerPageResource>(
                                 200,
@@ -282,7 +287,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Manufacturer")
                             .tag("Manufacturers")
-                            .unauthenticated()
                             .path::<ManufacturerPath>()
                             .response_with::<ManufacturerResource>(
                                 200,
@@ -299,7 +303,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Manufacturer's Revisions")
                             .tag("Manufacturers")
-                            .unauthenticated()
                             .path::<ManufacturerPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -310,7 +313,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Operators")
                             .tag("Operators")
-                            .unauthenticated()
                             .query::<api::operators::ListOperatorsQuery>()
                             .response_with::<OperatorPageResource>(200, "A page of Operators")
                             .response_with::<ErrorBody>(400, "Invalid cursor or limit")
@@ -319,7 +321,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get an Operator")
                             .tag("Operators")
-                            .unauthenticated()
                             .path::<OperatorPath>()
                             .response_with::<OperatorResource>(200, "The requested Operator")
                             .response_with::<ErrorBody>(400, "Not an Operator ID")
@@ -333,7 +334,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List an Operator's Revisions")
                             .tag("Operators")
-                            .unauthenticated()
                             .path::<OperatorPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -344,7 +344,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Ride Models")
                             .tag("Ride Models")
-                            .unauthenticated()
                             .query::<api::ride_models::ListRideModelsQuery>()
                             .response_with::<RideModelPageResource>(200, "A page of Ride Models")
                             .response_with::<ErrorBody>(
@@ -356,7 +355,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Ride Model")
                             .tag("Ride Models")
-                            .unauthenticated()
                             .path::<RideModelPath>()
                             .response_with::<RideModelResource>(200, "The requested Ride Model")
                             .response_with::<ErrorBody>(400, "Not a Ride Model ID")
@@ -370,7 +368,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Ride Model’s Revisions")
                             .tag("Ride Models")
-                            .unauthenticated()
                             .path::<RideModelPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -381,7 +378,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Rides")
                             .tag("Rides")
-                            .unauthenticated()
                             .query::<api::rides::ListRidesQuery>()
                             .response_with::<RidePageResource>(200, "A page of Rides")
                             .response_with::<ErrorBody>(
@@ -393,7 +389,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Ride")
                             .tag("Rides")
-                            .unauthenticated()
                             .path::<RidePath>()
                             .response_with::<RideResource>(200, "The requested Ride")
                             .response_with::<ErrorBody>(400, "Not a Ride ID")
@@ -404,7 +399,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Ride's Revisions")
                             .tag("Rides")
-                            .unauthenticated()
                             .path::<RidePath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -415,7 +409,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Shows")
                             .tag("Shows")
-                            .unauthenticated()
                             .query::<api::shows::ListShowsQuery>()
                             .response_with::<ShowPageResource>(200, "A page of Shows")
                             .response_with::<ErrorBody>(400, "Invalid cursor, limit or park")
@@ -424,7 +417,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Show")
                             .tag("Shows")
-                            .unauthenticated()
                             .path::<ShowPath>()
                             .response_with::<ShowResource>(200, "The requested Show")
                             .response_with::<ErrorBody>(400, "Not a Show ID")
@@ -435,7 +427,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Show's Revisions")
                             .tag("Shows")
-                            .unauthenticated()
                             .path::<ShowPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -446,7 +437,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Meet & Greets")
                             .tag("Meet & Greets")
-                            .unauthenticated()
                             .query::<api::meet_and_greets::ListMeetAndGreetsQuery>()
                             .response_with::<MeetAndGreetPageResource>(
                                 200,
@@ -458,7 +448,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Meet & Greet")
                             .tag("Meet & Greets")
-                            .unauthenticated()
                             .path::<MeetAndGreetPath>()
                             .response_with::<MeetAndGreetResource>(
                                 200,
@@ -475,7 +464,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Meet & Greet's Revisions")
                             .tag("Meet & Greets")
-                            .unauthenticated()
                             .path::<MeetAndGreetPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -486,7 +474,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Walk-throughs")
                             .tag("Walk-throughs")
-                            .unauthenticated()
                             .query::<api::walk_throughs::ListWalkThroughsQuery>()
                             .response_with::<WalkThroughPageResource>(
                                 200,
@@ -498,7 +485,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Walk-through")
                             .tag("Walk-throughs")
-                            .unauthenticated()
                             .path::<WalkThroughPath>()
                             .response_with::<WalkThroughResource>(200, "The requested Walk-through")
                             .response_with::<ErrorBody>(400, "Not a Walk-through ID")
@@ -512,7 +498,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Walk-through's Revisions")
                             .tag("Walk-throughs")
-                            .unauthenticated()
                             .path::<WalkThroughPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -523,7 +508,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Restaurants")
                             .tag("Restaurants")
-                            .unauthenticated()
                             .query::<api::restaurants::ListRestaurantsQuery>()
                             .response_with::<RestaurantPageResource>(200, "A page of Restaurants")
                             .response_with::<ErrorBody>(400, "Invalid cursor, limit or park")
@@ -532,7 +516,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Restaurant")
                             .tag("Restaurants")
-                            .unauthenticated()
                             .path::<RestaurantPath>()
                             .response_with::<RestaurantResource>(200, "The requested Restaurant")
                             .response_with::<ErrorBody>(400, "Not a Restaurant ID")
@@ -546,7 +529,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Restaurant's Revisions")
                             .tag("Restaurants")
-                            .unauthenticated()
                             .path::<RestaurantPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -557,7 +539,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Shops")
                             .tag("Shops")
-                            .unauthenticated()
                             .query::<api::shops::ListShopsQuery>()
                             .response_with::<ShopPageResource>(200, "A page of Shops")
                             .response_with::<ErrorBody>(400, "Invalid cursor, limit or park")
@@ -566,7 +547,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Shop")
                             .tag("Shops")
-                            .unauthenticated()
                             .path::<ShopPath>()
                             .response_with::<ShopResource>(200, "The requested Shop")
                             .response_with::<ErrorBody>(400, "Not a Shop ID")
@@ -577,7 +557,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Shop's Revisions")
                             .tag("Shops")
-                            .unauthenticated()
                             .path::<ShopPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -588,7 +567,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List Events")
                             .tag("Events")
-                            .unauthenticated()
                             .query::<api::events::ListEventsQuery>()
                             .response_with::<EventPageResource>(200, "A page of Events")
                             .response_with::<ErrorBody>(
@@ -600,7 +578,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get an Event")
                             .tag("Events")
-                            .unauthenticated()
                             .path::<EventPath>()
                             .response_with::<EventResource>(200, "The requested Event")
                             .response_with::<ErrorBody>(400, "Not an Event ID")
@@ -614,7 +591,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List an Event's Revisions")
                             .tag("Events")
-                            .unauthenticated()
                             .path::<EventPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -625,7 +601,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("Get a Contributor's profile")
                             .tag("Contributors")
-                            .unauthenticated()
                             .path::<ContributorPath>()
                             .response_with::<ContributorProfile>(200, "The requested Contributor")
                             .response_with::<ErrorBody>(404, "No Contributor with that username")
@@ -634,7 +609,6 @@ pub fn configure() -> ApplicationBuilder {
                         operation
                             .summary("List a Contributor's Revisions")
                             .tag("Contributors")
-                            .unauthenticated()
                             .path::<ContributorPath>()
                             .query::<api::RevisionQuery>()
                             .response_with::<RevisionPage>(200, "A page of Revisions")
@@ -678,6 +652,9 @@ pub fn configure() -> ApplicationBuilder {
                 requests_per_minute: env
                     .get("API_REQUESTS_PER_MINUTE")
                     .unwrap_or(std::num::NonZeroU32::new(60).unwrap()),
+                keyed_requests_per_minute: env
+                    .get("API_KEY_REQUESTS_PER_MINUTE")
+                    .unwrap_or(std::num::NonZeroU32::new(600).unwrap()),
             });
             config.set(AccountsConfig {
                 signups_open: env.get::<String>("SIGNUPS_OPEN").as_deref() == Some("true"),
@@ -729,6 +706,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.trust_proxies(&config.section::<ProxiesConfig>().trusted);
             // Wrap 429s in CORS and run before the router can return 405.
             middleware.append(throttle_public_api);
+            middleware.append(refuse_broken_api_key);
             middleware
                 .remove::<TrimStrings>()
                 .remove::<ConvertEmptyStringsToNull>();
