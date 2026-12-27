@@ -1,14 +1,18 @@
 //! Public data Dump builder and publisher. See ADR 0011.
 
+use std::borrow::Cow;
+
 use laravel::db::{self, Json};
 use laravel::model::create;
 use laravel::storage::{self, Disk};
 use laravel::str::{Uuid, uuid7};
 use laravel::time::{Dates, Timestamp};
+use schemars::{Schema, generate::SchemaSettings};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::http::resources::change::{ChangeRecord, safe_cursor};
-use crate::http::resources::revision::dump_revisions;
+use crate::http::resources::revision::{RevisionResource, dump_revisions};
 use crate::models::{Dump, DumpFile, RecordType};
 
 /// Named storage disk where public data Dumps are published.
@@ -32,7 +36,7 @@ pub struct DumpManifest {
     pub created_at: String,
     /// Safe Change Feed cursor for this snapshot, or null when no safe change exists yet.
     pub cursor: Option<String>,
-    /// Data formats included in this Dump (e.g. `["jsonl"]`).
+    /// Data formats included in this Dump (e.g. `["jsonl", "csv"]`).
     pub formats: Vec<String>,
     /// Licence identifier for the published data.
     pub licence: String,
@@ -47,6 +51,30 @@ struct StagedFile {
     format: &'static str,
     record_type: Option<&'static str>,
     bytes: Vec<u8>,
+}
+
+impl StagedFile {
+    fn records(
+        stem: &str,
+        record_type: &'static str,
+        records: &[Value],
+        schema: &Schema,
+    ) -> laravel::Result<[Self; 2]> {
+        Ok([
+            Self {
+                name: format!("{stem}.jsonl"),
+                format: "jsonl",
+                record_type: Some(record_type),
+                bytes: to_jsonl(records)?,
+            },
+            Self {
+                name: format!("{stem}.csv"),
+                format: "csv",
+                record_type: Some(record_type),
+                bytes: to_csv(records, schema)?,
+            },
+        ])
+    }
 }
 
 struct DumpSnapshot {
@@ -98,25 +126,32 @@ async fn read_snapshot() -> laravel::Result<DumpSnapshot> {
         let created_at: Timestamp = laravel::now().into();
         let cursor = safe_cursor().await?;
 
-        let mut files = Vec::with_capacity(RecordType::ALL.len() + 2);
+        let mut files = Vec::with_capacity((RecordType::ALL.len() + 1) * 2 + 1);
         for record_type in RecordType::ALL {
             let records = ChangeRecord::load_all(record_type).await?;
-            let bytes = to_jsonl(&records)?;
-            files.push(StagedFile {
-                name: format!("{}.jsonl", record_type.dump_file_stem()),
-                format: "jsonl",
-                record_type: Some(record_type.as_str()),
-                bytes,
-            });
+            files.extend(StagedFile::records(
+                record_type.dump_file_stem(),
+                record_type.as_str(),
+                &records,
+                &ChangeRecord::schema(record_type),
+            )?);
         }
 
-        let revisions = dump_revisions().await?;
-        files.push(StagedFile {
-            name: "revisions.jsonl".to_owned(),
-            format: "jsonl",
-            record_type: Some("revision"),
-            bytes: to_jsonl(&revisions)?,
-        });
+        let revisions = dump_revisions()
+            .await?
+            .into_iter()
+            .map(serde_json::to_value)
+            .collect::<Result<Vec<_>, _>>()?;
+        let revision_schema = SchemaSettings::default()
+            .for_serialize()
+            .into_generator()
+            .into_root_schema_for::<RevisionResource>();
+        files.extend(StagedFile::records(
+            "revisions",
+            "revision",
+            &revisions,
+            &revision_schema,
+        )?);
 
         files.push(StagedFile {
             name: LICENCE_NAME.to_owned(),
@@ -154,7 +189,7 @@ async fn publish_snapshot(
     let manifest = DumpManifest {
         created_at: snapshot.created_at.format("%Y-%m-%dT%H:%M:%SZ"),
         cursor: snapshot.cursor.clone(),
-        formats: vec!["jsonl".to_owned()],
+        formats: vec!["jsonl".to_owned(), "csv".to_owned()],
         licence: "ODbL-1.0".to_owned(),
         licence_file: format!("{LATEST_PREFIX}/{LICENCE_NAME}"),
         files: manifest_files.clone(),
@@ -196,11 +231,60 @@ async fn publish_snapshot(
     Ok(dump)
 }
 
-fn to_jsonl<T: Serialize>(items: &[T]) -> laravel::Result<Vec<u8>> {
+fn to_jsonl(items: &[Value]) -> laravel::Result<Vec<u8>> {
     let mut out = Vec::new();
     for item in items {
         serde_json::to_writer(&mut out, item)?;
         out.push(b'\n');
     }
     Ok(out)
+}
+
+fn to_csv(items: &[Value], schema: &Schema) -> laravel::Result<Vec<u8>> {
+    let columns = schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .ok_or_else(|| laravel::Error::msg("A public Dump view has no CSV columns"))?;
+    let mut headers: Vec<_> = columns.keys().map(String::as_str).collect();
+    headers.sort_unstable();
+
+    let mut out = String::new();
+    csv_row(&mut out, headers.iter().copied());
+
+    for item in items {
+        let record = item
+            .as_object()
+            .ok_or_else(|| laravel::Error::msg("A public Dump record is not an object"))?;
+        if let Some(key) = record.keys().find(|key| !columns.contains_key(*key)) {
+            return Err(laravel::Error::msg(format!(
+                "A public Dump record has no CSV column for {key}"
+            )));
+        }
+        csv_row(
+            &mut out,
+            headers.iter().map(|key| match record.get(*key) {
+                None | Some(Value::Null) => Cow::Borrowed(""),
+                Some(Value::String(text)) => Cow::Borrowed(text.as_str()),
+                Some(value) => Cow::Owned(value.to_string()),
+            }),
+        );
+    }
+    Ok(out.into_bytes())
+}
+
+fn csv_row(out: &mut String, cells: impl IntoIterator<Item = impl AsRef<str>>) {
+    for (index, cell) in cells.into_iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        let cell = cell.as_ref();
+        if cell.contains([',', '"', '\r', '\n']) {
+            out.push('"');
+            out.push_str(&cell.replace('"', "\"\""));
+            out.push('"');
+        } else {
+            out.push_str(cell);
+        }
+    }
+    out.push_str("\r\n");
 }
