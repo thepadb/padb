@@ -96,9 +96,9 @@ Never run `vp check` (ADR 0023). Without the Laravel CLI, `cargo run -- <command
   4. Put the service's deploy webhook in GitHub's `staging` environment as the secret `DOKPLOY_STAGING_WEBHOOK_URL`.
 
   To check sign-up mail there, set `SIGNUPS_OPEN=true` briefly, then set it back to `false`. A second app instance needs its own SSR container (ADR 0026); `migrate:isolated` keeps their migrations to one run (ADR 0017).
-* **Real email:** deploys send to Mailpit by default. The `MAIL_*` settings come from each Dokploy service's environment, never the repo, which is public. To send real email, set these to the mail server's values and redeploy:
+* **Real email:** deploys send to Mailpit by default. The mail server's `MAIL_*` settings come from each Dokploy service's environment, never the repo, which is public. To send real email, set these to the mail server's values and redeploy:
   * `MAIL_HOST` and `MAIL_PORT`. `MAIL_HOST` must be reachable from the app's container.
-  * `MAIL_ENCRYPTION`: `none` (the default), `starttls` or `tls`. The last two need a certificate the container trusts, valid for `MAIL_HOST`. Use `none` only when the connection never leaves the host.
+  * `MAIL_ENCRYPTION`: `none` (the default), `starttls` or `tls`. The last two need a certificate from a public CA, valid for `MAIL_HOST`: the app trusts only the CAs built into it, not the container's. Use `none` only when the connection never leaves the host.
   * `MAIL_USERNAME` and `MAIL_PASSWORD`, only if the server needs them. Set both or neither, and never with `none`: the app refuses to send.
 
   Keep `MAIL_FROM_ADDRESS` on `thepadb.org`, the domain the SPF and DKIM records cover. To go back to Mailpit, unset them all and redeploy.

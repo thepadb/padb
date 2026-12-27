@@ -121,7 +121,7 @@ mod tests {
 
     // Compose passes a setting left blank in the deploy's environment as an empty value.
     #[laravel::test]
-    async fn blank_settings_send_without_credentials_or_tls() {
+    async fn blank_settings_mean_no_credentials_or_tls() {
         let app = crate::testing::configure()
             .with_envs([
                 ("MAIL_ENCRYPTION", ""),
