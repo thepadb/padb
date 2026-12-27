@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use app::models::{
-    CURRENT_TERMS_VERSION, Change, Country, Park, ParkSave, ParkSaveResult, RecordType, Revision,
-    Role, User,
+    CURRENT_TERMS_VERSION, Change, Country, Park, ParkNameHistory, ParkSave, ParkSaveResult,
+    RecordType, Revision, Role, User,
 };
 use laravel::db;
 use laravel::hash::Password;
@@ -329,6 +329,55 @@ async fn deleting_a_park_that_was_never_public_leaves_it_out_of_the_feed() -> la
         .await;
         let live = latest(app, RecordType::Park).await?.record_id.to_string();
         assert_eq!(ids(&feed(app, "", 1).await), [live.as_str()]);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn deleting_a_seeded_park_with_only_a_pending_edit_publishes_a_tombstone()
+-> laravel::Result<()> {
+    app::testing::with_truncated_database(async |app| {
+        let (park, newcomer) = app
+            .scope(async || {
+                user("admin", Role::Admin).await?;
+                let newcomer = user("newcomer", Role::Contributor).await?;
+                let park = create!(Park {
+                    name: "Seeded Park",
+                    country: "GB"
+                })
+                .await?;
+                create!(ParkNameHistory {
+                    park_id: park.id,
+                    position: 0,
+                    name: "Seeded Park"
+                })
+                .await?;
+                create!(Change {
+                    record_type: RecordType::Park,
+                    record_id: park.id,
+                    changed_at: laravel::now(),
+                })
+                .await?;
+                Ok::<_, laravel::Error>((park.id.to_string(), newcomer))
+            })
+            .await?;
+        let live = feed(app, "", 1).await;
+        assert_eq!(live["changes"][0]["record"]["name"], "Seeded Park");
+        let cursor = live["next"].as_str().unwrap();
+        app.post(format!("/parks/{park}/country"))
+            .acting_as(&newcomer)
+            .form([("country", "FR"), ("version", "0")])
+            .await
+            .assert_status(302);
+        assert!(latest(app, RecordType::Park).await?.accepted_at.is_none());
+
+        app.command(&format!("delete-park {park} --as admin"))
+            .await
+            .assert_successful();
+        let deleted = feed(app, &format!("?after={cursor}"), 1).await;
+        let entry = &deleted["changes"][0];
+        assert_tombstone(entry, &park, &entry["changed_at"]);
         Ok(())
     })
     .await
