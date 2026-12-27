@@ -1,6 +1,14 @@
-// Banning, unbanning, changing roles, promoting and Demoting, as the signed-in Moderator or Admin. See ADR 0013
+// Banning, unbanning, changing roles, promoting, Demoting and blocking API keys, as the signed-in Moderator or Admin. See ADR 0013
 import { router } from '@inertiajs/react';
-import { ban, change_role, demote, promote, unban } from '@/generated/routes/moderation';
+import {
+    ban,
+    block_api_key,
+    change_role,
+    demote,
+    promote,
+    unban,
+    unblock_api_key,
+} from '@/generated/routes/moderation';
 
 const routes = { ban, unban, role: change_role, promote, demote };
 
@@ -13,11 +21,11 @@ export type ModerationSend = (
 
 export const somethingWentWrong = 'Something went wrong. Try again.';
 
-/** Posts it, keeping the page's state and scroll, so the controls can say what happened. */
-export const postModeration: ModerationSend = (username, action, data = {}) =>
-    new Promise(resolve => {
+/** Keeps the page's state and scroll, so the controls can say what happened. */
+function post(url: string, data: Record<string, string> = {}) {
+    return new Promise<string | null>(resolve => {
         let done = false;
-        router.post(routes[action].url({ username }), data, {
+        router.post(url, data, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => {
@@ -26,3 +34,9 @@ export const postModeration: ModerationSend = (username, action, data = {}) =>
             onFinish: () => resolve(done ? null : somethingWentWrong),
         });
     });
+}
+
+export const postModeration: ModerationSend = (username, action, data) => post(routes[action].url({ username }), data);
+
+export const setApiKeyBlocked = (username: string, apiKey: string, blocked: boolean) =>
+    post((blocked ? block_api_key : unblock_api_key).url({ username, api_key: apiKey }));

@@ -6,6 +6,19 @@
 import { buildUrl, type RouteDefinition, type RouteOptions, type RouteParameter } from '../runtime'
 
 /**
+ * `GET|HEAD /moderation/api-keys`
+ * @see app::http::handlers::moderation::api_keys
+ */
+export const api_keys = Object.assign(
+  (options?: RouteOptions): RouteDefinition<'get'> => ({ url: api_keys.url(options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/moderation/api-keys' } as const,
+    url: (options?: RouteOptions): string => buildUrl(api_keys.definition, {}, options),
+    get: (options?: RouteOptions): RouteDefinition<'get'> => ({ url: api_keys.url(options), method: 'get' }),
+  },
+)
+
+/**
  * `POST /contributors/{username}/ban`
  * @see app::http::handlers::moderation::ban
  */
@@ -15,6 +28,19 @@ export const ban = Object.assign(
     definition: { methods: ['post'], url: '/contributors/{username}/ban' } as const,
     url: (args: { username: RouteParameter }, options?: RouteOptions): string => buildUrl(ban.definition, args, options),
     post: (args: { username: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: ban.url(args, options), method: 'post' }),
+  },
+)
+
+/**
+ * `POST /contributors/{username}/api-keys/{api_key}/block`
+ * @see app::http::handlers::moderation::block_api_key
+ */
+export const block_api_key = Object.assign(
+  (args: { username: RouteParameter; api_key: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: block_api_key.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/contributors/{username}/api-keys/{api_key}/block' } as const,
+    url: (args: { username: RouteParameter; api_key: RouteParameter }, options?: RouteOptions): string => buildUrl(block_api_key.definition, args, options),
+    post: (args: { username: RouteParameter; api_key: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: block_api_key.url(args, options), method: 'post' }),
   },
 )
 
@@ -67,5 +93,18 @@ export const unban = Object.assign(
     definition: { methods: ['post'], url: '/contributors/{username}/unban' } as const,
     url: (args: { username: RouteParameter }, options?: RouteOptions): string => buildUrl(unban.definition, args, options),
     post: (args: { username: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: unban.url(args, options), method: 'post' }),
+  },
+)
+
+/**
+ * `POST /contributors/{username}/api-keys/{api_key}/unblock`
+ * @see app::http::handlers::moderation::unblock_api_key
+ */
+export const unblock_api_key = Object.assign(
+  (args: { username: RouteParameter; api_key: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: unblock_api_key.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/contributors/{username}/api-keys/{api_key}/unblock' } as const,
+    url: (args: { username: RouteParameter; api_key: RouteParameter }, options?: RouteOptions): string => buildUrl(unblock_api_key.definition, args, options),
+    post: (args: { username: RouteParameter; api_key: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: unblock_api_key.url(args, options), method: 'post' }),
   },
 )

@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::models::moderation::find_account;
-use crate::models::{Role, SYSTEM_USERNAME, User};
+use crate::models::{ApiKey, Role, SYSTEM_USERNAME, User};
 
 #[derive(Serialize, JsonSchema)]
 pub struct ContributorProfile {
@@ -69,6 +69,33 @@ pub struct ModerationResource {
     pub role_options: Vec<Role>,
     pub in_review: bool,
     pub can_change_standing: bool,
+    /// Their unrevoked keys, which whoever may ban them may also block
+    pub api_keys: Vec<ModeratedApiKey>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ModeratedApiKey {
+    pub id: String,
+    pub name: String,
+    pub prefix: String,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
+    pub blocked: bool,
+    pub revoked: bool,
+}
+
+impl From<ApiKey> for ModeratedApiKey {
+    fn from(key: ApiKey) -> Self {
+        Self {
+            id: key.id.to_string(),
+            name: key.name,
+            prefix: key.prefix,
+            created_at: display_time(key.created_at),
+            last_used_at: key.last_used_at.map(display_time),
+            blocked: key.blocked_at.is_some(),
+            revoked: key.revoked_at.is_some(),
+        }
+    }
 }
 
 #[derive(db::FromRow)]
@@ -102,6 +129,15 @@ pub async fn load_moderation(
         .first()
         .await?
         .ok_or_else(|| laravel::Error::msg("The account went missing"))?;
+    let api_keys = ApiKey::query()
+        .filter(ApiKey::user_id.eq(target.id))
+        .filter(ApiKey::revoked_at.is_null())
+        .latest(ApiKey::id)
+        .get()
+        .await?
+        .into_iter()
+        .map(ModeratedApiKey::from)
+        .collect();
     Ok(Some(ModerationResource {
         banned_at: target.banned_at.map(display_time),
         banned_by: row.banned_by,
@@ -114,6 +150,7 @@ pub async fn load_moderation(
             .collect(),
         in_review: target.review_passed_at.is_none(),
         can_change_standing: viewer.may_change_standing(&target),
+        api_keys,
     }))
 }
 

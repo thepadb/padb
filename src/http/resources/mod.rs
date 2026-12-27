@@ -19,7 +19,9 @@ pub mod show;
 pub(crate) mod simple_placed;
 pub mod walk_through;
 
-pub use contributor::{ContributorProfile, ModerationResource, find_contributor, load_moderation};
+pub use contributor::{
+    ContributorProfile, ModeratedApiKey, ModerationResource, find_contributor, load_moderation,
+};
 pub use park::{
     AreaResource, DEFAULT_LIMIT, ErrorBody, MAX_LIMIT, NameHistoryEntryResource, ParkPageResource,
     ParkResource, StatusHistoryEntryResource, find_park, list_parks, load_park_resources,
