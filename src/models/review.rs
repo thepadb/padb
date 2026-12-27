@@ -93,6 +93,10 @@ pub async fn review_revision(
                     apply_revision(&revision, record, Direction::Undo).await?
                 };
                 mark_rejected(id, actor_id, reason, kept).await?;
+                if !pending && creation {
+                    // See ADR 0011.
+                    revision.record_type.record_change(revision.record_id).await?;
+                }
             }
         }
         Ok(())
@@ -145,7 +149,7 @@ async fn remove_record(record_type: RecordType, id: Uuid, actor: i64) -> laravel
         .rejected_at(laravel::now())
         .rejected_with_record(true)
         .await?;
-    record_type.record_change(id).await
+    Ok(())
 }
 
 // See ADR 0012.
@@ -187,6 +191,10 @@ pub async fn delete_record(
                     rejected_reason = CASE WHEN id = {creation_id} THEN {reason} END
                     WHERE record_type = {record_type} AND record_id = {id}")
             .statement().await?;
+        if creation.accepted_at.is_some() {
+            // See ADR 0011.
+            record_type.record_change(id).await?;
+        }
         Ok(())
     }).await
 }
