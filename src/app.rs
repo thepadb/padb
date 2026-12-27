@@ -647,6 +647,7 @@ pub fn configure() -> ApplicationBuilder {
             config.cors.exposed_headers.extend([
                 HeaderName::from_static("x-ratelimit-limit"),
                 HeaderName::from_static("x-ratelimit-remaining"),
+                HeaderName::from_static("x-ratelimit-reset"),
                 RETRY_AFTER,
             ]);
             let app_url =

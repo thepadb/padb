@@ -65,13 +65,19 @@ async fn cross_origin_clients_can_read_api_quota_headers() {
     let rejected = app.get("/api/v1/health").header("Origin", origin).await;
     rejected
         .assert_status(429)
-        .assert_header_present("Retry-After");
+        .assert_header_present("Retry-After")
+        .assert_header_present("X-RateLimit-Reset");
 
     for response in [allowed, rejected] {
         let exposed = response
             .header("Access-Control-Expose-Headers")
             .expect("cross-origin API responses must expose quota headers");
-        for name in ["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"] {
+        for name in [
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "X-RateLimit-Reset",
+            "Retry-After",
+        ] {
             assert!(
                 exposed
                     .split(',')
