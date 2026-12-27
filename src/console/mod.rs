@@ -4,6 +4,7 @@ use laravel::Application;
 use laravel::console::{clap, commands};
 
 mod districts;
+mod dumps;
 mod events;
 mod hotels;
 mod manufacturers;

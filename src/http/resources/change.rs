@@ -89,6 +89,29 @@ impl ChangeRecord {
         };
         Ok(record.map(serde_json::to_value).transpose()?)
     }
+
+    /// Loads every live public record of `record_type` in ID order using the API detail view struct.
+    pub async fn load_all(record_type: RecordType) -> laravel::Result<Vec<Value>> {
+        if record_type == RecordType::Park {
+            let parks = Park::query().order_by(Park::id).get().await?;
+            return load_park_resources(parks)
+                .await?
+                .into_iter()
+                .map(|park| Ok(serde_json::to_value(Self::Park(Box::new(park)))?))
+                .collect();
+        }
+        let ids: Vec<Uuid> = db::table(record_type.dump_file_stem())
+            .order_by(db::col("id"))
+            .pluck("id")
+            .await?;
+        let mut rendered = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(value) = Box::pin(Self::load(record_type, id)).await? {
+                rendered.push(value);
+            }
+        }
+        Ok(rendered)
+    }
 }
 
 /// One change to a public record.
@@ -156,6 +179,43 @@ struct ChangeRow {
     // `xid8` is read as text.
     position: String,
     changed_at: Timestamp,
+}
+
+#[derive(db::FromRow)]
+struct SafeCursorRow {
+    id: i64,
+    // `xid8` is read as text.
+    position: String,
+}
+
+/// Returns the latest Change Feed cursor whose transaction committed before the current snapshot's `xmin`.
+pub async fn safe_cursor() -> laravel::Result<Option<String>> {
+    // See ADR 0011 and ADR 0024.
+    let row: Option<SafeCursorRow> = db::query!(
+        "SELECT id, transaction_id::text AS position
+         FROM changes
+         WHERE transaction_id < pg_snapshot_xmin(pg_current_snapshot())
+         ORDER BY transaction_id DESC, id DESC
+         LIMIT 1"
+    )
+    .select_as()
+    .await?
+    .into_iter()
+    .next();
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let transaction_id = row
+        .position
+        .parse()
+        .map_err(|_| laravel::Error::msg("A change has no transaction ID"))?;
+    Ok(Some(
+        ChangeCursor {
+            transaction_id,
+            id: row.id,
+        }
+        .encode(),
+    ))
 }
 
 /// Lists up to `limit` entries after `after`, holding back any that an open transaction could still precede.
