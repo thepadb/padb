@@ -178,7 +178,8 @@ pub async fn delete_record(
         if creation.erased_at.is_some() {
             return Ok(());
         }
-        if record.exists() {
+        let was_live = record.exists();
+        if was_live {
             remove_record(record_type, id, actor.id).await?;
         }
         if creation.state != RevisionState::Rejected {
@@ -191,7 +192,7 @@ pub async fn delete_record(
                     rejected_reason = CASE WHEN id = {creation_id} THEN {reason} END
                     WHERE record_type = {record_type} AND record_id = {id}")
             .statement().await?;
-        if creation.accepted_at.is_some() {
+        if was_live || creation.accepted_at.is_some() {
             // See ADR 0011.
             record_type.record_change(id).await?;
         }
