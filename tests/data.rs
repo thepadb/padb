@@ -47,6 +47,12 @@ async fn data_lists_the_latest_dump_files_and_cursor() -> laravel::Result<()> {
                     size: 432,
                 },
                 DumpFile {
+                    path: "latest/parks.sql".to_owned(),
+                    format: "sql".to_owned(),
+                    record_type: Some("park".to_owned()),
+                    size: 753,
+                },
+                DumpFile {
                     path: "latest/LICENSE.txt".to_owned(),
                     format: "txt".to_owned(),
                     record_type: None,
@@ -79,6 +85,7 @@ async fn data_lists_the_latest_dump_files_and_cursor() -> laravel::Result<()> {
                 "files": [
                     {"name": "parks.jsonl", "url": "https://downloads.example.com/data/latest/parks.jsonl", "size": 1234},
                     {"name": "parks.csv", "url": "https://downloads.example.com/data/latest/parks.csv", "size": 432},
+                    {"name": "parks.sql", "url": "https://downloads.example.com/data/latest/parks.sql", "size": 753},
                     {"name": "LICENSE.txt", "url": "https://downloads.example.com/data/latest/LICENSE.txt", "size": 200}
                 ]
             }),
