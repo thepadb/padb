@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
 import type * as React from 'react';
 import { useState } from 'react';
+import { ApiKeyBlocks } from '@/components/api-key-blocks';
 import { BanControls } from '@/components/ban-controls';
 import { CountryCombobox } from '@/components/country-combobox';
 import { DeleteAccount } from '@/components/delete-account';
@@ -77,6 +78,9 @@ export default function ComponentsPage(_: ComponentsProps) {
                 </Example>
                 <Example title="Ban">
                     <BanSample />
+                </Example>
+                <Example title="API key blocks">
+                    <ApiKeyBlockSample />
                 </Example>
                 <Example title="Role">
                     <RoleSample />
@@ -161,6 +165,7 @@ const sampleModeration: ModerationResource = {
     role_options: ['contributor', 'trusted_contributor', 'moderator', 'admin'],
     in_review: true,
     can_change_standing: true,
+    api_keys: [],
 };
 
 function BanSample() {
@@ -175,6 +180,34 @@ function BanSample() {
         return null;
     };
     return <BanControls username="sample_vandal" moderation={moderation} send={send} />;
+}
+
+function ApiKeyBlockSample() {
+    const [blocked, setBlocked] = useState(false);
+    return (
+        <ApiKeyBlocks
+            label="sample_vandal’s API keys"
+            items={[
+                {
+                    username: 'sample_vandal',
+                    canBlock: true,
+                    key: {
+                        id: 'sample',
+                        name: 'Sample app',
+                        prefix: 'padb_Sample1',
+                        created_at: sampleDay,
+                        last_used_at: null,
+                        blocked,
+                        revoked: false,
+                    },
+                },
+            ]}
+            send={async (_, __, next) => {
+                setBlocked(next);
+                return null;
+            }}
+        />
+    );
 }
 
 function RoleSample() {

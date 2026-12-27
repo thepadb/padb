@@ -182,7 +182,7 @@ _Avoid_: Merge (for duplicates), Remove (which keeps the Revisions).
 ## Integration
 
 **API key**:
-A free secret a Contributor creates to identify their app to the public API. Shown once, when created; up to 5 can be active, and a revoked one stays revoked.
+A free secret a Contributor creates to identify their app to the public API. Shown once, when created; up to 5 can be active, and a revoked one stays revoked. A Moderator or Admin can block and unblock one; a blocked key is refused but stays active.
 _Avoid_: Token, API token.
 
 **External ID**:

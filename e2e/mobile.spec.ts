@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './browser-errors';
+import { signInContributor } from './contributor-fixture';
 import type { ParkResource } from '@/generated/types';
 import { parkParam } from '@/lib/park';
 import { expectAccessible } from './expectations';
@@ -94,13 +95,14 @@ test('choosing the Park being viewed in Browse closes Browse', async ({ page }) 
     await expect(page.getByRole('main').getByRole('heading', { level: 1, name: park.name })).toBeVisible();
 });
 
-const pages = [
+const pages: Array<{ name: string; path: () => string; role?: 'moderator' }> = [
     { name: 'home', path: () => '/' },
     { name: 'Park', path: () => `/parks/${park.id}` },
     { name: 'Parks list', path: () => '/parks' },
     { name: 'Operators list', path: () => '/operators' },
     { name: 'not found', path: () => '/no-such-page' },
     { name: 'components', path: () => '/dev/components' },
+    { name: 'API key search', path: () => '/moderation/api-keys', role: 'moderator' },
 ];
 
 /** Every link, button and field a person can see under 44px a side; the skip link only shows once focused. */
@@ -117,8 +119,12 @@ async function smallTargets(scope: Locator) {
     return small.flat();
 }
 
-for (const { name, path } of pages) {
+for (const { name, path, role } of pages) {
     test.describe(`the ${name} page on a phone`, () => {
+        test.beforeEach(async ({ page }) => {
+            if (role) await signInContributor(page, role);
+        });
+
         test('never scrolls sideways', async ({ page }) => {
             await page.goto(path());
             const overflow = await page.evaluate(() => {

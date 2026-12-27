@@ -143,7 +143,7 @@ export default function ApiKeys({ keys }: ApiKeysProps) {
                 {keys.length ? (
                     <ul aria-label="Your API keys" className="grid max-w-xl divide-y border-y">
                         {keys.map(key => {
-                            const { id, name, prefix, createdAt, lastUsedAt } = key;
+                            const { id, name, prefix, createdAt, lastUsedAt, blocked } = key;
                             return (
                                 <li key={id} className="flex items-center justify-between gap-4 py-2">
                                     <div className="min-w-0">
@@ -151,6 +151,12 @@ export default function ApiKeys({ keys }: ApiKeysProps) {
                                         <p className={quietNote}>
                                             <code>{prefix}…</code>
                                         </p>
+                                        {blocked && (
+                                            <p className="text-sm">
+                                                <span className="font-medium">Blocked.</span> Requests with this key are
+                                                refused.
+                                            </p>
+                                        )}
                                         <p className={quietNote}>
                                             Created {dayOf(createdAt)} ·{' '}
                                             {lastUsedAt ? `Last used ${dayOf(lastUsedAt)}` : 'Never used'}

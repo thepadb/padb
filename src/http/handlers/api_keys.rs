@@ -32,6 +32,7 @@ struct ApiKeyView {
     prefix: String,
     created_at: String,
     last_used_at: Option<String>,
+    blocked: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -66,6 +67,7 @@ pub async fn show(auth: Auth<User>) -> laravel::Result<Response> {
             prefix: key.prefix,
             created_at: key.created_at.to_string(),
             last_used_at: key.last_used_at.map(|date| date.to_string()),
+            blocked: key.blocked_at.is_some(),
         })
         .collect();
     let page: Page = typegen::render(ApiKeysProps { keys });

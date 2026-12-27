@@ -1,7 +1,8 @@
 use laravel::db;
 use laravel::model::update;
+use laravel::str::Uuid;
 
-use crate::models::{Role, User};
+use crate::models::{ApiKey, Role, User};
 
 pub const BANNED: &str = "Your account is banned from editing.";
 
@@ -19,6 +20,8 @@ pub enum ModerationAction {
     ChangeRole(Role),
     Promote,
     Demote,
+    BlockApiKey(Uuid),
+    UnblockApiKey(Uuid),
 }
 
 pub enum Moderated {
@@ -31,7 +34,9 @@ pub enum Moderated {
 impl ModerationAction {
     fn allowed(self, actor: &User, target: &User) -> bool {
         match self {
-            Self::Ban | Self::Unban => actor.may_ban(target),
+            Self::Ban | Self::Unban | Self::BlockApiKey(_) | Self::UnblockApiKey(_) => {
+                actor.may_ban(target)
+            }
             Self::ChangeRole(role) => actor.may_change_role(target, role),
             Self::Promote | Self::Demote => actor.may_change_standing(target),
         }
@@ -48,9 +53,9 @@ pub async fn find_account(username: &str) -> laravel::Result<Option<User>> {
         .await
 }
 
-/// Bans, unbans, changes the role of, promotes or Demotes `username`, holding both accounts until it is done so
-/// neither's role nor ban changes meanwhile. Banning again keeps who first banned them; promoting again keeps when
-/// they first passed; setting the role they have records nothing. See ADR 0013
+/// Bans, unbans, changes the role of, promotes or Demotes `username`, or blocks or unblocks one of their API keys,
+/// holding both accounts until it is done so neither's role nor ban changes meanwhile. Banning again keeps who first
+/// banned them; promoting again keeps when they first passed; setting the role they have records nothing. See ADR 0013
 pub async fn moderate(
     moderator: Moderator,
     username: &str,
@@ -136,6 +141,13 @@ pub async fn moderate(
                 })
                 .await?;
                 true
+            }
+            ModerationAction::BlockApiKey(key) | ModerationAction::UnblockApiKey(key) => {
+                let blocked = matches!(action, ModerationAction::BlockApiKey(_));
+                match ApiKey::set_blocked(key, target.id, blocked).await? {
+                    Some(changed) => changed,
+                    None => return Ok(Moderated::NotFound),
+                }
             }
             _ => false,
         };
