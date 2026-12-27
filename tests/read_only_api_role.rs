@@ -2,11 +2,13 @@
 
 use std::net::Ipv6Addr;
 
+use app::models::{ApiKey, User};
 use laravel::config::database::Source;
 use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, Values};
 use laravel::http::StatusCode;
-use laravel::str::{Uuid, uuid7};
+use laravel::model::create;
+use laravel::str::{self, Uuid, uuid7};
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -72,6 +74,59 @@ async fn public_api_throttles_with_the_database_cache_before_switching_roles() {
         .await
         .assert_status(429)
         .assert_header_present("Retry-After");
+}
+
+#[tokio::test]
+async fn an_api_key_is_checked_and_marked_used_before_switching_roles() -> laravel::Result<()> {
+    let app = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "production"),
+            ("INERTIA_SSR", "false"),
+            ("CACHE_STORE", "database"),
+            ("API_KEY_REQUESTS_PER_MINUTE", "2"),
+        ])
+        .with_routing(|routing, _| {
+            routing.api(|route| {
+                route.get("/v1/_test-role", database_role);
+            });
+        })
+        .create();
+
+    migrate(&app).await;
+    let (user_id, key) = app
+        .scope(async || {
+            let name = Uuid::new_v4().simple().to_string();
+            let user = create!(User {
+                public_id: str::uuid7(),
+                name: "",
+                email: format!("{name}@example.com"),
+                username: &name[..20],
+            })
+            .await?;
+            let key = ApiKey::issue(user.id, "Role check").await?;
+            Ok::<_, laravel::Error>((user.id, key.expect("under the cap")))
+        })
+        .await?;
+
+    let allowed = app
+        .get("/api/v1/_test-role")
+        .header("Authorization", format!("Bearer {key}"))
+        .await;
+    allowed.assert_ok().assert_header("X-RateLimit-Limit", "2");
+    assert_eq!(allowed.text(), "padb_read");
+
+    app.scope(async || {
+        let used = ApiKey::query()
+            .filter(ApiKey::user_id.eq(user_id))
+            .first()
+            .await?;
+        assert!(used.is_some_and(|key| key.last_used_at.is_some()));
+        // These tests commit to the shared database.
+        User::query().filter(User::id.eq(user_id)).delete().await?;
+        Ok::<(), laravel::Error>(())
+    })
+    .await
 }
 
 #[tokio::test]
@@ -429,6 +484,15 @@ async fn check_role(app: Application) -> laravel::Result<()> {
             ] {
                 db::table(table).exists().await?;
             }
+
+            let keys_err = db::query!("SELECT count(*) FROM api_keys")
+                .statement()
+                .await
+                .expect_err("padb_read must not be able to read API keys");
+            assert!(
+                keys_err.to_string().contains("permission denied"),
+                "{keys_err}"
+            );
 
             let private_err = db::query!("SELECT count(*) FROM sessions")
                 .statement()

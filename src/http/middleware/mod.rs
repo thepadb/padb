@@ -10,7 +10,9 @@ use crate::http::handlers::onboarding::welcome_page;
 use crate::models::User;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
-pub use public_api::{ApiRateLimitConfig, render_rate_limit, throttle_public_api};
+pub use public_api::{
+    ApiRateLimitConfig, refuse_broken_api_key, render_rate_limit, throttle_public_api,
+};
 
 pub(crate) const SESSION_VERSION: &str = "session_version";
 
