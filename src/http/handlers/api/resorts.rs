@@ -11,7 +11,7 @@ use super::{
     ApiResult, RevisionQuery, bad_request, country_paging, default_limit, not_found,
     revision_paging,
 };
-use crate::http::resources::resort::{ResortPageResource, list_resorts, load_resort};
+use crate::http::resources::resort::{ResortPageResource, find_resort, list_resorts};
 use crate::http::resources::{RevisionPage, RevisionScope, list_revisions, record_removed_at};
 use crate::models::resort::Resort;
 use crate::models::{Country, RecordType};
@@ -64,11 +64,7 @@ pub async fn show(Params(path): Params<ResortPath>) -> laravel::Result<Response>
     let Ok(id) = Uuid::parse_str(&path.resort) else {
         return Ok(bad_request(format!("{:?} is not a Resort ID", path.resort)).into_response());
     };
-    let current = match Resort::find(id).await? {
-        Some(resort) => load_resort(resort).await?,
-        None => None,
-    };
-    let Some(resort) = current else {
+    let Some(resort) = find_resort(id).await? else {
         if let Some(removed_at) = record_removed_at(RecordType::Resort, id).await? {
             return Ok((
                 StatusCode::GONE,
