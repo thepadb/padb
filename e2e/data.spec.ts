@@ -19,6 +19,7 @@ test('the public Data page explains reuse and shows downloads only once publishe
     const cursor = '00000000000000420000000000000017';
     const files = [
         { path: 'latest/parks.jsonl', format: 'jsonl', record_type: 'park', size: 1234 },
+        { path: 'latest/parks.csv', format: 'csv', record_type: 'park', size: 432 },
         { path: 'latest/LICENSE.txt', format: 'txt', size: 2048 },
     ];
     fixtureSql(
@@ -36,7 +37,12 @@ test('the public Data page explains reuse and shows downloads only once publishe
             'href',
             'https://downloads.example.com/latest/LICENSE.txt',
         );
+        await expect(latest.getByRole('link', { name: 'parks.csv' })).toHaveAttribute(
+            'href',
+            'https://downloads.example.com/latest/parks.csv',
+        );
         await expect(latest.getByText('1,234 bytes')).toBeVisible();
+        await expect(latest.getByText('432 bytes')).toBeVisible();
         await expect(latest.getByText('2,048 bytes')).toBeVisible();
 
         const licence = main.getByRole('region', { name: 'Licence and attribution' });

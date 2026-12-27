@@ -690,7 +690,7 @@ async fn every_record_type_the_changes_table_allows_is_rendered() -> laravel::Re
             let Some(record_type) = file.record_type.as_deref() else {
                 continue;
             };
-            if record_type == "revision" {
+            if record_type == "revision" || file.format != "jsonl" {
                 continue;
             }
             let content = disk.get(&file.path).await?;

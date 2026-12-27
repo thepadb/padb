@@ -8,8 +8,8 @@ use app::dump::{
     build_and_publish_with_prefix,
 };
 use app::models::{
-    CURRENT_TERMS_VERSION, Country, Dump, Park, ParkSave, ParkSaveResult, RecordType, Revision,
-    Role, User,
+    Area, CURRENT_TERMS_VERSION, Country, Dump, Park, ParkSave, ParkSaveResult, RecordType,
+    Revision, Role, User,
 };
 use laravel::db;
 use laravel::hash::Password;
@@ -157,7 +157,7 @@ async fn dump_publishes_jsonl_files_manifest_licence_cursor_and_db_record() -> l
         let manifest_path = format!("{LATEST_PREFIX}/{MANIFEST_NAME}");
         assert!(disk.exists(&manifest_path).await?);
         let manifest: DumpManifest = serde_json::from_slice(&disk.get(&manifest_path).await?)?;
-        assert_eq!(manifest.formats, vec!["jsonl".to_owned()]);
+        assert_eq!(manifest.formats, ["jsonl", "csv"]);
         assert_eq!(manifest.licence, "ODbL-1.0");
         assert_eq!(
             manifest.licence_file,
@@ -195,6 +195,13 @@ async fn dump_publishes_jsonl_files_manifest_licence_cursor_and_db_record() -> l
         assert!(!parks_text.contains("Camelot Theme Park"));
         assert!(!parks_text.contains("Secret Erased Park"));
         assert!(!parks_text.contains("Unreviewed Pending Park"));
+
+        let parks_csv = disk.get(&format!("{LATEST_PREFIX}/parks.csv")).await?;
+        let parks_csv = std::str::from_utf8(&parks_csv)?;
+        assert!(parks_csv.contains("Alton Towers"));
+        assert!(!parks_csv.contains("Camelot Theme Park"));
+        assert!(!parks_csv.contains("Secret Erased Park"));
+        assert!(!parks_csv.contains("Unreviewed Pending Park"));
 
         // Verify revisions.jsonl uses public usernames only and omits erased data and private fields.
         let revisions_bytes = disk
@@ -260,6 +267,99 @@ async fn dump_publishes_jsonl_files_manifest_licence_cursor_and_db_record() -> l
             catchup["changes"][0]["record_id"],
             after_park_id.to_string()
         );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn dump_publishes_csv_from_public_views_including_empty_record_types() -> laravel::Result<()>
+{
+    app::testing::with_truncated_database(async |app| {
+        let disk = app.scope(async || storage::fake(DUMP_DISK)).await?;
+        let trusted = app
+            .scope(async || user("csv_trusted", Role::TrustedContributor).await)
+            .await?;
+        let name = "Park, \"North\"\nGate";
+        app.post("/parks")
+            .acting_as(&trusted)
+            .json(json!({
+                "name": name,
+                "country": "GB",
+                "status": "operating",
+                "began": "1980"
+            }))
+            .await
+            .assert_status(302);
+        let park_id = latest_revision(app, RecordType::Park).await?.record_id;
+        app.scope(async || {
+            create!(Area {
+                park_id,
+                name: "North Gate",
+            })
+            .await
+        })
+        .await?;
+
+        let dump = app.scope(app::dump::build_and_publish).await?;
+        let manifest: DumpManifest =
+            serde_json::from_slice(&disk.get(&format!("{LATEST_PREFIX}/{MANIFEST_NAME}")).await?)?;
+        assert_eq!(manifest.files, dump.files.0);
+        assert_eq!(
+            manifest.files.iter().filter(|file| file.format == "csv").count(),
+            RecordType::ALL.len() + 1,
+        );
+        for record_type in RecordType::ALL {
+            let path = format!("{LATEST_PREFIX}/{}.csv", record_type.dump_file_stem());
+            assert!(manifest.files.iter().any(|file| {
+                file.path == path
+                    && file.format == "csv"
+                    && file.record_type.as_deref() == Some(record_type.as_str())
+            }));
+            if record_type != RecordType::Park {
+                let csv = disk.get(&path).await?;
+                let header = std::str::from_utf8(&csv)?.strip_suffix("\r\n").unwrap();
+                assert!(header.split(',').any(|field| field == "id"), "{path}");
+                assert!(!header.contains(['\r', '\n']), "{path} has more than its header");
+            }
+        }
+
+        let park = get(app, &format!("/api/v1/parks/{park_id}")).await;
+        assert_eq!(park["name"], name);
+        let json_cell = |field: &str| format!("\"{}\"", park[field].to_string().replace('"', "\"\""));
+        let parks_csv = disk.get(&format!("{LATEST_PREFIX}/parks.csv")).await?;
+        assert_eq!(
+            std::str::from_utf8(&parks_csv)?,
+            format!(
+                "areas,country,id,name,name_history,operator_history,resort,status_history\r\n{},GB,{park_id},\"Park, \"\"North\"\"\nGate\",{},[],,{}\r\n",
+                json_cell("areas"),
+                json_cell("name_history"),
+                json_cell("status_history"),
+            ),
+        );
+
+        let path = format!("{LATEST_PREFIX}/revisions.csv");
+        assert!(manifest.files.iter().any(|file| {
+            file.path == path
+                && file.format == "csv"
+                && file.record_type.as_deref() == Some("revision")
+        }));
+        let revisions = disk.get(&path).await?;
+        let revisions = std::str::from_utf8(&revisions)?;
+        let (header, row) = revisions.split_once("\r\n").unwrap();
+        assert_eq!(
+            header,
+            "author,created_at,erased_at,erased_by,id,record,rejected_reason,state,superseded_fields,withdrawn"
+        );
+        assert!(row.starts_with("csv_trusted,"));
+        assert!(row.ends_with(",accepted,[],false\r\n"));
+        assert_eq!(revisions.lines().count(), 2);
+        assert!(!revisions.contains("@example.com"));
+        assert!(!revisions.contains(&trusted.public_id.to_string()));
+        for forbidden in ["contributor_id", "user_id", "password", "email", "changes", "ip_address"] {
+            assert!(!row.contains(&format!("\"\"{forbidden}\"\"")));
+        }
+
         Ok(())
     })
     .await
@@ -338,6 +438,7 @@ async fn failed_dump_run_leaves_previous_dump_in_place() -> laravel::Result<()> 
         let first_dump_id = first_dumps[0].id;
 
         let prev_parks = disk.get(&format!("{LATEST_PREFIX}/parks.jsonl")).await?;
+        let prev_parks_csv = disk.get(&format!("{LATEST_PREFIX}/parks.csv")).await?;
         let prev_revisions = disk
             .get(&format!("{LATEST_PREFIX}/revisions.jsonl"))
             .await?;
@@ -360,11 +461,16 @@ async fn failed_dump_run_leaves_previous_dump_in_place() -> laravel::Result<()> 
 
         // Confirm files were written under the new prefix before the failure occurred.
         assert!(disk.exists("runs/failing/parks.jsonl").await?);
+        assert!(disk.exists("runs/failing/parks.csv").await?);
 
         // Confirm every file in `latest/` and the manifest remain identical to the previous Dump.
         assert_eq!(
             disk.get(&format!("{LATEST_PREFIX}/parks.jsonl")).await?,
             prev_parks
+        );
+        assert_eq!(
+            disk.get(&format!("{LATEST_PREFIX}/parks.csv")).await?,
+            prev_parks_csv
         );
         assert_eq!(
             disk.get(&format!("{LATEST_PREFIX}/revisions.jsonl"))

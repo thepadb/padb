@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use laravel::db;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use schemars::JsonSchema;
+use schemars::generate::SchemaSettings;
+use schemars::{JsonSchema, Schema};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -47,6 +48,26 @@ pub enum ChangeRecord {
 }
 
 impl ChangeRecord {
+    pub(crate) fn schema(record_type: RecordType) -> Schema {
+        let generator = SchemaSettings::default().for_serialize().into_generator();
+        match record_type {
+            RecordType::Park => generator.into_root_schema_for::<ParkResource>(),
+            RecordType::Resort => generator.into_root_schema_for::<ResortDetailResource>(),
+            RecordType::Hotel => generator.into_root_schema_for::<HotelDetailResource>(),
+            RecordType::District => generator.into_root_schema_for::<DistrictDetailResource>(),
+            RecordType::Manufacturer => generator.into_root_schema_for::<ManufacturerResource>(),
+            RecordType::Ride => generator.into_root_schema_for::<RideResource>(),
+            RecordType::RideModel => generator.into_root_schema_for::<RideModelResource>(),
+            RecordType::Operator => generator.into_root_schema_for::<OperatorResource>(),
+            RecordType::Show => generator.into_root_schema_for::<ShowResource>(),
+            RecordType::MeetAndGreet => generator.into_root_schema_for::<MeetAndGreetResource>(),
+            RecordType::WalkThrough => generator.into_root_schema_for::<WalkThroughResource>(),
+            RecordType::Restaurant => generator.into_root_schema_for::<RestaurantResource>(),
+            RecordType::Shop => generator.into_root_schema_for::<ShopResource>(),
+            RecordType::Event => generator.into_root_schema_for::<EventResource>(),
+        }
+    }
+
     async fn load(record_type: RecordType, id: Uuid) -> laravel::Result<Option<Value>> {
         macro_rules! render {
             ($variant:ident, $record:expr) => {
