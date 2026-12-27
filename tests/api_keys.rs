@@ -417,21 +417,26 @@ async fn moderators_see_keys_on_the_profile_and_find_them_by_prefix(
     );
 
     let find = |query: String| format!("/moderation/api-keys?prefix={query}");
-    for query in [
-        prefix.to_owned(),
-        format!("%20{prefix}%E2%80%A6"),
-        key.clone(),
-    ] {
-        app.get(find(query))
-            .acting_as(&moderator)
-            .await
-            .assert_ok()
-            .assert_inertia()
-            .component("Moderation/ApiKeys")
-            .equals("matches.0.username", "Reader")
-            .equals("matches.0.key.id", id.clone())
-            .equals("matches.0.can_block", true);
+    for query in [format!("%20{prefix}%E2%80%A6"), key.clone()] {
+        let response = app.get(find(query)).acting_as(&moderator).await;
+        response.assert_redirect_to(find(prefix.to_owned()));
+        assert!(!response.text().contains(&key));
+        assert!(
+            !response
+                .header("Location")
+                .is_some_and(|to| to.contains(&key))
+        );
     }
+    app.get(find(prefix.to_owned()))
+        .acting_as(&moderator)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Moderation/ApiKeys")
+        .equals("prefix", prefix)
+        .equals("matches.0.username", "Reader")
+        .equals("matches.0.key.id", id.clone())
+        .equals("matches.0.can_block", true);
     for query in ["", "padb_", "padb_nothing"] {
         app.get(find(query.to_owned()))
             .acting_as(&moderator)

@@ -48,6 +48,14 @@ pub async fn api_keys(
     auth: Auth<User>,
     Query(search): Query<ApiKeySearch>,
 ) -> laravel::Result<Response> {
+    let reported = search.prefix.unwrap_or_default();
+    let prefix = ApiKey::prefix_of(&reported);
+    // A whole key is redirected away, so no page, its URL included, ever repeats it
+    if prefix != reported {
+        return Ok(
+            Redirect::to(url::route(api_keys, [("prefix", prefix.as_str())])?).into_response(),
+        );
+    }
     let Some(viewer) = auth.user().await? else {
         return Ok(Redirect::to(url::route(
             sign_in_page,
@@ -56,7 +64,6 @@ pub async fn api_keys(
         .into_response());
     };
     laravel::abort_unless(viewer.may_moderate(), 403)?;
-    let prefix = search.prefix.unwrap_or_default();
     let mut matches = Vec::new();
     for key in ApiKey::with_prefix(&prefix).await? {
         let Some(owner) = User::find(key.user_id).await? else {

@@ -87,9 +87,14 @@ impl ApiKey {
         Ok(Some(found.user_id))
     }
 
-    /// The keys, revoked ones included, whose prefix `reported` starts with, however it was copied.
-    pub async fn with_prefix(reported: &str) -> laravel::Result<Vec<Self>> {
-        let prefix: String = reported.trim().chars().take(Self::PREFIX_LENGTH).collect();
+    /// The prefix in `reported`, however it was copied, never more of the key than that.
+    pub fn prefix_of(reported: &str) -> String {
+        let start: String = reported.trim().chars().take(Self::PREFIX_LENGTH).collect();
+        start.trim_end().to_owned()
+    }
+
+    /// The keys, revoked ones included, with this prefix.
+    pub async fn with_prefix(prefix: &str) -> laravel::Result<Vec<Self>> {
         Ok(Self::query()
             .filter(Self::prefix.eq(prefix))
             .latest(Self::id)
