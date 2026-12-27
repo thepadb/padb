@@ -73,6 +73,22 @@ async fn get(app: &Application, path: &str) -> Value {
     serde_json::from_str(&response.text()).unwrap()
 }
 
+fn assert_tombstone(entry: &Value, id: &str, removed_at: &Value) {
+    assert!(entry["changed_at"].as_str().unwrap().ends_with('Z'));
+    assert!(entry["cursor"].as_str().is_some());
+    assert!(removed_at.as_str().unwrap().ends_with('Z'));
+    assert_eq!(
+        entry,
+        &json!({
+            "cursor": entry["cursor"],
+            "record_type": "park",
+            "record_id": id,
+            "changed_at": entry["changed_at"],
+            "removed_at": removed_at,
+        })
+    );
+}
+
 /// Reads the feed once it holds `count` entries. Other tests' open transactions, anywhere in the
 /// database server, hold new entries back until they end.
 async fn feed(app: &Application, query: &str, count: usize) -> Value {
@@ -204,6 +220,169 @@ async fn live_saves_and_accepts_add_entries_and_pending_saves_do_not() -> larave
             let entry = &all["changes"][index];
             assert_eq!(entry.get("record"), None);
             assert!(entry["removed_at"].as_str().unwrap().ends_with('Z'));
+        }
+        let removed = app.get(format!("/api/v1/parks/{live}")).await;
+        removed.assert_status(410);
+        assert_tombstone(&all["changes"][3], &live, &removed.json()["removed_at"]);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn rejecting_a_live_edit_publishes_the_reverted_park_but_rejecting_a_pending_edit_does_not()
+-> laravel::Result<()> {
+    app::testing::with_truncated_database(async |app| {
+        let author = app
+            .scope(async || user("author", Role::TrustedContributor).await)
+            .await?;
+        let newcomer = app
+            .scope(async || user("newcomer", Role::Contributor).await)
+            .await?;
+        let moderator = app
+            .scope(async || user("moderator", Role::Moderator).await)
+            .await?;
+        save(
+            app,
+            &author,
+            "/parks",
+            json!({"name": "Live Park", "country": "GB"}),
+        )
+        .await;
+        let park = latest(app, RecordType::Park).await?.record_id.to_string();
+        let change_country = format!("/parks/{park}/country");
+        app.post(&change_country)
+            .acting_as(&author)
+            .form([("country", "FR"), ("version", "0")])
+            .await
+            .assert_status(302);
+        let edit = latest(app, RecordType::Park).await?;
+        app.post(&change_country)
+            .acting_as(&newcomer)
+            .form([("country", "DE"), ("version", "1")])
+            .await
+            .assert_status(302);
+        let pending = latest(app, RecordType::Park).await?;
+        let before = feed(app, "", 2).await;
+        assert_eq!(before["changes"][1]["record"]["country"], "FR");
+        let cursor = before["next"].as_str().unwrap();
+        let query = format!("?after={cursor}");
+
+        app.post(format!("/revisions/{}/reject", pending.id))
+            .acting_as(&moderator)
+            .form([("reason", "Pending edit")])
+            .await
+            .assert_redirect_to("/review");
+        app.get(format!("/api/v1/changes{query}"))
+            .await
+            .assert_ok()
+            .assert_json_path("changes", json!([]))
+            .assert_json_path("next", cursor);
+
+        app.post(format!("/revisions/{}/reject", edit.id))
+            .acting_as(&moderator)
+            .form([("reason", "Wrong country")])
+            .await
+            .assert_redirect_to("/review?tab=recent");
+        let after = feed(app, &query, 1).await;
+        assert_eq!(ids(&after), [park.as_str()]);
+        let entry = &after["changes"][0];
+        assert_eq!(entry["record"]["country"], "GB");
+        assert_eq!(
+            entry["record"],
+            get(app, &format!("/api/v1/parks/{park}")).await
+        );
+        assert_eq!(entry.get("removed_at"), None);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn deleting_a_park_that_was_never_public_leaves_it_out_of_the_feed() -> laravel::Result<()> {
+    app::testing::with_truncated_database(async |app| {
+        let newcomer = app
+            .scope(async || user("newcomer", Role::Contributor).await)
+            .await?;
+        let admin = app.scope(async || user("admin", Role::Admin).await).await?;
+        save(
+            app,
+            &newcomer,
+            "/parks",
+            json!({"name": "Pending Park", "country": "GB"}),
+        )
+        .await;
+        let pending = latest(app, RecordType::Park).await?.record_id;
+        app.command(&format!("delete-park {pending} --as admin"))
+            .await
+            .assert_successful();
+        app.get(format!("/api/v1/parks/{pending}"))
+            .await
+            .assert_not_found();
+
+        save(
+            app,
+            &admin,
+            "/parks",
+            json!({"name": "Live Park", "country": "GB"}),
+        )
+        .await;
+        let live = latest(app, RecordType::Park).await?.record_id.to_string();
+        assert_eq!(ids(&feed(app, "", 1).await), [live.as_str()]);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn removal_and_a_later_delete_each_publish_only_a_tombstone() -> laravel::Result<()> {
+    app::testing::with_truncated_database(async |app| {
+        let author = app
+            .scope(async || user("author", Role::TrustedContributor).await)
+            .await?;
+        let moderator = app
+            .scope(async || user("moderator", Role::Moderator).await)
+            .await?;
+        app.scope(async || user("admin", Role::Admin).await).await?;
+        save(
+            app,
+            &author,
+            "/parks",
+            json!({"name": "Erased Park", "country": "GB"}),
+        )
+        .await;
+        let creation = latest(app, RecordType::Park).await?;
+        let park = creation.record_id.to_string();
+        let live = feed(app, "", 1).await;
+        let cursor = live["next"].as_str().unwrap();
+        let reject = format!("/revisions/{}/reject", creation.id);
+        app.post(&reject)
+            .acting_as(&author)
+            .form([("reason", "Duplicate")])
+            .await
+            .assert_status(403);
+        app.post(&reject)
+            .acting_as(&moderator)
+            .form([("reason", "Duplicate")])
+            .await
+            .assert_redirect_to("/review?tab=recent");
+        let removed = app.get(format!("/api/v1/parks/{park}")).await;
+        removed.assert_status(410);
+        let removed_at = &removed.json()["removed_at"];
+        let removal = feed(app, &format!("?after={cursor}"), 1).await;
+        assert_tombstone(&removal["changes"][0], &park, removed_at);
+        let cursor = removal["next"].as_str().unwrap();
+
+        for _ in 0..2 {
+            app.command(&format!("delete-park {park} --as admin --reason Copyright"))
+                .await
+                .assert_successful();
+        }
+        let deletion = feed(app, &format!("?after={cursor}"), 1).await;
+        assert_tombstone(&deletion["changes"][0], &park, removed_at);
+        let all = feed(app, "", 3).await;
+        for entry in all["changes"].as_array().unwrap() {
+            assert_tombstone(entry, &park, removed_at);
         }
         Ok(())
     })
