@@ -170,6 +170,81 @@ test('a Moderator bans from a profile, after confirming, refusing the next save,
     await target.page.context().close();
 });
 
+test('a Moderator finds a reported API key by its prefix, blocks it after confirming, and unblocks it', async ({
+    page,
+    browser,
+}) => {
+    const owner = await signedIn(browser);
+    await owner.page.goto('/settings/api-keys');
+    await owner.page.getByLabel('Name', { exact: true }).fill('Queue times app');
+    await owner.page.getByRole('button', { name: 'Create key' }).click();
+    const key = await owner.page.getByRole('textbox', { name: 'Your new API key' }).inputValue();
+    const prefix = key.slice(0, 12);
+    const status = async () =>
+        (await owner.page.request.get('/api/v1/health', { headers: { Authorization: `Bearer ${key}` } })).status();
+
+    await onboard(page, { role: 'moderator' });
+    await openProfile(page, owner.username);
+    const keys = moderation(page).getByRole('list', { name: `${owner.username}’s API keys` });
+    await expect(keys).toContainText(`${prefix}…`);
+    const block = page.getByRole('button', { name: `Block Queue times app (${prefix})`, exact: true });
+    const unblock = page.getByRole('button', { name: `Unblock Queue times app (${prefix})`, exact: true });
+    await expect(block).toBeVisible();
+    await expectAccessible(page);
+
+    await moderation(page).getByRole('link', { name: 'Find an API key by its prefix' }).click();
+    await expect(page).toHaveURL('/moderation/api-keys');
+    await expectShell(page);
+    await expectAccessible(page);
+    const field = page.getByLabel('Key prefix');
+    await field.fill('padb_nothing');
+    await page.getByRole('button', { name: 'Find key' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'No API key' })).toHaveText(
+        'No API key has the prefix padb_nothing.',
+    );
+    await field.fill(`  ${key}`);
+    await expect(field).toHaveValue(prefix);
+    await field.press('Enter');
+    const matches = page.getByRole('list', { name: 'Matching API keys' });
+    await expect(matches.getByRole('link', { name: owner.username })).toBeVisible();
+
+    const dialog = page.getByRole('alertdialog', { name: 'Block Queue times app?' });
+    await block.click();
+    await expect(dialog).toContainText('Every request to the public API with this key is refused');
+    await expectAccessible(page);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(block).toBeFocused();
+    expect(await status()).toBe(200);
+
+    await block.click();
+    await dialog.getByRole('button', { name: 'Block key' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(unblock).toBeFocused();
+    await expect(page.getByText('Queue times app is blocked. Requests with it are now refused.')).toBeVisible();
+    await expect(matches).toContainText('Blocked');
+    await expectAccessible(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    expect(await status()).toBe(401);
+
+    await owner.page.reload();
+    await expect(owner.page.getByRole('list', { name: 'Your API keys' })).toContainText(
+        'Blocked. Requests with this key are refused.',
+    );
+    await expectAccessible(owner.page);
+
+    await openProfile(page, owner.username);
+    await unblock.click();
+    await expect(block).toBeFocused();
+    await expect(page.getByText('Queue times app is no longer blocked.')).toBeVisible();
+    await expect(keys).not.toContainText('Blocked');
+    expect(await status()).toBe(200);
+    await owner.page.context().close();
+});
+
 test('a reader and a plain Contributor see no moderation and no controls', async ({ page, browser }) => {
     const target = await someone(browser, { inReview: true });
     moderate(['ban', target]);

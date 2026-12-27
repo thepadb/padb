@@ -8,12 +8,24 @@ export type AcceptTermsProps = {
   termsVersion: string
 }
 
+export type ApiKeyMatch = {
+  username: string
+  can_block: boolean
+  key: ModeratedApiKey
+}
+
+export type ApiKeySearchProps = {
+  prefix: string
+  matches: ApiKeyMatch[]
+}
+
 export type ApiKeyView = {
   id: string
   name: string
   prefix: string
   createdAt: string
   lastUsedAt: string | null
+  blocked: boolean
 }
 
 export type ApiKeysProps = {
@@ -416,6 +428,16 @@ export type MeetAndGreetSummaryResource = {
 /** The kinds placed at a Park. */
 export type MemberKind = 'ride' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop'
 
+export type ModeratedApiKey = {
+  id: string
+  name: string
+  prefix: string
+  created_at: string
+  last_used_at: string | null
+  blocked: boolean
+  revoked: boolean
+}
+
 /** What only a Moderator or Admin sees of an account on its profile, and what they may do to it. See ADR 0013 */
 export type ModerationResource = {
   banned_at: string | null
@@ -426,6 +448,8 @@ export type ModerationResource = {
   role_options: Role[]
   in_review: boolean
   can_change_standing: boolean
+  /** Their unrevoked keys, which whoever may ban them may also block */
+  api_keys: ModeratedApiKey[]
 }
 
 /** One entry in a record's Name History. See ADR 0018. */

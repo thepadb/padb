@@ -511,6 +511,15 @@ fn onboarded_routes(route: &mut Router) {
     route.get("/ride-models/{ride_model}", ride_models::show);
     route.get("/contributors/{username}", contributors::show);
     route.post("/contributors/{username}/ban", moderation::ban);
+    route.post(
+        "/contributors/{username}/api-keys/{api_key}/block",
+        moderation::block_api_key,
+    );
+    route.post(
+        "/contributors/{username}/api-keys/{api_key}/unblock",
+        moderation::unblock_api_key,
+    );
+    route.get("/moderation/api-keys", moderation::api_keys);
     route.post("/contributors/{username}/unban", moderation::unban);
     route.post("/contributors/{username}/role", moderation::change_role);
     route.post("/contributors/{username}/promote", moderation::promote);

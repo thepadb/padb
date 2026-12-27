@@ -22,6 +22,7 @@ test('sits inside the shell and shows each component', async ({ page }) => {
         'Button',
         'Terms dialog',
         'Ban',
+        'API key blocks',
         'Role',
         'Review standing',
         'Avatar and Dropdown Menu',
@@ -58,6 +59,20 @@ test('Ban asks first in an alert dialog, then shows the ban and Unban', async ({
     await example(page, 'Ban').getByRole('button', { name: 'Unban sample_vandal' }).click();
     await expect(example(page, 'Ban')).toContainText('Not banned.');
     await expect(ban).toBeVisible();
+});
+
+test('Block asks first about an API key, then marks it Blocked and offers Unblock', async ({ page }) => {
+    await goHydrated(page);
+    const keys = example(page, 'API key blocks');
+    const block = keys.getByRole('button', { name: 'Block Sample app (padb_Sample1)', exact: true });
+    await block.click();
+    const dialog = page.getByRole('alertdialog', { name: 'Block Sample app?' });
+    await dialog.getByRole('button', { name: 'Block key' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(keys.getByRole('listitem')).toContainText('Blocked');
+    await keys.getByRole('button', { name: 'Unblock Sample app (padb_Sample1)' }).click();
+    await expect(block).toBeFocused();
+    await expect(keys.getByRole('status')).toHaveText('Sample app is no longer blocked.');
 });
 
 test('Role raises at once, but asks first in an alert dialog before lowering, focus back on the select', async ({

@@ -1,6 +1,6 @@
-use app::models::{ApiKey, User};
+use app::models::{ApiKey, Role, User};
 use laravel::hash::Password;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::str;
 use laravel::testing::prelude::*;
 use sha2::{Digest, Sha256};
@@ -250,5 +250,220 @@ async fn deleting_an_account_deletes_its_keys(app: Application) -> laravel::Resu
         .assert_redirect_to("/");
     assert!(keys_of(&user).await?.is_empty());
     assert!(ApiKey::issue(user.id, "Late").await.is_err());
+    Ok(())
+}
+
+async fn with_role(username: &str, role: Role) -> laravel::Result<User> {
+    let mut user = contributor(&format!("{username}@example.com"), username).await?;
+    update!(user { role: role }).await?;
+    Ok(user)
+}
+
+async fn set_blocked(app: &Application, actor: &User, owner: &str, id: &str, action: &str) -> u16 {
+    app.post(format!("/contributors/{owner}/api-keys/{id}/{action}"))
+        .acting_as(actor)
+        .await
+        .status()
+        .as_u16()
+}
+
+async fn api_status(app: &Application, key: &str) -> u16 {
+    app.get("/api/v1/health")
+        .header("Authorization", format!("Bearer {key}"))
+        .await
+        .status()
+        .as_u16()
+}
+
+#[laravel::test]
+async fn moderators_and_admins_block_and_unblock_a_key_leaving_the_others_working(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = contributor("reader@example.com", "Reader").await?;
+    let bad = create_key(&app, &owner, "Bad").await;
+    let good = create_key(&app, &owner, "Good").await;
+    let id = keys_of(&owner).await?.pop().unwrap().id.to_string();
+
+    for (username, role) in [("Mod", Role::Moderator), ("Boss", Role::Admin)] {
+        let actor = with_role(username, role).await?;
+        assert_eq!(set_blocked(&app, &actor, "Reader", &id, "block").await, 302);
+        app.get("/api/v1/health")
+            .header("Authorization", format!("Bearer {bad}"))
+            .await
+            .assert_status(401)
+            .assert_header("WWW-Authenticate", "Bearer");
+        assert_eq!(api_status(&app, &good).await, 200);
+        let blocked = keys_of(&owner).await?.pop().unwrap();
+        assert!(blocked.blocked_at.is_some() && blocked.revoked_at.is_none());
+        app.get(PAGE)
+            .acting_as(&owner)
+            .await
+            .assert_inertia()
+            .equals("keys.0.blocked", false)
+            .equals("keys.1.blocked", true);
+
+        assert_eq!(set_blocked(&app, &actor, "reader", &id, "block").await, 302);
+        assert_eq!(
+            keys_of(&owner).await?.pop().unwrap().blocked_at,
+            blocked.blocked_at
+        );
+
+        assert_eq!(
+            set_blocked(&app, &actor, "Reader", &id, "unblock").await,
+            302
+        );
+        assert_eq!(api_status(&app, &bad).await, 200);
+        app.get(PAGE)
+            .acting_as(&owner)
+            .await
+            .assert_inertia()
+            .equals("keys.1.blocked", false);
+    }
+    assert!(User::find(owner.id).await?.unwrap().banned_at.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_whoever_may_ban_the_owner_blocks_or_unblocks(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = contributor("reader@example.com", "Reader").await?;
+    let trusted = with_role("Trusted", Role::TrustedContributor).await?;
+    let moderator = with_role("Mod", Role::Moderator).await?;
+    let admin = with_role("Boss", Role::Admin).await?;
+    create_key(&app, &owner, "Theirs").await;
+    create_key(&app, &moderator, "Mods").await;
+    let theirs = keys_of(&owner).await?.remove(0).id.to_string();
+    let mods = keys_of(&moderator).await?.remove(0).id.to_string();
+
+    for action in ["block", "unblock"] {
+        for actor in [&owner, &trusted] {
+            assert_eq!(
+                set_blocked(&app, actor, "Reader", &theirs, action).await,
+                403
+            );
+        }
+        // Not their own, as with a ban
+        assert_eq!(
+            set_blocked(&app, &moderator, "Mod", &mods, action).await,
+            403
+        );
+        app.post(format!("/contributors/Reader/api-keys/{theirs}/{action}"))
+            .json(serde_json::json!({}))
+            .await
+            .assert_status(401);
+    }
+    assert!(keys_of(&owner).await?.remove(0).blocked_at.is_none());
+    assert_eq!(set_blocked(&app, &admin, "Mod", &mods, "block").await, 302);
+    assert_eq!(
+        set_blocked(&app, &moderator, "Mod", &mods, "unblock").await,
+        403
+    );
+    assert!(keys_of(&moderator).await?.remove(0).blocked_at.is_some());
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_named_contributors_unrevoked_key_can_be_blocked(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = contributor("reader@example.com", "Reader").await?;
+    contributor("other@example.com", "Other").await?;
+    let moderator = with_role("Mod", Role::Moderator).await?;
+    create_key(&app, &owner, "Mine").await;
+    let id = keys_of(&owner).await?.remove(0).id.to_string();
+
+    for (username, id) in [
+        ("Other", id.as_str()),
+        ("Nobody", id.as_str()),
+        ("Reader", "not-a-key"),
+    ] {
+        assert_eq!(
+            set_blocked(&app, &moderator, username, id, "block").await,
+            404
+        );
+    }
+    app.delete(format!("{PAGE}/{id}")).acting_as(&owner).await;
+    assert_eq!(
+        set_blocked(&app, &moderator, "Reader", &id, "block").await,
+        404
+    );
+    assert!(keys_of(&owner).await?.remove(0).blocked_at.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn moderators_see_keys_on_the_profile_and_find_them_by_prefix(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = contributor("reader@example.com", "Reader").await?;
+    let moderator = with_role("Mod", Role::Moderator).await?;
+    let key = create_key(&app, &owner, "Reported").await;
+    let prefix = &key[..12];
+    let id = keys_of(&owner).await?.remove(0).id.to_string();
+
+    let profile = app.get("/contributors/Reader").acting_as(&moderator).await;
+    profile
+        .assert_inertia()
+        .equals("moderation.api_keys.0.prefix", prefix)
+        .equals("moderation.api_keys.0.blocked", false);
+    assert!(!profile.text().contains(&key));
+    assert!(
+        !app.get("/contributors/Reader")
+            .acting_as(&owner)
+            .await
+            .text()
+            .contains(prefix)
+    );
+
+    let find = |query: String| format!("/moderation/api-keys?prefix={query}");
+    for query in [
+        prefix.to_owned(),
+        format!("%20{prefix}%E2%80%A6"),
+        key.clone(),
+    ] {
+        app.get(find(query))
+            .acting_as(&moderator)
+            .await
+            .assert_ok()
+            .assert_inertia()
+            .component("Moderation/ApiKeys")
+            .equals("matches.0.username", "Reader")
+            .equals("matches.0.key.id", id.clone())
+            .equals("matches.0.can_block", true);
+    }
+    for query in ["", "padb_", "padb_nothing"] {
+        app.get(find(query.to_owned()))
+            .acting_as(&moderator)
+            .await
+            .assert_inertia()
+            .equals("matches", serde_json::json!([]));
+    }
+
+    app.delete(format!("{PAGE}/{id}")).acting_as(&owner).await;
+    app.get(find(prefix.to_owned()))
+        .acting_as(&moderator)
+        .await
+        .assert_inertia()
+        .equals("matches.0.key.revoked", true)
+        .equals("matches.0.can_block", false);
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_moderators_and_admins_can_search_keys(app: Application) -> laravel::Result<()> {
+    let search = "/moderation/api-keys?prefix=padb_nothing";
+    app.get(search)
+        .await
+        .assert_redirect_to("/sign-in?redirect=%2Fmoderation%2Fapi-keys");
+    for (username, role, status) in [
+        ("Plain", Role::Contributor, 403),
+        ("Trusted", Role::TrustedContributor, 403),
+        ("Mod", Role::Moderator, 200),
+        ("Boss", Role::Admin, 200),
+    ] {
+        let user = with_role(username, role).await?;
+        app.get(search).acting_as(&user).await.assert_status(status);
+    }
     Ok(())
 }

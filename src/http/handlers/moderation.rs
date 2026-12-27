@@ -1,15 +1,92 @@
-use laravel::auth::Authenticated;
+use laravel::auth::{Auth, Authenticated};
+use laravel::inertia::Page;
 use laravel::prelude::*;
 use laravel::routing::Params;
+use laravel::str::Uuid;
+use laravel::url;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
+use super::accounts::sign_in_page;
 use super::contributors::ContributorPath;
+use crate::http::resources::ModeratedApiKey;
 use crate::models::moderation::{Moderated, ModerationAction, Moderator, moderate};
-use crate::models::{Role, User};
+use crate::models::{ApiKey, Role, User};
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct RoleChange {
     role: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ContributorApiKeyPath {
+    username: String,
+    api_key: String,
+}
+
+#[laravel::query]
+pub struct ApiKeySearch {
+    prefix: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema, typegen::Page)]
+#[page("Moderation/ApiKeys")]
+pub struct ApiKeySearchProps {
+    prefix: String,
+    matches: Vec<ApiKeyMatch>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ApiKeyMatch {
+    username: String,
+    can_block: bool,
+    key: ModeratedApiKey,
+}
+
+pub async fn api_keys(
+    auth: Auth<User>,
+    Query(search): Query<ApiKeySearch>,
+) -> laravel::Result<Response> {
+    let Some(viewer) = auth.user().await? else {
+        return Ok(Redirect::to(url::route(
+            sign_in_page,
+            [("redirect", "/moderation/api-keys")],
+        )?)
+        .into_response());
+    };
+    laravel::abort_unless(viewer.may_moderate(), 403)?;
+    let prefix = search.prefix.unwrap_or_default();
+    let mut matches = Vec::new();
+    for key in ApiKey::with_prefix(&prefix).await? {
+        let Some(owner) = User::find(key.user_id).await? else {
+            continue;
+        };
+        let can_block = key.revoked_at.is_none() && viewer.may_ban(&owner);
+        matches.push(ApiKeyMatch {
+            username: owner.username.unwrap_or_default(),
+            can_block,
+            key: key.into(),
+        });
+    }
+    let page: Page = typegen::render(ApiKeySearchProps { prefix, matches });
+    Ok(page.into_response())
+}
+
+pub async fn block_api_key(
+    Authenticated(user): Authenticated<User>,
+    Params(path): Params<ContributorApiKeyPath>,
+) -> laravel::Result<Redirect> {
+    let key = Uuid::parse_str(&path.api_key).map_err(|_| laravel::abort(404))?;
+    act(&user, &path.username, ModerationAction::BlockApiKey(key)).await
+}
+
+pub async fn unblock_api_key(
+    Authenticated(user): Authenticated<User>,
+    Params(path): Params<ContributorApiKeyPath>,
+) -> laravel::Result<Redirect> {
+    let key = Uuid::parse_str(&path.api_key).map_err(|_| laravel::abort(404))?;
+    act(&user, &path.username, ModerationAction::UnblockApiKey(key)).await
 }
 
 async fn act(user: &User, username: &str, action: ModerationAction) -> laravel::Result<Redirect> {

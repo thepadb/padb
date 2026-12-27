@@ -17,6 +17,7 @@ pub struct ApiKey {
     pub created_at: Timestamp,
     pub last_used_at: Option<Timestamp>,
     pub revoked_at: Option<Timestamp>,
+    pub blocked_at: Option<Timestamp>,
 }
 
 impl ApiKey {
@@ -61,6 +62,7 @@ impl ApiKey {
         let Some(found) = Self::query()
             .filter(Self::hash.eq(digest(key)))
             .filter(Self::revoked_at.is_null())
+            .filter(Self::blocked_at.is_null())
             .first()
             .await?
         else {
@@ -83,6 +85,41 @@ impl ApiKey {
                 .await?;
         }
         Ok(Some(found.user_id))
+    }
+
+    /// The keys, revoked ones included, whose prefix `reported` starts with, however it was copied.
+    pub async fn with_prefix(reported: &str) -> laravel::Result<Vec<Self>> {
+        let prefix: String = reported.trim().chars().take(Self::PREFIX_LENGTH).collect();
+        Ok(Self::query()
+            .filter(Self::prefix.eq(prefix))
+            .latest(Self::id)
+            .get()
+            .await?
+            .into_iter()
+            .collect())
+    }
+
+    /// Blocks or unblocks `owner`'s unrevoked key, saying whether that changed it, or `None` if they have no such key.
+    pub async fn set_blocked(id: Uuid, owner: i64, blocked: bool) -> laravel::Result<Option<bool>> {
+        let Some(key) = Self::query()
+            .filter(Self::id.eq(id))
+            .filter(Self::user_id.eq(owner))
+            .filter(Self::revoked_at.is_null())
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(None);
+        };
+        if key.blocked_at.is_some() == blocked {
+            return Ok(Some(false));
+        }
+        Self::query()
+            .filter(Self::id.eq(id))
+            .update()
+            .blocked_at(blocked.then(laravel::now))
+            .await?;
+        Ok(Some(true))
     }
 }
 
