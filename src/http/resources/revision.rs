@@ -156,6 +156,43 @@ pub async fn list_revisions(
         .last()
         .filter(|_| has_more)
         .map(|row| row.id.to_string());
+    let revisions = rows_to_resources(rows, mine).await?;
+    Ok(RevisionPage { revisions, next })
+}
+
+/// Loads every public Revision in ID order for public data Dumps. See ADR 0011 and ADR 0012.
+pub async fn dump_revisions() -> laravel::Result<Vec<RevisionResource>> {
+    let rows: Vec<RevisionRow> = db::table("public_revisions as r")
+        .select([
+            "r.id",
+            "r.record_type",
+            "r.record_id",
+            "r.author",
+            "r.created_at",
+            "r.state",
+            "r.withdrawn",
+            "r.rejected_reason",
+            "r.superseded_fields",
+            "r.erased_at",
+            "r.erased_by",
+            "r.former_name",
+        ])
+        .filter(db::exists(
+            db::table("public_revisions as creation")
+                .filter(col("creation.record_type").eq(col("r.record_type")))
+                .filter(col("creation.record_id").eq(col("r.record_id")))
+                .filter(col("creation.was_accepted").eq(true)),
+        ))
+        .order_by(col("r.id"))
+        .get()
+        .await?;
+    rows_to_resources(rows, false).await
+}
+
+async fn rows_to_resources(
+    rows: Vec<RevisionRow>,
+    mine: bool,
+) -> laravel::Result<Vec<RevisionResource>> {
     let names =
         RecordType::current_names(rows.iter().map(|row| (row.record_type, row.record_id))).await?;
     let mut proposed_names = HashMap::new();
@@ -175,7 +212,7 @@ pub async fn list_revisions(
             }
         }
     }
-    let revisions = rows
+    Ok(rows
         .into_iter()
         .map(|row| {
             let erased = row.erased_at.is_some();
@@ -218,8 +255,7 @@ pub async fn list_revisions(
                 erased_by: row.erased_by,
             }
         })
-        .collect();
-    Ok(RevisionPage { revisions, next })
+        .collect())
 }
 
 // See ADR 0012.

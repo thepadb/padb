@@ -680,6 +680,36 @@ async fn every_record_type_the_changes_table_allows_is_rendered() -> laravel::Re
         }
         assert_eq!(rendered, allowed);
         assert_no_private_fields(&page);
+
+        let disk = app
+            .scope(async || laravel::storage::fake(app::dump::DUMP_DISK))
+            .await?;
+        let dump = app.scope(app::dump::build_and_publish).await?;
+        let mut dump_rendered = BTreeSet::new();
+        for file in &dump.files.0 {
+            let Some(record_type) = file.record_type.as_deref() else {
+                continue;
+            };
+            if record_type == "revision" {
+                continue;
+            }
+            let content = disk.get(&file.path).await?;
+            let text = std::str::from_utf8(&content)?;
+            for line in text.lines().filter(|line| !line.is_empty()) {
+                let value: Value = serde_json::from_str(line)?;
+                assert_no_private_fields(&value);
+                let id = value["id"].as_str().unwrap();
+                let detail = records
+                    .iter()
+                    .find(|(rec_id, _)| rec_id.to_string() == id)
+                    .map(|(_, detail)| detail.as_str())
+                    .unwrap_or_else(|| panic!("unexpected record {id} in {}", file.path));
+                assert_eq!(value, get(app, detail).await, "dump {detail}");
+                dump_rendered.insert(record_type.to_owned());
+            }
+        }
+        let allowed_owned: BTreeSet<String> = allowed.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(dump_rendered, allowed_owned);
         Ok(())
     })
     .await

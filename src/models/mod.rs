@@ -2,6 +2,7 @@ mod api_key;
 mod coaster;
 mod country;
 pub(crate) mod district;
+mod dump;
 pub(crate) mod event;
 pub(crate) mod hotel;
 pub(crate) mod manufacturer;
@@ -28,6 +29,7 @@ pub use api_key::ApiKey;
 pub use coaster::{CoasterStats, RideCoaster, RideModelCoaster};
 pub use country::{Country, is_alpha_2};
 pub use district::{District, DistrictNameHistory, DistrictStatusHistory};
+pub use dump::{Dump, DumpFile};
 pub use event::{
     Event, EventName, EventSave, EventSaveResult, Occurrence, OccurrenceEntry, OccurrenceSave,
     Season,

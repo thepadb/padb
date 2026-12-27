@@ -482,6 +482,7 @@ async fn check_role(app: Application) -> laravel::Result<()> {
                 "event_names",
                 "occurrences",
                 "occurrence_members",
+                "dumps",
             ] {
                 db::table(table).exists().await?;
             }

@@ -13,7 +13,7 @@ FROM rust:1.100-slim-trixie AS server
 WORKDIR /app
 ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock DATA_LICENSE ./
 COPY src src
 COPY database database
 RUN cargo build --release --locked
