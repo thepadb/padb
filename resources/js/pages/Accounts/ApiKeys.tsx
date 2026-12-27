@@ -147,7 +147,7 @@ export default function ApiKeys({ keys }: ApiKeysProps) {
                             return (
                                 <li key={id} className="flex items-center justify-between gap-4 py-2">
                                     <div className="min-w-0">
-                                        <p className="truncate text-sm font-medium">{name}</p>
+                                        <p className="break-words text-sm font-medium">{name}</p>
                                         <p className={quietNote}>
                                             <code>{prefix}…</code>
                                         </p>
