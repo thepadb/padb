@@ -10,9 +10,9 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, browse, contributors, destinations, dev_components, districts, home,
-    hotels, manufacturers, moderation, not_found, onboarding, operators, parks, passkeys, resorts,
-    review, ride_models, rides, settings, shows, web_reads,
+    accounts, api::health, api_keys, browse, contributors, destinations, dev_components, districts,
+    home, hotels, manufacturers, moderation, not_found, onboarding, operators, parks, passkeys,
+    resorts, review, ride_models, rides, settings, shows, web_reads,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -523,6 +523,9 @@ fn onboarded_routes(route: &mut Router) {
     route.post("/reset-password", accounts::reset_password);
     route.get("/settings", settings::show);
     route.get("/settings/revisions", settings::revisions);
+    route.get("/settings/api-keys", api_keys::show);
+    route.post("/settings/api-keys", api_keys::store);
+    route.delete("/settings/api-keys/{api_key}", api_keys::revoke);
     route.get("/review", review::show);
     route.post("/revisions/{revision}/accept", review::accept);
     route.post("/revisions/{revision}/reject", review::reject);

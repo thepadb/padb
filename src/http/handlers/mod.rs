@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod api;
+pub mod api_keys;
 pub mod browse;
 pub mod contributors;
 pub mod destinations;

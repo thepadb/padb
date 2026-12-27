@@ -14,7 +14,7 @@ use serde::Serialize;
 use super::accounts::{sign_in_page, signed_in_recently};
 use crate::http::resources::{DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions};
 use crate::models::moderation::BANNED;
-use crate::models::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, RecordType, User};
+use crate::models::{ApiKey, CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, RecordType, User};
 
 const DELETED_USERNAME_UUID_SUFFIX_START: usize = 24;
 
@@ -147,6 +147,10 @@ pub async fn delete_account(
         laravel::abort_unless(changed == 1, 403)?;
         laravel_passkey::Passkey::query()
             .filter(laravel_passkey::Passkey::user_id.eq(user.id))
+            .delete()
+            .await?;
+        ApiKey::query()
+            .filter(ApiKey::user_id.eq(user.id))
             .delete()
             .await?;
         let sessions = &laravel::config().session;
