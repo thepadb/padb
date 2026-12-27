@@ -72,6 +72,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     assert_eq!(
         operations,
         vec![
+            "GET /changes",
             "GET /contributors/{username}",
             "GET /contributors/{username}/revisions",
             "GET /countries",
@@ -123,6 +124,18 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
     );
 
     // Check `limit` parameter constraints on GET /parks
+    let changes = &doc["paths"]["/changes"]["get"];
+    let params = changes["parameters"]
+        .as_array()
+        .expect("list changes parameters");
+    for name in ["after", "limit"] {
+        assert!(params.iter().any(|param| param["name"] == name), "{name}");
+    }
+    assert_eq!(
+        changes["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "#/components/schemas/ChangePageResource"
+    );
+
     let params = doc["paths"]["/parks"]["get"]["parameters"]
         .as_array()
         .expect("list parks parameters");

@@ -239,6 +239,6 @@ pub async fn record_removed_at(
         .map(revision_time))
 }
 
-fn revision_time(at: Timestamp) -> String {
+pub(super) fn revision_time(at: Timestamp) -> String {
     at.format("%Y-%m-%dT%H:%M:%SZ")
 }

@@ -62,6 +62,8 @@ pub struct Change {
     pub id: i64,
     pub record_type: RecordType,
     pub record_id: Uuid,
+    // The database fills `transaction_id`, which no model type can read.
+    pub changed_at: Timestamp,
 }
 
 #[model]
@@ -179,10 +181,11 @@ impl RecordType {
         self.handler().remove(id).await
     }
 
-    pub(super) async fn record_change(self, id: Uuid) -> laravel::Result<()> {
+    pub(crate) async fn record_change(self, id: Uuid) -> laravel::Result<()> {
         laravel::model::create!(Change {
             record_type: self,
-            record_id: id
+            record_id: id,
+            changed_at: laravel::now()
         })
         .await?;
         Ok(())
