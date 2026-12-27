@@ -1,5 +1,6 @@
 use laravel::db;
 use laravel::model::{create, model};
+use laravel::prelude::*;
 use laravel::str::{self, Uuid};
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
@@ -47,11 +48,44 @@ impl ApiKey {
                 user_id: user_id,
                 name: name,
                 prefix: &key[..Self::PREFIX_LENGTH],
-                hash: hex::encode(Sha256::digest(key.as_bytes())),
+                hash: digest(&key),
             })
             .await?;
             Ok(Some(key))
         })
         .await
     }
+
+    /// The Contributor who owns `key`, noting that it was used, or `None` if it doesn't work.
+    pub async fn authenticate(key: &str) -> laravel::Result<Option<i64>> {
+        let Some(found) = Self::query()
+            .filter(Self::hash.eq(digest(key)))
+            .filter(Self::revoked_at.is_null())
+            .first()
+            .await?
+        else {
+            return Ok(None);
+        };
+        let allowed = User::query()
+            .filter(User::id.eq(found.user_id))
+            .filter(User::banned_at.is_null())
+            .exists()
+            .await?;
+        if !allowed {
+            return Ok(None);
+        }
+        let stale = Timestamp::from(laravel::now() - 1.minutes());
+        if found.last_used_at.is_none_or(|used| used <= stale) {
+            Self::query()
+                .filter(Self::id.eq(found.id))
+                .update()
+                .last_used_at(laravel::now())
+                .await?;
+        }
+        Ok(Some(found.user_id))
+    }
+}
+
+fn digest(key: &str) -> String {
+    hex::encode(Sha256::digest(key.as_bytes()))
 }
