@@ -7,6 +7,7 @@ use serde::Serialize;
 use super::simple_placed::OwnedBusinesses;
 use super::{NameHistoryEntryResource, StatusHistoryEntryResource};
 use crate::models::hotel::{Hotel, HotelDetails};
+use crate::models::placed::{Owner, OwnerKind};
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct HotelResource {
@@ -80,6 +81,24 @@ pub async fn list_hotels(
         .map(|hotel| hotel.id.to_string());
     let hotels = load_hotel_resources(rows).await?;
     Ok(HotelPageResource { hotels, next })
+}
+
+pub async fn find_hotel(id: Uuid) -> laravel::Result<Option<HotelDetailResource>> {
+    let hotel = match Hotel::find(id).await? {
+        Some(hotel) => load_hotel(hotel).await?,
+        None => None,
+    };
+    let Some(hotel) = hotel else {
+        return Ok(None);
+    };
+    Ok(Some(HotelDetailResource {
+        hotel,
+        businesses: OwnedBusinesses::load(Owner {
+            kind: OwnerKind::Hotel,
+            id,
+        })
+        .await?,
+    }))
 }
 
 pub(crate) async fn load_hotel(hotel: Hotel) -> laravel::Result<Option<HotelResource>> {

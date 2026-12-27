@@ -7,6 +7,7 @@ use serde::Serialize;
 use super::simple_placed::OwnedBusinesses;
 use super::{NameHistoryEntryResource, StatusHistoryEntryResource};
 use crate::models::district::{District, DistrictDetails};
+use crate::models::placed::{Owner, OwnerKind};
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct DistrictResource {
@@ -80,6 +81,24 @@ pub async fn list_districts(
         .map(|district| district.id.to_string());
     let districts = load_district_resources(rows).await?;
     Ok(DistrictPageResource { districts, next })
+}
+
+pub async fn find_district(id: Uuid) -> laravel::Result<Option<DistrictDetailResource>> {
+    let district = match District::find(id).await? {
+        Some(district) => load_district(district).await?,
+        None => None,
+    };
+    let Some(district) = district else {
+        return Ok(None);
+    };
+    Ok(Some(DistrictDetailResource {
+        district,
+        businesses: OwnedBusinesses::load(Owner {
+            kind: OwnerKind::District,
+            id,
+        })
+        .await?,
+    }))
 }
 
 pub(crate) async fn load_district(district: District) -> laravel::Result<Option<DistrictResource>> {
