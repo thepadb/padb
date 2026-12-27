@@ -3,6 +3,7 @@ pub mod api;
 pub mod api_keys;
 pub mod browse;
 pub mod contributors;
+pub mod data;
 pub mod destinations;
 pub mod dev_components;
 pub mod districts;
