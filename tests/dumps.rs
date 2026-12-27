@@ -1,6 +1,8 @@
 #![recursion_limit = "256"]
 
 use std::collections::HashSet;
+use std::fmt::Write;
+use std::process::Stdio;
 use std::time::Duration;
 
 use app::dump::{
@@ -11,6 +13,7 @@ use app::models::{
     Area, CURRENT_TERMS_VERSION, Country, Dump, Park, ParkSave, ParkSaveResult, RecordType,
     Revision, Role, User,
 };
+use laravel::config::database::Source;
 use laravel::db;
 use laravel::hash::Password;
 use laravel::model::create;
@@ -18,6 +21,8 @@ use laravel::storage;
 use laravel::str::uuid7;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
+use tokio::process::Command;
 use tokio::sync::oneshot;
 
 async fn user(username: &str, role: Role) -> laravel::Result<User> {
@@ -157,7 +162,7 @@ async fn dump_publishes_jsonl_files_manifest_licence_cursor_and_db_record() -> l
         let manifest_path = format!("{LATEST_PREFIX}/{MANIFEST_NAME}");
         assert!(disk.exists(&manifest_path).await?);
         let manifest: DumpManifest = serde_json::from_slice(&disk.get(&manifest_path).await?)?;
-        assert_eq!(manifest.formats, ["jsonl", "csv"]);
+        assert_eq!(manifest.formats, ["jsonl", "csv", "sql"]);
         assert_eq!(manifest.licence, "ODbL-1.0");
         assert_eq!(
             manifest.licence_file,
@@ -202,6 +207,13 @@ async fn dump_publishes_jsonl_files_manifest_licence_cursor_and_db_record() -> l
         assert!(!parks_csv.contains("Camelot Theme Park"));
         assert!(!parks_csv.contains("Secret Erased Park"));
         assert!(!parks_csv.contains("Unreviewed Pending Park"));
+
+        let parks_sql = disk.get(&format!("{LATEST_PREFIX}/parks.sql")).await?;
+        let parks_sql = std::str::from_utf8(&parks_sql)?;
+        assert!(parks_sql.contains("Alton Towers"));
+        assert!(!parks_sql.contains("Camelot Theme Park"));
+        assert!(!parks_sql.contains("Secret Erased Park"));
+        assert!(!parks_sql.contains("Unreviewed Pending Park"));
 
         // Verify revisions.jsonl uses public usernames only and omits erased data and private fields.
         let revisions_bytes = disk
@@ -267,6 +279,158 @@ async fn dump_publishes_jsonl_files_manifest_licence_cursor_and_db_record() -> l
             catchup["changes"][0]["record_id"],
             after_park_id.to_string()
         );
+        Ok(())
+    })
+    .await
+}
+
+async fn psql(database_url: &str, script: &str) -> laravel::Result<String> {
+    let mut child = Command::new("psql")
+        .args(["-XqAt", "-v", "ON_ERROR_STOP=1"])
+        .arg("--dbname")
+        .arg(database_url)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdin = child.stdin.take().expect("psql stdin is piped");
+    let (written, output) = tokio::join!(
+        async move { stdin.write_all(script.as_bytes()).await },
+        child.wait_with_output(),
+    );
+    let output = output?;
+    if !output.status.success() {
+        return Err(laravel::Error::msg(format!(
+            "psql failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    written?;
+    Ok(String::from_utf8(output.stdout).expect("psql output is UTF-8"))
+}
+
+#[tokio::test]
+async fn dump_sql_loads_into_a_fresh_database_and_matches_jsonl() -> laravel::Result<()> {
+    app::testing::with_truncated_database(async |app| {
+        let disk = app.scope(async || storage::fake(DUMP_DISK)).await?;
+        let trusted = app
+            .scope(async || user("sql_trusted", Role::TrustedContributor).await)
+            .await?;
+        let name = "Parc de l'Été\tGate\r\n\\.\n\\N \"North\"";
+        save_park(app, &trusted, name).await;
+        let park_id = latest_revision(app, RecordType::Park).await?.record_id;
+        app.scope(async || {
+            create!(Area {
+                park_id,
+                name: "Main Gate",
+            })
+            .await
+        })
+        .await?;
+
+        app.scope(app::dump::build_and_publish).await?;
+        let manifest: DumpManifest = serde_json::from_slice(
+            &disk
+                .get(&format!("{LATEST_PREFIX}/{MANIFEST_NAME}"))
+                .await?,
+        )?;
+        let types = RecordType::ALL
+            .into_iter()
+            .map(|record_type| (record_type.dump_file_stem(), record_type.as_str()))
+            .chain([("revisions", "revision")]);
+        assert_eq!(
+            manifest
+                .files
+                .iter()
+                .filter(|file| file.format == "sql")
+                .count(),
+            RecordType::ALL.len() + 1,
+        );
+        let private_fields = [
+            "email",
+            "password",
+            "user_id",
+            "author_id",
+            "author_public_id",
+            "contributor_id",
+            "erased_by_id",
+            "changes",
+            "session_version",
+            "ip_address",
+        ];
+        let mut script = String::new();
+        let mut expected = Vec::new();
+        for (table, record_type) in types {
+            let path = format!("{LATEST_PREFIX}/{table}.sql");
+            assert!(manifest.files.iter().any(|file| {
+                file.path == path
+                    && file.format == "sql"
+                    && file.record_type.as_deref() == Some(record_type)
+            }));
+            let bytes = disk.get(&path).await?;
+            let sql = std::str::from_utf8(&bytes)?;
+            assert!(sql.lines().any(|line| line.starts_with("CREATE TABLE ")));
+            assert!(
+                sql.lines()
+                    .any(|line| line.starts_with("COPY ") && line.contains(" FROM stdin"))
+            );
+            for forbidden in private_fields {
+                assert!(
+                    !sql.contains(&format!("\"{forbidden}\"")),
+                    "{path} leaked {forbidden}"
+                );
+            }
+            assert!(
+                !sql.contains("@example.com"),
+                "{path} leaked a private email"
+            );
+            assert!(
+                !sql.contains(&trusted.public_id.to_string()),
+                "{path} leaked an author ID"
+            );
+            script.push_str(sql);
+            writeln!(
+                script,
+                "SELECT coalesce(json_agg(row_to_json(t) ORDER BY t.id), '[]') FROM \"{table}\" t;",
+            )
+            .unwrap();
+            let rows = parse_jsonl(&disk.get(&format!("{LATEST_PREFIX}/{table}.jsonl")).await?);
+            expected.push((table, rows));
+        }
+
+        let config = &app.config().database;
+        let Source::Url(source) = &config.connections[&config.default].source else {
+            panic!("SQL Dump import test needs a PostgreSQL DATABASE_URL");
+        };
+        let database = format!("padb_dump_sql_{}", uuid7().simple());
+        let mut target = reqwest::Url::parse(source).expect("valid source database URL");
+        target.set_path(&database);
+        psql(
+            source,
+            &format!("CREATE DATABASE {database} TEMPLATE template0;\n"),
+        )
+        .await?;
+        let output = psql(target.as_str(), &script).await;
+        psql(source, &format!("DROP DATABASE {database};\n")).await?;
+        let output = output?;
+        let imported = parse_jsonl(output.as_bytes());
+        assert_eq!(imported.len(), expected.len());
+        let mut keys = HashSet::new();
+        for ((table, mut rows), loaded) in expected.into_iter().zip(imported) {
+            let loaded = loaded.as_array().expect("results are JSON arrays");
+            assert_eq!(loaded.len(), rows.len(), "{table} row count");
+            rows.sort_by_cached_key(|row| row["id"].as_str().unwrap().to_owned());
+            assert_eq!(loaded, &rows, "{table} SQL rows differ from JSONL");
+            for row in loaded {
+                collect_keys(row, &mut keys);
+            }
+            if table == "parks" {
+                assert_eq!(loaded[0]["name"], name);
+            }
+        }
+        for forbidden in private_fields {
+            assert!(!keys.contains(forbidden), "SQL Dump leaked {forbidden}");
+        }
         Ok(())
     })
     .await
@@ -439,6 +603,7 @@ async fn failed_dump_run_leaves_previous_dump_in_place() -> laravel::Result<()> 
 
         let prev_parks = disk.get(&format!("{LATEST_PREFIX}/parks.jsonl")).await?;
         let prev_parks_csv = disk.get(&format!("{LATEST_PREFIX}/parks.csv")).await?;
+        let prev_parks_sql = disk.get(&format!("{LATEST_PREFIX}/parks.sql")).await?;
         let prev_revisions = disk
             .get(&format!("{LATEST_PREFIX}/revisions.jsonl"))
             .await?;
@@ -462,6 +627,7 @@ async fn failed_dump_run_leaves_previous_dump_in_place() -> laravel::Result<()> 
         // Confirm files were written under the new prefix before the failure occurred.
         assert!(disk.exists("runs/failing/parks.jsonl").await?);
         assert!(disk.exists("runs/failing/parks.csv").await?);
+        assert!(disk.exists("runs/failing/parks.sql").await?);
 
         // Confirm every file in `latest/` and the manifest remain identical to the previous Dump.
         assert_eq!(
@@ -471,6 +637,10 @@ async fn failed_dump_run_leaves_previous_dump_in_place() -> laravel::Result<()> 
         assert_eq!(
             disk.get(&format!("{LATEST_PREFIX}/parks.csv")).await?,
             prev_parks_csv
+        );
+        assert_eq!(
+            disk.get(&format!("{LATEST_PREFIX}/parks.sql")).await?,
+            prev_parks_sql
         );
         assert_eq!(
             disk.get(&format!("{LATEST_PREFIX}/revisions.jsonl"))
