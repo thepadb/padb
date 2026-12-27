@@ -14,7 +14,7 @@ path = "src/lib.rs"
 hex = "=0.4.3"
 laravel-openapi = "=0.2.0"
 laravel-passkey = "=0.2.0"
-laravel-rust = { version = "=0.2.0", features = ["database-postgres"] }
+laravel-rust = { version = "=0.2.0", features = ["database-postgres", "s3"] }
 laravel-rust-typegen = "=0.2.0"
 lettre = { version = "=0.11.21", default-features = false, features = ["tokio1-rustls", "ring", "webpki-roots", "smtp-transport", "builder", "hostname"] }
 mimalloc = "=0.1.52"

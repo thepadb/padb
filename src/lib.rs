@@ -3,6 +3,7 @@ use reqwest as _;
 mod app;
 mod config;
 mod console;
+pub mod dump;
 pub mod http;
 mod mail;
 pub mod models;

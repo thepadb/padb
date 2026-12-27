@@ -1,9 +1,9 @@
 use app::models::{
-    ApiKey, Area, Change, Event, EventName, Manufacturer, ManufacturerNameHistory, Occurrence,
-    OccurrenceMember, Operator, OperatorNameHistory, Park, ParkNameHistory, ParkOperatorHistory,
-    ParkStatusHistory, Revision, Ride, RideCoaster, RideModel, RideModelCoaster,
-    RideModelNameHistory, RideNameHistory, RideStatusHistory, Show, ShowNameHistory,
-    ShowStatusHistory, User,
+    ApiKey, Area, Change, Dump, Event, EventName, Manufacturer, ManufacturerNameHistory,
+    Occurrence, OccurrenceMember, Operator, OperatorNameHistory, Park, ParkNameHistory,
+    ParkOperatorHistory, ParkStatusHistory, Revision, Ride, RideCoaster, RideModel,
+    RideModelCoaster, RideModelNameHistory, RideNameHistory, RideStatusHistory, Show,
+    ShowNameHistory, ShowStatusHistory, User,
 };
 use app::models::{
     MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory, Resort, ResortNameHistory,
@@ -71,6 +71,7 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
         check::<User>(&["id", "created_at", "updated_at", "session_version", "role"]).await?,
     );
     problems.extend(check::<ApiKey>(&["id", "created_at"]).await?);
+    problems.extend(check::<Dump>(&["id", "created_at"]).await?);
     problems.extend(check::<Park>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<Area>(&["id"]).await?);
     // No model type reads `xid8`; the database fills it.

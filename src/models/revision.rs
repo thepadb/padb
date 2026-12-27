@@ -145,6 +145,46 @@ pub(super) trait LockedRecord: Send {
 }
 
 impl RecordType {
+    pub const ALL: [Self; 14] = [
+        Self::Park,
+        Self::Resort,
+        Self::Hotel,
+        Self::District,
+        Self::Manufacturer,
+        Self::Ride,
+        Self::RideModel,
+        Self::Operator,
+        Self::Show,
+        Self::MeetAndGreet,
+        Self::WalkThrough,
+        Self::Restaurant,
+        Self::Shop,
+        Self::Event,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        self.handler().key()
+    }
+
+    pub fn dump_file_stem(self) -> &'static str {
+        match self {
+            Self::Park => "parks",
+            Self::Resort => "resorts",
+            Self::Hotel => "hotels",
+            Self::District => "districts",
+            Self::Manufacturer => "manufacturers",
+            Self::Ride => "rides",
+            Self::RideModel => "ride_models",
+            Self::Operator => "operators",
+            Self::Show => "shows",
+            Self::MeetAndGreet => "meet_and_greets",
+            Self::WalkThrough => "walk_throughs",
+            Self::Restaurant => "restaurants",
+            Self::Shop => "shops",
+            Self::Event => "events",
+        }
+    }
+
     fn handler(self) -> &'static dyn RevisionRecord {
         match self {
             Self::Park => &ParkRevisionRecord,
