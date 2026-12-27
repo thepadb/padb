@@ -2,6 +2,7 @@ use std::process::ExitCode;
 
 use laravel::Application;
 use laravel::console::{clap, commands};
+use laravel::schedule::{self, Schedule};
 
 mod districts;
 mod dumps;
@@ -21,6 +22,15 @@ mod seed_parks;
 mod shops;
 mod shows;
 mod walk_throughs;
+
+#[schedule::tasks]
+fn schedule(schedule: &mut Schedule) {
+    schedule
+        .command("dumps:publish")
+        .daily()
+        .on_one_runner()
+        .without_overlapping();
+}
 
 pub fn run(app: Application) -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().collect();
