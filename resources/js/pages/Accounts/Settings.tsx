@@ -13,10 +13,11 @@ import {
     useTermsDraftTracking,
     useTermsGate,
 } from '@/components/terms-gate';
-import { pageHeading, quietNote, textLink } from '@/components/text';
+import { pageHeading, quietNote, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { show as apiKeys } from '@/generated/routes/api_keys';
 import { show as showContributor } from '@/generated/routes/contributors';
 import {
     change_password,
@@ -120,6 +121,14 @@ export default function Settings({
             </Section>
             <Section title="Passkeys">
                 <Passkeys passkeys={passkeys} />
+            </Section>
+            <Section title="API keys">
+                <p className={quietNote}>
+                    Use PADB’s public API from your apps.{' '}
+                    <Link className={`${textLink} ${touchTarget}`} href={apiKeys.url()}>
+                        Manage API keys
+                    </Link>
+                </p>
             </Section>
             <Section title="Sessions">
                 <p className={quietNote}>End every session, including this one.</p>

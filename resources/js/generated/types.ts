@@ -8,6 +8,18 @@ export type AcceptTermsProps = {
   termsVersion: string
 }
 
+export type ApiKeyView = {
+  id: string
+  name: string
+  prefix: string
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+export type ApiKeysProps = {
+  keys: ApiKeyView[]
+}
+
 /** An Area belonging to a Park. */
 export type AreaResource = {
   /** UUIDv7 identifier. */

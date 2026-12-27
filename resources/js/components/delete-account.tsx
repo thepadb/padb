@@ -30,8 +30,8 @@ export function DeleteAccount({ returnTo, refuseWith }: { returnTo: string; refu
                         <AlertDialog.Popup className={`${dialogPopup} max-w-md overflow-auto p-4`}>
                             <AlertDialog.Title className="font-semibold">Delete your account?</AlertDialog.Title>
                             <AlertDialog.Description className={`${quietNote} mt-2`}>
-                                Any edits you've made stay published under a deleted username. Your email, password and
-                                passkeys are removed, and you are signed out everywhere.
+                                Any edits you've made stay published under a deleted username. Your email, password,
+                                passkeys and API keys are removed, and you are signed out everywhere.
                             </AlertDialog.Description>
                             <AccountForm
                                 action={delete_account.url()}
