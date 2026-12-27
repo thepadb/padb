@@ -56,6 +56,33 @@ async fn cross_origin_clients_can_read_a_rate_limited_response() {
 }
 
 #[tokio::test]
+async fn cross_origin_clients_can_read_api_quota_headers() {
+    let app = one_request_per_minute();
+    let origin = "https://client.example";
+
+    let allowed = app.get("/api/v1/health").header("Origin", origin).await;
+    allowed.assert_ok();
+    let rejected = app.get("/api/v1/health").header("Origin", origin).await;
+    rejected
+        .assert_status(429)
+        .assert_header_present("Retry-After");
+
+    for response in [allowed, rejected] {
+        let exposed = response
+            .header("Access-Control-Expose-Headers")
+            .expect("cross-origin API responses must expose quota headers");
+        for name in ["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"] {
+            assert!(
+                exposed
+                    .split(',')
+                    .any(|header| header.trim().eq_ignore_ascii_case(name)),
+                "{name} is not exposed in {exposed:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn unsupported_public_api_methods_also_report_the_allowance() {
     let app = app::testing::configure()
         .with_env("API_REQUESTS_PER_MINUTE", "1")

@@ -1,6 +1,7 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, OgType};
+use laravel::http::header::{HeaderName, RETRY_AFTER};
 use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
@@ -643,6 +644,11 @@ pub fn configure() -> ApplicationBuilder {
             );
         })
         .with_config(|config, env| {
+            config.cors.exposed_headers.extend([
+                HeaderName::from_static("x-ratelimit-limit"),
+                HeaderName::from_static("x-ratelimit-remaining"),
+                RETRY_AFTER,
+            ]);
             let app_url =
                 reqwest::Url::parse(&config.app.url).expect("APP_URL must be a valid URL");
             let host = app_url.host_str().expect("APP_URL must have a host");
