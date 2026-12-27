@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use crate::http::resources::load_park_resources;
 use crate::models::{
-    Area, Country, Park, ParkNameHistory, ParkStatus, ParkStatusHistory, PartialDate,
+    Area, Country, Park, ParkNameHistory, ParkStatus, ParkStatusHistory, PartialDate, RecordType,
 };
 
 #[derive(Deserialize)]
@@ -97,6 +97,7 @@ async fn seed_parks(_console: &mut Console) -> laravel::Result<()> {
                 .await?;
             }
 
+            RecordType::Park.record_change(park.id).await?;
             parks.push(park);
         }
         load_park_resources(parks).await

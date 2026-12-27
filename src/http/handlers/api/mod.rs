@@ -1,3 +1,4 @@
+pub mod changes;
 pub mod contributors;
 pub mod countries;
 pub mod destinations;

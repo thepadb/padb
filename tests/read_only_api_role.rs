@@ -368,6 +368,7 @@ async fn check_role(app: Application) -> laravel::Result<()> {
     }
 
     // Real API GET runs on `read_only` (`padb_read`) and succeeds.
+    app.get("/api/v1/changes").await.assert_ok();
     app.get("/api/v1/parks").await.assert_ok();
     app.get("/api/v1/resorts").await.assert_ok();
     app.get("/api/v1/hotels").await.assert_ok();
