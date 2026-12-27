@@ -720,8 +720,8 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, config| {
             middleware.trust_proxies(&config.section::<ProxiesConfig>().trusted);
-            // The router returns 405 before running route middleware.
-            middleware.prepend(throttle_public_api);
+            // Wrap 429s in CORS and run before the router can return 405.
+            middleware.append(throttle_public_api);
             middleware
                 .remove::<TrimStrings>()
                 .remove::<ConvertEmptyStringsToNull>();

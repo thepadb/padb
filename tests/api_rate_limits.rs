@@ -39,6 +39,23 @@ async fn public_api_shares_a_configured_allowance_across_routes_for_each_ip() {
 }
 
 #[tokio::test]
+async fn cross_origin_clients_can_read_a_rate_limited_response() {
+    let app = one_request_per_minute();
+    let origin = "https://client.example";
+
+    app.get("/api/v1/health")
+        .header("Origin", origin)
+        .await
+        .assert_ok()
+        .assert_header("Access-Control-Allow-Origin", "*");
+    app.get("/api/v1/health")
+        .header("Origin", origin)
+        .await
+        .assert_status(429)
+        .assert_header("Access-Control-Allow-Origin", "*");
+}
+
+#[tokio::test]
 async fn unsupported_public_api_methods_also_report_the_allowance() {
     let app = app::testing::configure()
         .with_env("API_REQUESTS_PER_MINUTE", "1")
