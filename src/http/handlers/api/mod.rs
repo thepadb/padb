@@ -95,11 +95,8 @@ fn paging(after: Option<String>, limit: Option<String>) -> Result<(Option<Uuid>,
     Ok((after, limit))
 }
 
-fn country_paging<T>(
-    query: Result<RawQuery<T>, QueryRejection>,
-    request: &Request,
-    fields: impl FnOnce(T) -> (Option<String>, Option<String>, Option<String>),
-) -> Result<(Option<Uuid>, u64, Option<Country>), ApiError> {
+/// Refuses a repeated parameter, or one of `keys` left blank.
+fn strict_params(request: &Request, keys: &[&str]) -> Result<(), ApiError> {
     if let Some(raw_query) = request.uri().query() {
         let mut seen = HashSet::new();
         for pair in raw_query.split('&').filter(|part| !part.is_empty()) {
@@ -107,11 +104,20 @@ fn country_paging<T>(
             if !seen.insert(key) {
                 return Err(bad_request(format!("repeated parameter {key:?}")));
             }
-            if matches!(key, "after" | "limit" | "country") && value.is_empty() {
+            if keys.contains(&key) && value.is_empty() {
                 return Err(bad_request(format!("{key} must not be blank")));
             }
         }
     }
+    Ok(())
+}
+
+fn country_paging<T>(
+    query: Result<RawQuery<T>, QueryRejection>,
+    request: &Request,
+    fields: impl FnOnce(T) -> (Option<String>, Option<String>, Option<String>),
+) -> Result<(Option<Uuid>, u64, Option<Country>), ApiError> {
+    strict_params(request, &["after", "limit", "country"])?;
     let RawQuery(params) = query.map_err(|error| bad_request(error.body_text()))?;
     let (after, limit, country) = fields(params);
     let (after, limit) = paging(after, limit)?;

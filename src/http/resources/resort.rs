@@ -115,6 +115,13 @@ pub async fn list_resorts(
     Ok(ResortPageResource { resorts, next })
 }
 
+pub async fn find_resort(id: Uuid) -> laravel::Result<Option<ResortDetailResource>> {
+    match Resort::find(id).await? {
+        Some(resort) => load_resort(resort).await,
+        None => Ok(None),
+    }
+}
+
 pub(crate) async fn load_resort(resort: Resort) -> laravel::Result<Option<ResortDetailResource>> {
     let mut details = ResortDetails::load(vec![resort.id]).await?;
     let history = details.remove(&resort.id).unwrap_or_default();

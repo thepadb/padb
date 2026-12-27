@@ -10,14 +10,10 @@ use serde::{Deserialize, Serialize};
 use super::{
     ApiResult, RevisionQuery, bad_request, default_limit, not_found, paging, revision_paging,
 };
-use crate::http::resources::district::{
-    DistrictDetailResource, DistrictPageResource, list_districts, load_district,
-};
-use crate::http::resources::simple_placed::OwnedBusinesses;
+use crate::http::resources::district::{DistrictPageResource, find_district, list_districts};
 use crate::http::resources::{RevisionPage, RevisionScope, list_revisions, record_removed_at};
 use crate::models::RecordType;
 use crate::models::district::District;
-use crate::models::placed::{Owner, OwnerKind};
 
 /// Query parameters for `GET /api/v1/districts`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -76,11 +72,7 @@ pub async fn show(Params(path): Params<DistrictPath>) -> laravel::Result<Respons
             bad_request(format!("{:?} is not a District ID", path.district)).into_response(),
         );
     };
-    let current = match District::find(id).await? {
-        Some(district) => load_district(district).await?,
-        None => None,
-    };
-    let Some(district) = current else {
+    let Some(district) = find_district(id).await? else {
         if let Some(removed_at) = record_removed_at(RecordType::District, id).await? {
             return Ok((
                 StatusCode::GONE,
@@ -93,15 +85,7 @@ pub async fn show(Params(path): Params<DistrictPath>) -> laravel::Result<Respons
         }
         return Ok(not_found("District not found").into_response());
     };
-    Ok(Json(DistrictDetailResource {
-        district,
-        businesses: OwnedBusinesses::load(Owner {
-            kind: OwnerKind::District,
-            id,
-        })
-        .await?,
-    })
-    .into_response())
+    Ok(Json(district).into_response())
 }
 
 /// List a District's Revisions, newest first, without exposing their contents.
