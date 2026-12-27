@@ -21,6 +21,9 @@ pub const MANIFEST_NAME: &str = "manifest.json";
 pub const LICENCE_NAME: &str = "LICENSE.txt";
 
 const DATA_LICENSE: &str = include_str!("../DATA_LICENSE");
+pub(crate) const ATTRIBUTION: &str =
+    "Contains information from Parks & Attractions Database (PADB), which is made available
+here under the Open Database License (ODbL 1.0).";
 
 /// Manifest describing a published Dump.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,8 +63,7 @@ pub fn licence_text() -> String {
          Licence: Open Database License (ODbL) 1.0\n\
          \n\
          Attribution:\n\
-         Contains information from Parks & Attractions Database (PADB), which is made available\n\
-         here under the Open Database License (ODbL 1.0).\n\
+         {ATTRIBUTION}\n\
          \n\
          {DATA_LICENSE}"
     )

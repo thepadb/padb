@@ -3,7 +3,7 @@
  * Do not edit manually.
  */
 
-import type { AcceptTermsProps, ApiKeySearchProps, ApiKeysProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, DestinationsIndexProps, DistrictNewProps, DistrictRemovedProps, DistrictShowProps, EventNewProps, EventRemovedProps, EventShowProps, ForgotPasswordProps, HomeProps, HotelNewProps, HotelRemovedProps, HotelShowProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, MeetAndGreetNewProps, MeetAndGreetRemovedProps, MeetAndGreetShowProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ResortNewProps, ResortRemovedProps, ResortShowProps, RestaurantNewProps, RestaurantRemovedProps, RestaurantShowProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShopNewProps, ShopRemovedProps, ShopShowProps, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WalkThroughNewProps, WalkThroughRemovedProps, WalkThroughShowProps, WelcomeProps } from './types'
+import type { AcceptTermsProps, ApiKeySearchProps, ApiKeysProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, DataProps, DestinationsIndexProps, DistrictNewProps, DistrictRemovedProps, DistrictShowProps, EventNewProps, EventRemovedProps, EventShowProps, ForgotPasswordProps, HomeProps, HotelNewProps, HotelRemovedProps, HotelShowProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, MeetAndGreetNewProps, MeetAndGreetRemovedProps, MeetAndGreetShowProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ResortNewProps, ResortRemovedProps, ResortShowProps, RestaurantNewProps, RestaurantRemovedProps, RestaurantShowProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShopNewProps, ShopRemovedProps, ShopShowProps, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WalkThroughNewProps, WalkThroughRemovedProps, WalkThroughShowProps, WelcomeProps } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
@@ -20,6 +20,7 @@ export type Pages = {
   'Accounts/Terms': TermsProps
   'Accounts/Welcome': WelcomeProps
   'Contributors/Show': ContributorShowProps
+  Data: DataProps
   'Destinations/Index': DestinationsIndexProps
   'Dev/Components': ComponentsProps
   'Districts/New': DistrictNewProps

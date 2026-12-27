@@ -26,6 +26,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { show as contributor } from '@/generated/routes/contributors';
+import { show as data } from '@/generated/routes/data';
 import { index as destinationsIndex } from '@/generated/routes/destinations';
 import { show as home } from '@/generated/routes/home';
 import { index as manufacturersIndex } from '@/generated/routes/manufacturers';
@@ -140,15 +141,26 @@ export function Shell({ children }: { children: ReactNode }) {
                 <footer className="border-t bg-card">
                     <div className="flex flex-wrap justify-between gap-4 px-4 py-3 text-xs text-muted-foreground">
                         <span>Data ODbL 1.0, code AGPL-3.0.</span>
-                        <a
-                            href={sourceCode.href}
-                            className={cn(
-                                touchTarget,
-                                '-my-3 underline underline-offset-2 hover:text-foreground lg:my-0',
-                            )}
-                        >
-                            {sourceCode.label}
-                        </a>
+                        <div className="flex flex-wrap gap-x-4">
+                            <Link
+                                href={data.url()}
+                                className={cn(
+                                    touchTarget,
+                                    '-my-3 underline underline-offset-2 hover:text-foreground lg:my-0',
+                                )}
+                            >
+                                Data
+                            </Link>
+                            <a
+                                href={sourceCode.href}
+                                className={cn(
+                                    touchTarget,
+                                    '-my-3 underline underline-offset-2 hover:text-foreground lg:my-0',
+                                )}
+                            >
+                                {sourceCode.label}
+                            </a>
+                        </div>
                     </div>
                 </footer>
                 <BottomNav
