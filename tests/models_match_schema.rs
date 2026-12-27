@@ -73,7 +73,13 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<ApiKey>(&["id", "created_at"]).await?);
     problems.extend(check::<Park>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<Area>(&["id"]).await?);
-    problems.extend(check::<Change>(&["id"]).await?);
+    // No model type reads `xid8`; the database fills it.
+    problems.extend(
+        check::<Change>(&["id"])
+            .await?
+            .into_iter()
+            .filter(|problem| problem != "changes.transaction_id: missing from the model"),
+    );
     problems.extend(check::<ParkStatusHistory>(&["id"]).await?);
     problems.extend(check::<ParkNameHistory>(&["id"]).await?);
     problems.extend(check::<Resort>(&["id", "created_at", "updated_at", "version"]).await?);

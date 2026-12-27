@@ -3,6 +3,7 @@
  * Do not edit manually.
  */
 
+export * as changes from './api/changes'
 export * as contributors from './api/contributors'
 export * as countries from './api/countries'
 export * as destinations from './api/destinations'

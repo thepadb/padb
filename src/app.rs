@@ -23,6 +23,7 @@ use crate::http::middleware::{
     ApiRateLimitConfig, HandleInertiaRequests, check_session_version, read_only_database,
     refuse_broken_api_key, render_rate_limit, throttle_public_api,
 };
+use crate::http::resources::change::ChangePageResource;
 use crate::http::resources::country::CountriesResource;
 use crate::http::resources::destination::DestinationPageResource;
 use crate::http::resources::district::{DistrictDetailResource, DistrictPageResource};
@@ -136,6 +137,14 @@ pub fn configure() -> ApplicationBuilder {
                             .summary("Health check")
                             .tag("System")
                             .response_with::<String>(200, "Service is healthy")
+                    })
+                    .operation(api::changes::index, |operation| {
+                        operation
+                            .summary("List changes")
+                            .tag("Changes")
+                            .query::<api::changes::ListChangesQuery>()
+                            .response_with::<ChangePageResource>(200, "A page of the Change Feed")
+                            .response_with::<ErrorBody>(400, "Invalid cursor or limit")
                     })
                     .operation(api::countries::index, |operation| {
                         operation
