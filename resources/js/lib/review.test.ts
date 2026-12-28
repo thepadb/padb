@@ -93,6 +93,20 @@ const park: ParkResource = {
     areas: [{ id: 'area', name: 'Valley' }],
 };
 
+it('describes an Event’s Occurrences as one list field', () => {
+    const payload = { occurrences: { added: [{ position: 0, id: 'new', start: '2025-09', end: null }] } };
+
+    expect(recordReviews.event.fields(payload, null)).toEqual([
+        {
+            key: 'occurrences',
+            rows: [
+                { key: 'added-0', label: 'Added entry 1', before: null, proposed: 'From September 2025, no end date' },
+            ],
+            current: null,
+        },
+    ]);
+});
+
 describe('reviewFields', () => {
     it('compares the before, proposed and current values', () => {
         const [field] = reviewFields({ country: { from: 'IE', to: 'FR' } }, park);

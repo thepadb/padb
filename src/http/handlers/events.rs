@@ -72,6 +72,15 @@ pub struct CreateEvent {
     park: Option<String>,
     season: Option<String>,
     name_history: Sometimes<Option<Value>>,
+    occurrences: Sometimes<Option<Value>>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeOccurrences {
+    occurrences: Value,
+    version: String,
 }
 
 #[laravel::input]
@@ -248,7 +257,18 @@ pub async fn store(
         (None, Some(history)) => parse_entries(history, "name_history", "name")?,
         (None, None) => invalid!(name => "Enter the Event’s name."),
     };
+    let occurrences =
+        park_json(&request)
+            .remove("occurrences")
+            .or_else(|| match form.occurrences {
+                Sometimes::Missing => None,
+                Sometimes::Present(value) => Some(value.unwrap_or_default()),
+            });
     let edit = EventSave::Create {
+        occurrences: match occurrences {
+            Some(value) => parse_entries(value, "occurrences", "occurrences")?,
+            None => Vec::new(),
+        },
         names,
         park_id: park(form.park.as_deref().unwrap_or_default())?,
         season: season(form.season)?,
@@ -316,6 +336,25 @@ pub async fn change_name_history(
     update(user.id, path, &form.version, EventSave::NameHistory(names)).await
 }
 
+pub async fn change_occurrences(
+    Authenticated(user): Authenticated<User>,
+    Params(path): Params<EventPath>,
+    form: ValidRequest<ChangeOccurrences>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = form.into_parts();
+    let value = park_json(&request)
+        .remove("occurrences")
+        .unwrap_or(form.occurrences);
+    let occurrences = parse_entries(value, "occurrences", "occurrences")?;
+    update(
+        user.id,
+        path,
+        &form.version,
+        EventSave::Occurrences(occurrences),
+    )
+    .await
+}
+
 async fn update(
     user: i64,
     path: EventPath,
@@ -353,6 +392,18 @@ fn saved(result: EventSaveResult) -> laravel::Result<Option<Event>> {
         }
         BlankName(index) => {
             invalid!(name => "Enter the Event’s name.", format!("name_history[{index}].name") => "Enter the Event’s name.")
+        }
+        UnknownOccurrence(index) => {
+            let message = "This isn’t one of this Event’s Occurrences.";
+            invalid!(occurrences => message, format!("occurrences[{index}].id") => message)
+        }
+        MissingStart(index) => {
+            let message = "Choose when the Occurrence started.";
+            invalid!(occurrences => message, format!("occurrences[{index}].start") => message)
+        }
+        EndBeforeStart(index) => {
+            let message = "An Occurrence can’t end before it starts.";
+            invalid!(occurrences => message, format!("occurrences[{index}].end") => message)
         }
     }
 }

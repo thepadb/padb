@@ -45,6 +45,19 @@ export const change_name_history = Object.assign(
 )
 
 /**
+ * `POST /events/{event}/occurrences`
+ * @see app::http::handlers::events::change_occurrences
+ */
+export const change_occurrences = Object.assign(
+  (args: { event: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_occurrences.url(args, options), method: 'post' }),
+  {
+    definition: { methods: ['post'], url: '/events/{event}/occurrences' } as const,
+    url: (args: { event: RouteParameter }, options?: RouteOptions): string => buildUrl(change_occurrences.definition, args, options),
+    post: (args: { event: RouteParameter }, options?: RouteOptions): RouteDefinition<'post'> => ({ url: change_occurrences.url(args, options), method: 'post' }),
+  },
+)
+
+/**
  * `GET|HEAD /parks/{park}/events/new`
  * @see app::http::handlers::events::new_event
  */

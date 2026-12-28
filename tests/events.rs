@@ -1,7 +1,7 @@
 use app::models::{CURRENT_TERMS_VERSION, RecordType, Revision, Role, User};
 use laravel::hash::Password;
 use laravel::model::create;
-use laravel::str::uuid7;
+use laravel::str::{Uuid, uuid7};
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
@@ -402,5 +402,189 @@ async fn only_an_admin_can_delete_an_event_and_erase_its_revisions(
         .assert_ok()
         .assert_json_path("revisions.0.author", Value::Null)
         .assert_json_path("revisions.0.record.name", Value::Null);
+    Ok(())
+}
+
+async fn occurrences(app: &Application, id: Uuid) -> Vec<Value> {
+    app.get(format!("/api/v1/events/{id}"))
+        .await
+        .assert_ok()
+        .json()["occurrences"]
+        .as_array()
+        .expect("Occurrences")
+        .clone()
+}
+
+#[laravel::test]
+async fn occurrences_are_saved_by_id_in_the_order_sent(app: Application) -> laravel::Result<()> {
+    let author = contributor("editor", Role::TrustedContributor).await?;
+    let park = park(&app, &author, "Live Park").await?;
+    app.post("/events")
+        .acting_as(&author)
+        .json(json!({
+            "park": park.record_id, "name": "Fright Nights", "season": "halloween",
+            "occurrences": [
+                {"start": "2024-09-26", "end": "2024-11-02"},
+                {"start": "2025", "end": null}
+            ]
+        }))
+        .await
+        .assert_status(302);
+    let id = latest(&author, RecordType::Event).await?.record_id;
+    let other = event(&app, &author, &park, "Winter Lights", "winter")
+        .await?
+        .record_id;
+    let saved = occurrences(&app, id).await;
+    assert_eq!(saved.len(), 2);
+    let (first, second) = (saved[0]["id"].clone(), saved[1]["id"].clone());
+    assert_eq!(saved[0]["end"], "2024-11-02");
+    assert_eq!(saved[1]["end"], Value::Null);
+    app.get(format!("/events/{id}"))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("event.occurrences", 2);
+
+    let path = format!("/events/{id}/occurrences");
+    app.post(&path)
+        .acting_as(&author)
+        .json(json!({"version": "0", "occurrences": [
+            {"id": second, "start": "2025-10", "end": "2025-10-31"},
+            {"id": first, "start": "2024-09-26", "end": "2024-11-02"},
+            {"start": "2023"}
+        ]}))
+        .await
+        .assert_redirect_to(format!("/events/{id}"));
+    let changed = occurrences(&app, id).await;
+    assert_eq!(changed[0]["id"], second);
+    assert_eq!(changed[0]["start"], "2025-10");
+    assert_eq!(changed[1]["id"], first);
+    assert_eq!(changed[2]["start"], "2023");
+
+    app.post(&path)
+        .acting_as(&author)
+        .json(json!({"version": "1", "occurrences": [changed[1]]}))
+        .await
+        .assert_status(302);
+    assert_eq!(occurrences(&app, id).await, [changed[1].clone()]);
+
+    for (payload, field, message) in [
+        (
+            json!([{"end": "2025"}]),
+            "occurrences[0].start",
+            "Choose when the Occurrence started.",
+        ),
+        (
+            json!([{"start": "2025-10-02", "end": "2025-10-01"}]),
+            "occurrences[0].end",
+            "An Occurrence can’t end before it starts.",
+        ),
+        (
+            json!([{"id": first, "start": "2024"}, {"id": first, "start": "2024"}]),
+            "occurrences[1].id",
+            "This isn’t one of this Event’s Occurrences.",
+        ),
+        (
+            json!([{"id": second, "start": "2024"}]),
+            "occurrences[0].id",
+            "This isn’t one of this Event’s Occurrences.",
+        ),
+    ] {
+        app.post(&path)
+            .acting_as(&author)
+            .json(json!({"version": "2", "occurrences": payload}))
+            .await
+            .assert_unprocessable()
+            .assert_json_path(
+                "errors",
+                json!({"occurrences": [message], field: [message]}),
+            );
+    }
+    app.post(format!("/events/{other}/occurrences"))
+        .acting_as(&author)
+        .json(json!({"version": "0", "occurrences": [{"id": first, "start": "2024"}]}))
+        .await
+        .assert_unprocessable();
+    for payload in [json!([{"start": "soon"}]), json!(null), json!("2025")] {
+        app.post(&path)
+            .acting_as(&author)
+            .json(json!({"version": "2", "occurrences": payload}))
+            .await
+            .assert_unprocessable();
+    }
+    assert_eq!(occurrences(&app, id).await, [changed[1].clone()]);
+
+    // Too coarse to say the end is first
+    app.post(&path)
+        .acting_as(&author)
+        .json(json!({"version": "2", "occurrences": [{"start": "2025-10-02", "end": "2025"}]}))
+        .await
+        .assert_status(302);
+    Ok(())
+}
+
+#[laravel::test]
+async fn occurrences_are_reviewed_as_one_list(app: Application) -> laravel::Result<()> {
+    let author = contributor("trainee", Role::Contributor).await?;
+    let moderator = contributor("moderator", Role::Moderator).await?;
+    let park = park(&app, &moderator, "Live Park").await?;
+    let id = event(&app, &moderator, &park, "Fright Nights", "halloween")
+        .await?
+        .record_id;
+    let path = format!("/events/{id}/occurrences");
+    let save = async |user: &User, version: &str, list: Value| {
+        app.post(&path)
+            .acting_as(user)
+            .json(json!({"version": version, "occurrences": list}))
+            .await
+            .assert_status(302);
+        latest(user, RecordType::Event).await
+    };
+    let review = async |revision: &Revision, action: &str| {
+        app.post(format!("/revisions/{}/{action}", revision.id))
+            .acting_as(&moderator)
+            .form([("reason", "Wrong dates")])
+            .await
+            .assert_status(302);
+    };
+
+    let pending = save(&author, "0", json!([{"start": "2024"}])).await?;
+    assert!(occurrences(&app, id).await.is_empty());
+    review(&pending, "accept").await;
+    let accepted = occurrences(&app, id).await;
+    assert_eq!(accepted[0]["start"], "2024");
+    review(&pending, "reject").await;
+    assert!(occurrences(&app, id).await.is_empty());
+
+    let pending = save(&author, "2", json!([{"start": "2023"}])).await?;
+    save(&moderator, "2", json!([{"start": "2025"}])).await?;
+    let current = occurrences(&app, id).await;
+    review(&pending, "accept").await;
+    assert_eq!(occurrences(&app, id).await, current);
+    app.get(format!("/api/v1/events/{id}/revisions"))
+        .await
+        .assert_ok()
+        .assert_json_path("revisions.1.superseded_fields", json!(["occurrences"]));
+    review(&pending, "reject").await;
+    assert_eq!(occurrences(&app, id).await, current);
+
+    app.post("/events")
+        .acting_as(&author)
+        .json(json!({
+            "park": park.record_id, "name": "Pending Nights", "season": "halloween",
+            "occurrences": [{"start": "2021"}]
+        }))
+        .await
+        .assert_status(302);
+    let creation = latest(&author, RecordType::Event).await?;
+    review(&creation, "accept").await;
+    assert_eq!(
+        occurrences(&app, creation.record_id).await[0]["start"],
+        "2021"
+    );
+    review(&creation, "reject").await;
+    app.get(format!("/api/v1/events/{}", creation.record_id))
+        .await
+        .assert_status(410);
     Ok(())
 }

@@ -1,4 +1,4 @@
-//! Event and Name History models. See ADR 0024.
+//! Event, Name History and Occurrence models. See ADR 0024.
 
 use std::collections::{HashMap, HashSet};
 
@@ -55,6 +55,149 @@ pub struct EventName {
     pub first_used_precision: Option<DatePrecision>,
 }
 
+#[model]
+pub struct Occurrence {
+    pub id: Uuid,
+    pub event_id: Uuid,
+    pub position: i32,
+    pub start_date: Date,
+    pub start_precision: DatePrecision,
+    pub end_date: Option<Date>,
+    pub end_precision: Option<DatePrecision>,
+}
+
+/// An Occurrence as saved and as a Revision recorded it. See ADR 0012.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OccurrenceEntry {
+    pub id: Uuid,
+    pub start: PartialDate,
+    pub end: Option<PartialDate>,
+}
+
+/// An Occurrence as sent to be saved: one of the Event's, with its ID, or a new one, without.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OccurrenceSave {
+    pub id: Option<Uuid>,
+    pub start: Option<PartialDate>,
+    pub end: Option<PartialDate>,
+}
+
+pub(crate) async fn load_occurrences(
+    ids: Vec<Uuid>,
+) -> laravel::Result<HashMap<Uuid, Vec<OccurrenceEntry>>> {
+    let mut occurrences = HashMap::<_, Vec<_>>::new();
+    if !ids.is_empty() {
+        for row in Occurrence::query()
+            .filter(Occurrence::event_id.is_in(ids))
+            .order_by(Occurrence::position)
+            .get()
+            .await?
+        {
+            let start = PartialDate::from_stored(row.start_date, row.start_precision)
+                .ok_or_else(|| laravel::Error::msg("An Occurrence needs a start"))?;
+            occurrences
+                .entry(row.event_id)
+                .or_default()
+                .push(OccurrenceEntry {
+                    id: row.id,
+                    start,
+                    end: PartialDate::read_stored(row.end_date, row.end_precision),
+                });
+        }
+    }
+    Ok(occurrences)
+}
+
+async fn read_occurrences(id: Uuid) -> laravel::Result<Vec<OccurrenceEntry>> {
+    Ok(load_occurrences(vec![id])
+        .await?
+        .remove(&id)
+        .unwrap_or_default())
+}
+
+/// The entries `wanted` saves over `current`, giving new ones their IDs, or why they're refused.
+fn occurrence_entries(
+    current: &[OccurrenceEntry],
+    wanted: Vec<OccurrenceSave>,
+) -> Result<Vec<OccurrenceEntry>, EventSaveResult> {
+    let mut unused: HashSet<Uuid> = current.iter().map(|entry| entry.id).collect();
+    wanted
+        .into_iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let id = match entry.id {
+                Some(id) if unused.remove(&id) => id,
+                Some(_) => return Err(EventSaveResult::UnknownOccurrence(index)),
+                None => laravel::str::uuid7(),
+            };
+            let Some(start) = entry.start else {
+                return Err(EventSaveResult::MissingStart(index));
+            };
+            // See ADR 0010.
+            if entry.end.is_some_and(|end| end.is_before(start)) {
+                return Err(EventSaveResult::EndBeforeStart(index));
+            }
+            Ok(OccurrenceEntry {
+                id,
+                start,
+                end: entry.end,
+            })
+        })
+        .collect()
+}
+
+// Updated by ID, so each keeps its own. See ADR 0012.
+async fn write_occurrences(event_id: Uuid, entries: Vec<OccurrenceEntry>) -> laravel::Result<()> {
+    let mut current: HashMap<_, _> = Occurrence::query()
+        .filter(Occurrence::event_id.eq(event_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|row| (row.id, row))
+        .collect();
+    let kept: HashSet<_> = entries.iter().map(|entry| entry.id).collect();
+    let removed: Vec<_> = current
+        .keys()
+        .copied()
+        .filter(|id| !kept.contains(id))
+        .collect();
+    if !removed.is_empty() {
+        Occurrence::query()
+            .filter(Occurrence::id.is_in(removed))
+            .delete()
+            .await?;
+    }
+    for (position, entry) in entries.into_iter().enumerate() {
+        let position = position as i32;
+        let (start_date, start_precision) = entry.start.to_stored();
+        let (end_date, end_precision) = entry.end.map(PartialDate::to_stored).unzip();
+        if let Some(mut row) = current.remove(&entry.id) {
+            update!(row {
+                position,
+                start_date,
+                start_precision,
+                end_date,
+                end_precision
+            })
+            .await?;
+        } else {
+            create!(Occurrence {
+                id: entry.id,
+                event_id,
+                position,
+                start_date,
+                start_precision,
+                end_date,
+                end_precision,
+            })
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) async fn load_names(
     ids: Vec<Uuid>,
 ) -> laravel::Result<HashMap<Uuid, Vec<NameHistoryEntry>>> {
@@ -95,6 +238,8 @@ struct EventChanges {
     season: Option<FieldChange<Season>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name_history: Option<NameHistoryChange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    occurrences: Option<HistoryChange<OccurrenceEntry>>,
 }
 
 impl EventChanges {
@@ -127,7 +272,9 @@ pub enum EventSave {
         names: Vec<NameHistoryEntry>,
         park_id: Uuid,
         season: Season,
+        occurrences: Vec<OccurrenceSave>,
     },
+    Occurrences(Vec<OccurrenceSave>),
     Rename(NameHistoryEntry),
     CorrectName(NameHistoryEntry),
     NameHistory(Vec<NameHistoryEntry>),
@@ -151,6 +298,9 @@ pub enum EventSaveResult {
     FixedPark,
     EmptyNameHistory,
     BlankName(usize),
+    UnknownOccurrence(usize),
+    MissingStart(usize),
+    EndBeforeStart(usize),
 }
 
 impl Event {
@@ -212,15 +362,29 @@ impl Event {
                 Vec::new()
             };
             let before_name = event.as_ref().map(|record| &record.name);
+            let before_occurrences = if event.is_some() {
+                read_occurrences(id).await?
+            } else {
+                Vec::new()
+            };
+            let mut occurrences = None;
             let (names, park_id, season) = match (edit, event.as_ref()) {
                 (
                     EventSave::Create {
                         names,
                         park_id,
                         season,
+                        occurrences: wanted,
                     },
                     None,
-                ) => (names, park_id, season),
+                ) => {
+                    occurrences = Some(wanted);
+                    (names, park_id, season)
+                }
+                (EventSave::Occurrences(wanted), Some(event)) => {
+                    occurrences = Some(wanted);
+                    (before_names.clone(), event.park_id, event.season)
+                }
                 (EventSave::Rename(entry), Some(event)) => {
                     let mut names = before_names.clone();
                     names.push(entry);
@@ -252,6 +416,13 @@ impl Event {
                 return Ok(BlankName(index));
             }
             let name = last.name.clone();
+            let occurrences = match occurrences
+                .map(|wanted| occurrence_entries(&before_occurrences, wanted))
+                .transpose()
+            {
+                Ok(occurrences) => occurrences,
+                Err(refusal) => return Ok(refusal),
+            };
             let park = if event.is_none() {
                 let Some(park) = lock_park(park_id).await? else {
                     return Ok(UnknownPark);
@@ -271,15 +442,20 @@ impl Event {
                 park,
                 season: FieldChange::between(event.as_ref().map(|record| &record.season), &season),
                 name_history: HistoryChange::between(&before_names, &names),
+                occurrences: occurrences
+                    .as_ref()
+                    .and_then(|entries| HistoryChange::between(&before_occurrences, entries)),
             };
             if changes.name.is_none()
                 && changes.park.is_none()
                 && changes.season.is_none()
                 && changes.name_history.is_none()
+                && changes.occurrences.is_none()
             {
                 return Ok(Unchanged);
             }
             let history = changes.name_history.is_some().then_some(names);
+            let occurrences = occurrences.filter(|_| changes.occurrences.is_some());
             create!(Revision {
                 id: laravel::str::uuid7(),
                 record_type: RecordType::Event,
@@ -293,9 +469,10 @@ impl Event {
             if pending {
                 return Ok(Pending);
             }
-            Ok(Saved(
-                Self::write_revision(id, event, name, park_id, season, history).await?,
-            ))
+            let event =
+                Self::write_revision(id, event, name, park_id, season, history, occurrences)
+                    .await?;
+            Ok(Saved(event))
         })
         .await
     }
@@ -307,6 +484,7 @@ impl Event {
         park_id: Uuid,
         season: Season,
         names: Option<Vec<NameHistoryEntry>>,
+        occurrences: Option<Vec<OccurrenceEntry>>,
     ) -> laravel::Result<Self> {
         let event = if let Some(mut event) = event {
             let version = event.version + 1;
@@ -344,6 +522,9 @@ impl Event {
                 .await?;
             }
         }
+        if let Some(occurrences) = occurrences {
+            write_occurrences(id, occurrences).await?;
+        }
         RecordType::Event.record_change(id).await?;
         Ok(event)
     }
@@ -365,6 +546,7 @@ struct CurrentEvent {
     event: Event,
     park_name: String,
     names: Vec<NameHistoryEntry>,
+    occurrences: Vec<OccurrenceEntry>,
 }
 
 // See ADR 0012.
@@ -418,18 +600,22 @@ impl RevisionRecord for EventRevisionRecord {
             let records = Event::query().find_many(ids).await?;
             let parks = park_names(&records).await?;
             let mut names = load_names(records.iter().map(|record| record.id).collect()).await?;
+            let mut occurrences =
+                load_occurrences(records.iter().map(|record| record.id).collect()).await?;
             Ok(records
                 .into_iter()
                 .map(|event| {
                     let id = event.id;
                     let park_name = parks.get(&event.park_id).cloned().unwrap_or_default();
                     let names = names.remove(&id).unwrap_or_default();
+                    let occurrences = occurrences.remove(&id).unwrap_or_default();
                     (
                         id,
                         Box::new(CurrentEvent {
                             event,
                             park_name,
                             names,
+                            occurrences,
                         }) as Box<dyn CurrentRecord>,
                     )
                 })
@@ -442,7 +628,7 @@ impl RevisionRecord for EventRevisionRecord {
         revision: &Revision,
         since: &[String],
     ) -> laravel::Result<Vec<String>> {
-        Ok(plan_revision(revision, None, &[], since, Direction::Apply)?.skipped)
+        Ok(plan_revision(revision, None, &[], &[], since, Direction::Apply)?.skipped)
     }
 }
 
@@ -456,6 +642,7 @@ impl CurrentRecord for CurrentEvent {
             &self.event,
             &self.park_name,
             &self.names,
+            &self.occurrences,
         ))?)
     }
 
@@ -464,6 +651,7 @@ impl CurrentRecord for CurrentEvent {
             revision,
             Some(&self.event),
             &self.names,
+            &self.occurrences,
             since,
             Direction::Apply,
         )?
@@ -489,8 +677,24 @@ impl LockedRecord for LockedEvent {
             } else {
                 Vec::new()
             };
-            let plan = plan_revision(revision, self.0.as_ref(), &names, since, direction)?;
-            if plan.name.is_some() || plan.season.is_some() || plan.names.is_some() {
+            let occurrences = if self.0.is_some() {
+                read_occurrences(id).await?
+            } else {
+                Vec::new()
+            };
+            let plan = plan_revision(
+                revision,
+                self.0.as_ref(),
+                &names,
+                &occurrences,
+                since,
+                direction,
+            )?;
+            if plan.name.is_some()
+                || plan.season.is_some()
+                || plan.names.is_some()
+                || plan.occurrences.is_some()
+            {
                 let name = plan
                     .name
                     .or_else(|| self.0.as_ref().map(|record| record.name.clone()))
@@ -508,7 +712,16 @@ impl LockedRecord for LockedEvent {
                     check_park_exists(RecordType::Event, id).await?;
                     id
                 };
-                Event::write_revision(id, self.0, name, park_id, season, plan.names).await?;
+                Event::write_revision(
+                    id,
+                    self.0,
+                    name,
+                    park_id,
+                    season,
+                    plan.names,
+                    plan.occurrences,
+                )
+                .await?;
             }
             Ok(plan.skipped)
         })
@@ -520,6 +733,7 @@ struct RevisionPlan {
     park_id: Option<Uuid>,
     season: Option<Season>,
     names: Option<Vec<NameHistoryEntry>>,
+    occurrences: Option<Vec<OccurrenceEntry>>,
     skipped: Vec<String>,
 }
 
@@ -527,6 +741,7 @@ fn plan_revision(
     revision: &Revision,
     event: Option<&Event>,
     before_names: &[NameHistoryEntry],
+    before_occurrences: &[OccurrenceEntry],
     since: &[String],
     direction: Direction,
 ) -> laravel::Result<RevisionPlan> {
@@ -584,6 +799,22 @@ fn plan_revision(
                 change.applied_to(before_names)
             }
         });
+    // One list field: it fits whole or is Superseded. See ADR 0012.
+    let occurrences = changes
+        .occurrences
+        .as_ref()
+        .filter(|_| eligible("occurrences"))
+        .and_then(|change| {
+            if undo {
+                change.reverted_from(before_occurrences)
+            } else {
+                change.applied_to(before_occurrences)
+            }
+        })
+        .filter(|entries| {
+            let mut ids = HashSet::new();
+            entries.iter().all(|entry| ids.insert(entry.id))
+        });
     if (changes.name.is_some() && name.is_none())
         || (changes.name_history.is_some() && names.is_none())
     {
@@ -599,6 +830,11 @@ fn plan_revision(
             changes.name_history.is_some(),
             names.is_some(),
         ),
+        (
+            "occurrences",
+            changes.occurrences.is_some(),
+            occurrences.is_some(),
+        ),
     ]
     .into_iter()
     .filter(|(field, changed, applied)| *changed && !applied && !was_skipped(field))
@@ -609,6 +845,7 @@ fn plan_revision(
         park_id,
         season,
         names,
+        occurrences,
         skipped,
     })
 }
