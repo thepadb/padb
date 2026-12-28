@@ -76,6 +76,7 @@ pub struct CreateRide {
     area: Option<String>,
     manufacturer: Option<String>,
     ride_model: Option<String>,
+    relocated_from: Option<String>,
     status: Option<Value>,
     began: Option<Value>,
     min_height_cm: Option<Value>,
@@ -114,6 +115,7 @@ pub struct ChangeDetails {
     area: Sometimes<Option<String>>,
     manufacturer: Sometimes<Option<String>>,
     ride_model: Sometimes<Option<String>>,
+    relocated_from: Sometimes<Option<String>>,
     min_height_cm: Sometimes<Option<Value>>,
     max_height_cm: Sometimes<Option<Value>>,
     coaster: Sometimes<Option<Value>>,
@@ -298,6 +300,19 @@ pub(super) fn parse_optional_uuid(
     }
 }
 
+fn parse_relocated_from(value: Option<String>) -> laravel::Result<Option<Uuid>> {
+    let value = value.map(|value| {
+        let value = value.trim();
+        if let Ok(uri) = value.parse::<laravel::axum::http::Uri>()
+            && let Some(id) = uri.path().trim_end_matches('/').strip_prefix("/rides/")
+        {
+            return id.to_owned();
+        }
+        value.to_owned()
+    });
+    parse_optional_uuid(value, "relocated_from", "Ride")
+}
+
 fn parse_category(value: Option<String>) -> laravel::Result<Category> {
     match value.as_deref() {
         None | Some("") => invalid!(category => "Choose a Category."),
@@ -388,6 +403,7 @@ pub async fn store(
     let area_id = parse_optional_uuid(form.area, "area", "Area")?;
     let manufacturer_id = parse_optional_uuid(form.manufacturer, "manufacturer", "Manufacturer")?;
     let ride_model_id = parse_optional_uuid(form.ride_model, "ride_model", "Ride Model")?;
+    let relocated_from = parse_relocated_from(form.relocated_from)?;
     let category = parse_category(form.category)?;
     let name = form.name.filter(|name| !name.trim().is_empty());
     let history = raw
@@ -431,6 +447,7 @@ pub async fn store(
         area_id,
         manufacturer_id,
         ride_model_id,
+        relocated_from,
         category,
         names,
         statuses,
@@ -514,6 +531,10 @@ pub async fn change_details(
         Sometimes::Missing => None,
         Sometimes::Present(value) => Some(parse_optional_uuid(value, "ride_model", "Ride Model")?),
     };
+    let relocated_from = match form.relocated_from {
+        Sometimes::Missing => None,
+        Sometimes::Present(value) => Some(parse_relocated_from(value)?),
+    };
     let min_height_cm = match form.min_height_cm {
         Sometimes::Missing => None,
         Sometimes::Present(value) => Some(parse_height(value, "min_height_cm")?),
@@ -532,6 +553,7 @@ pub async fn change_details(
             area_id,
             manufacturer_id,
             ride_model_id,
+            relocated_from,
             min_height_cm,
             max_height_cm,
             coaster: parse_coaster(form.coaster)?,
