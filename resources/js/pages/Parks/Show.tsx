@@ -8,7 +8,7 @@ import {
     ParkNameEditor,
     useParkStatusEditor,
 } from '@/components/park-editors';
-import { ParkAreas, ParkNameHistory, ParkStatusHistory } from '@/components/park-list-editors';
+import { ParkAreas, ParkNameHistory, ParkOperatorHistory, ParkStatusHistory } from '@/components/park-list-editors';
 import { ParkRevisions } from '@/components/park-revisions';
 import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section, StatusName } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
@@ -24,7 +24,14 @@ import { canEdit as viewerCanEdit } from '@/lib/viewer';
 // Every block but the placeholder sits in the first column; from xl the placeholder moves beside them.
 const firstColumn = 'xl:col-start-1';
 
-export default function ParkShow({ park, rides, version, revisions, pending_revisions: pending }: ParkShowProps) {
+export default function ParkShow({
+    park,
+    operators,
+    rides,
+    version,
+    revisions,
+    pending_revisions: pending,
+}: ParkShowProps) {
     const { props, url } = usePage<SharedProps>();
     const { whenAccepted } = useTermsGate();
     const parkParam = url.split('?')[0].slice('/parks/'.length);
@@ -172,6 +179,7 @@ export default function ParkShow({ park, rides, version, revisions, pending_revi
                     </div>
                 )}
             </Section>
+            <ParkOperatorHistory {...sections} operators={operators} className={firstColumn} />
             <div className={cn(firstColumn, 'grid gap-x-8 md:grid-cols-2')}>
                 <ParkStatusHistory {...sections} />
                 <ParkNameHistory {...sections} />

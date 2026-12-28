@@ -1,6 +1,7 @@
-// Editing a Park's Areas, Status History and Name History in place on its sheet: entries are added, changed,
+// Editing a Park's Areas, Operator History, Status History and Name History in place on its sheet: entries are added, changed,
 // reordered and removed in the section itself, then saved together. See docs/agents/design.md
 import { Form } from '@base-ui/react/form';
+import { Link } from '@inertiajs/react';
 import { cn } from 'cn';
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from 'lucide-react';
 import type * as React from 'react';
@@ -8,6 +9,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Pencil } from '@/components/park-editors';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
+import { OptionalRecordSelect } from '@/components/ride-editors';
 import { StatusSelect } from '@/components/status-select';
 import { EmptyNote, HistoryTable, Section, StatusName } from '@/components/sheet';
 import {
@@ -17,18 +19,31 @@ import {
     useTermsGate,
     useTermsSubmission,
 } from '@/components/terms-gate';
-import { compactText, quietNote } from '@/components/text';
+import { compactText, quietNote, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { change_areas, change_name_history, change_status_history } from '@/generated/routes/parks';
-import type { AreaResource, NameHistoryEntryResource, ParkResource, ParkStatus } from '@/generated/types';
+import {
+    change_areas,
+    change_name_history,
+    change_operator_history,
+    change_status_history,
+} from '@/generated/routes/parks';
+import type {
+    AreaResource,
+    NameHistoryEntryResource,
+    OperatorRefResource,
+    ParkResource,
+    ParkStatus,
+} from '@/generated/types';
+import { operatorUrl } from '@/lib/operator';
 import { type PartialDate, partialDateName } from '@/lib/partial-date';
 import { statusName } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
 
-type List = 'areas' | 'name_history' | 'status_history';
+type List = 'areas' | 'name_history' | 'operator_history' | 'status_history';
 type ParkErrors = Record<string, string>;
+type OperatorDraft = { operator: string | null; took_over: PartialDate | null };
 type StatusDraft = { status: ParkStatus | null; began: PartialDate | null };
 
 /** An entry being edited: `was` is what it was saved as, or null if added since; `key` follows it as it moves. */
@@ -404,6 +419,72 @@ const dated = (words: string, date: PartialDate | null) => (date ? `${words}, ${
 
 /** A history's entries, by position. */
 const historyEntry = (position: number) => `entry ${position}`;
+
+export function ParkOperatorHistory({
+    park,
+    operators,
+    parkParam,
+    ...edit
+}: SectionEdit & {
+    park: Pick<ParkResource, 'operator_history'>;
+    operators: ReadonlyArray<OperatorRefResource>;
+    className?: string;
+}) {
+    const operatorName = (id: string | null) =>
+        operators.find(operator => operator.id === id)?.name
+        ?? park.operator_history.find(entry => entry.operator.id === id)?.operator.name
+        ?? 'No Operator';
+    return (
+        <ListSection<OperatorDraft>
+            {...edit}
+            action={change_operator_history.url({ park: parkParam })}
+            title="Operator History"
+            entries={park.operator_history.map(({ operator, took_over }) => ({ operator: operator.id, took_over }))}
+            view={
+                <HistoryTable
+                    headings={['Operator', 'From']}
+                    rows={park.operator_history.map(({ operator, took_over }) => [
+                        <Link key="operator" href={operatorUrl(operator)} className={cn(textLink, touchTarget)}>
+                            {operator.name}
+                        </Link>,
+                        took_over,
+                    ])}
+                    empty="No Operator History yet."
+                />
+            }
+            list="operator_history"
+            fact="operator_history"
+            entryName={historyEntry}
+            addLabel="Add an entry"
+            // Histories keep the order saved, so it's theirs to set. See ADR 0010
+            reorderable
+            blank={() => ({ operator: null, took_over: null })}
+            summarise={entry => dated(operatorName(entry.operator), entry.took_over)}
+            fields={(entry, set, name) => (
+                <>
+                    <Field name={name('operator')} className={entryField}>
+                        <FieldLabel>Operator</FieldLabel>
+                        <OptionalRecordSelect
+                            records={operators}
+                            emptyLabel="Choose an Operator"
+                            value={entry.operator}
+                            onValueChange={operator => set({ ...entry, operator })}
+                        />
+                        <FieldError />
+                    </Field>
+                    <Field name={name('took_over')} className={entryField}>
+                        <FieldLabel>From</FieldLabel>
+                        <PartialDatePicker
+                            value={entry.took_over}
+                            onValueChange={took_over => set({ ...entry, took_over })}
+                        />
+                        <FieldError />
+                    </Field>
+                </>
+            )}
+        />
+    );
+}
 
 export function ParkStatusHistory({
     park,

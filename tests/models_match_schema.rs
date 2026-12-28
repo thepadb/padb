@@ -1,7 +1,7 @@
 use app::models::{
-    Area, Change, Manufacturer, ManufacturerNameHistory, Park, ParkNameHistory, ParkStatusHistory,
-    Revision, Ride, RideCoaster, RideModel, RideModelCoaster, RideModelNameHistory,
-    RideNameHistory, RideStatusHistory, User,
+    Area, Change, Manufacturer, ManufacturerNameHistory, Operator, OperatorNameHistory, Park,
+    ParkNameHistory, ParkOperatorHistory, ParkStatusHistory, Revision, Ride, RideCoaster,
+    RideModel, RideModelCoaster, RideModelNameHistory, RideNameHistory, RideStatusHistory, User,
 };
 use laravel::db;
 use laravel::model::Model;
@@ -70,6 +70,9 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<ParkNameHistory>(&["id"]).await?);
     problems.extend(check::<Manufacturer>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<ManufacturerNameHistory>(&["id"]).await?);
+    problems.extend(check::<Operator>(&["id", "created_at", "updated_at", "version"]).await?);
+    problems.extend(check::<OperatorNameHistory>(&["id"]).await?);
+    problems.extend(check::<ParkOperatorHistory>(&["id"]).await?);
     problems.extend(check::<Ride>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<RideCoaster>(&["ride_id", "category"]).await?);
     problems.extend(check::<RideNameHistory>(&["id"]).await?);
