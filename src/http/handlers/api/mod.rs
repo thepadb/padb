@@ -2,6 +2,7 @@ pub mod contributors;
 pub mod health;
 pub mod manufacturers;
 pub mod parks;
+pub mod rides;
 
 use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
 use laravel::http::{Json, StatusCode};

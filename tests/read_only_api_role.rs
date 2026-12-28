@@ -36,6 +36,7 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
     // Real API GET runs on `read_only` (`padb_read`) and succeeds.
     app.get("/api/v1/parks").await.assert_ok();
     app.get("/api/v1/manufacturers").await.assert_ok();
+    app.get("/api/v1/rides").await.assert_ok();
     app.get("/api/v1/contributors/system").await.assert_ok();
     app.get("/api/v1/contributors/system/revisions")
         .await
@@ -69,6 +70,15 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
                 .statement()
                 .await?;
             db::query!("SELECT count(*) AS count FROM manufacturer_name_histories")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM rides")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM ride_name_histories")
+                .statement()
+                .await?;
+            db::query!("SELECT count(*) AS count FROM ride_status_histories")
                 .statement()
                 .await?;
 

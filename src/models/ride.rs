@@ -1,0 +1,1094 @@
+//! Ride, Category, Name History and Status History models. See ADR 0004, ADR 0005 and ADR 0024.
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::db::{self, Json};
+use laravel::model::{create, model, update};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::{Timestamp, civil::Date};
+use laravel::validation::invalid;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::http::resources::ride::RideResource;
+use crate::models::{Area, DatePrecision, Park, ParkStatus, PartialDate, StatusHistoryEntry, User};
+
+use super::revision::{
+    CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
+    NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
+};
+
+/// The broad kind of Ride. See ADR 0005 and ADR 0024.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Category {
+    Coaster,
+    Flat,
+    Dark,
+    Water,
+    Transport,
+}
+
+impl Category {
+    pub fn parse(value: &str) -> Option<Self> {
+        serde_json::from_value(Value::String(value.to_owned())).ok()
+    }
+}
+
+#[model]
+pub struct Ride {
+    pub id: Uuid,
+    pub park_id: Uuid,
+    pub area_id: Option<Uuid>,
+    pub name: String,
+    pub category: Category,
+    pub min_height_cm: Option<i32>,
+    pub max_height_cm: Option<i32>,
+    #[default]
+    pub version: i64,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+#[model]
+pub struct RideNameHistory {
+    pub id: i64,
+    pub ride_id: Uuid,
+    pub position: i32,
+    pub name: String,
+    pub first_used_date: Option<Date>,
+    pub first_used_precision: Option<DatePrecision>,
+}
+
+#[model]
+pub struct RideStatusHistory {
+    pub id: i64,
+    pub ride_id: Uuid,
+    pub position: i32,
+    pub status: ParkStatus,
+    pub began_date: Option<Date>,
+    pub began_precision: Option<DatePrecision>,
+}
+
+impl From<RideNameHistory> for NameHistoryEntry {
+    fn from(entry: RideNameHistory) -> Self {
+        Self {
+            name: entry.name,
+            first_used: PartialDate::read_stored(entry.first_used_date, entry.first_used_precision),
+        }
+    }
+}
+
+impl From<RideStatusHistory> for StatusHistoryEntry {
+    fn from(entry: RideStatusHistory) -> Self {
+        Self {
+            status: entry.status,
+            began: PartialDate::read_stored(entry.began_date, entry.began_precision),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct RideDetails {
+    pub names: Vec<NameHistoryEntry>,
+    pub statuses: Vec<StatusHistoryEntry>,
+}
+
+impl RideDetails {
+    pub(crate) async fn load(ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Self>> {
+        let mut details = HashMap::<Uuid, Self>::new();
+        if ids.is_empty() {
+            return Ok(details);
+        }
+        for entry in RideNameHistory::query()
+            .filter(RideNameHistory::ride_id.is_in(ids.clone()))
+            .order_by(RideNameHistory::position)
+            .get()
+            .await?
+        {
+            details
+                .entry(entry.ride_id)
+                .or_default()
+                .names
+                .push(entry.into());
+        }
+        for entry in RideStatusHistory::query()
+            .filter(RideStatusHistory::ride_id.is_in(ids))
+            .order_by(RideStatusHistory::position)
+            .get()
+            .await?
+        {
+            details
+                .entry(entry.ride_id)
+                .or_default()
+                .statuses
+                .push(entry.into());
+        }
+        Ok(details)
+    }
+}
+
+async fn read_details(id: Uuid) -> laravel::Result<RideDetails> {
+    Ok(RideDetails::load(vec![id])
+        .await?
+        .remove(&id)
+        .unwrap_or_default())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+struct NamedRef {
+    id: Uuid,
+    name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+struct RideChanges {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<FieldChange<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    park: Option<FieldChange<NamedRef>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<FieldChange<Category>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    area: Option<FieldChange<NamedRef>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    min_height_cm: Option<FieldChange<i32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_height_cm: Option<FieldChange<i32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_history: Option<NameHistoryChange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status_history: Option<HistoryChange<StatusHistoryEntry>>,
+}
+
+impl RideChanges {
+    const SCHEMA_VERSION: i32 = 1;
+
+    fn decode(revision: &Revision) -> laravel::Result<Self> {
+        if revision.schema_version != Self::SCHEMA_VERSION {
+            return Err(laravel::abort_with(
+                409,
+                format!(
+                    "Unsupported Ride Revision schema version {}",
+                    revision.schema_version
+                ),
+            ));
+        }
+        Ok(Self::deserialize(Value::Object(
+            revision.changes.0.clone(),
+        ))?)
+    }
+
+    fn is_creation(&self) -> bool {
+        self.name
+            .as_ref()
+            .is_some_and(|name| name.from.is_none() && name.to.is_some())
+    }
+
+    fn is_empty(&self) -> bool {
+        self.name.is_none()
+            && self.park.is_none()
+            && self.category.is_none()
+            && self.area.is_none()
+            && self.min_height_cm.is_none()
+            && self.max_height_cm.is_none()
+            && self.name_history.is_none()
+            && self.status_history.is_none()
+    }
+}
+
+pub enum RideSave {
+    Create {
+        park_id: Uuid,
+        area_id: Option<Uuid>,
+        category: Category,
+        names: Vec<NameHistoryEntry>,
+        statuses: Vec<StatusHistoryEntry>,
+        min_height_cm: Option<i32>,
+        max_height_cm: Option<i32>,
+    },
+    Rename(NameHistoryEntry),
+    CorrectName(NameHistoryEntry),
+    NameHistory(Vec<NameHistoryEntry>),
+    AddStatus(StatusHistoryEntry),
+    CorrectStatus(StatusHistoryEntry),
+    StatusHistory(Vec<StatusHistoryEntry>),
+    Details {
+        park_id: Option<Uuid>,
+        category: Option<Category>,
+        area_id: Option<Option<Uuid>>,
+        min_height_cm: Option<Option<i32>>,
+        max_height_cm: Option<Option<i32>>,
+    },
+}
+
+pub enum RideSaveResult {
+    Saved(Ride),
+    Pending,
+    NotFound,
+    Stale,
+    Unchanged,
+    NotOnboarded,
+    Banned,
+    TermsOutdated,
+    UnsupportedEdit,
+    EmptyNameHistory,
+    BlankName(usize),
+    EmptyStatusHistory,
+    UnknownPark,
+    InvalidArea,
+    ParkImmutable,
+    CategoryImmutable,
+    InvalidMinHeight,
+    InvalidMaxHeight,
+    HeightRangeInverted,
+}
+
+fn optional_change<T: Eq + Clone>(from: Option<T>, to: Option<T>) -> Option<FieldChange<T>> {
+    (from != to).then_some(FieldChange { from, to })
+}
+
+struct WriteRide {
+    id: Uuid,
+    ride: Option<Ride>,
+    park_id: Uuid,
+    area_id: Option<Uuid>,
+    name: String,
+    category: Category,
+    min_height_cm: Option<i32>,
+    max_height_cm: Option<i32>,
+    names: Option<Vec<NameHistoryEntry>>,
+    statuses: Option<Vec<StatusHistoryEntry>>,
+}
+
+impl Ride {
+    // See ADR 0004, ADR 0012 and ADR 0024.
+    pub async fn save_revision(
+        target: Option<(Uuid, i64)>,
+        contributor_id: i64,
+        edit: RideSave,
+    ) -> laravel::Result<RideSaveResult> {
+        use RideSaveResult::*;
+
+        db::transaction(async move |_| {
+            let author = User::query()
+                .filter(User::id.eq(contributor_id))
+                .filter(User::email.is_not_null() & User::terms_accepted_at.is_not_null())
+                .shared_lock()
+                .first()
+                .await?;
+            let Some(author) = author.filter(User::has_completed_onboarding) else {
+                return Ok(NotOnboarded);
+            };
+            // See ADR 0013.
+            if author.banned_at.is_some() {
+                return Ok(Banned);
+            }
+            if author.needs_terms() {
+                return Ok(TermsOutdated);
+            }
+            let pending = author.review_passed_at.is_none();
+            let ride = if let Some((id, version)) = target {
+                let Some(ride) = lock_row(id).await? else {
+                    return Ok(NotFound);
+                };
+                if ride.version != version {
+                    return Ok(Stale);
+                }
+                Some(ride)
+            } else {
+                None
+            };
+            let id = ride
+                .as_ref()
+                .map_or_else(laravel::str::uuid7, |record| record.id);
+            let before = if ride.is_some() {
+                read_details(id).await?
+            } else {
+                RideDetails::default()
+            };
+            let before_name = ride.as_ref().map(|record| &record.name);
+            let before_category = ride.as_ref().map(|record| record.category);
+            let before_area = ride.as_ref().and_then(|record| record.area_id);
+            let before_min_height = ride.as_ref().and_then(|record| record.min_height_cm);
+            let before_max_height = ride.as_ref().and_then(|record| record.max_height_cm);
+
+            let (park_id, area_id, category, names, statuses, min_height_cm, max_height_cm) =
+                match (edit, ride.as_ref()) {
+                    (
+                        RideSave::Create {
+                            park_id,
+                            area_id,
+                            category,
+                            names,
+                            statuses,
+                            min_height_cm,
+                            max_height_cm,
+                        },
+                        None,
+                    ) => (
+                        park_id,
+                        area_id,
+                        category,
+                        names,
+                        statuses,
+                        min_height_cm,
+                        max_height_cm,
+                    ),
+                    (RideSave::Rename(entry), Some(current)) => {
+                        let mut names = before.names.clone();
+                        names.push(entry);
+                        (
+                            current.park_id,
+                            current.area_id,
+                            current.category,
+                            names,
+                            before.statuses.clone(),
+                            current.min_height_cm,
+                            current.max_height_cm,
+                        )
+                    }
+                    (RideSave::CorrectName(entry), Some(current)) => {
+                        let mut names = before.names.clone();
+                        let Some(last) = names.last_mut() else {
+                            return Ok(EmptyNameHistory);
+                        };
+                        *last = entry;
+                        (
+                            current.park_id,
+                            current.area_id,
+                            current.category,
+                            names,
+                            before.statuses.clone(),
+                            current.min_height_cm,
+                            current.max_height_cm,
+                        )
+                    }
+                    (RideSave::NameHistory(names), Some(current)) => (
+                        current.park_id,
+                        current.area_id,
+                        current.category,
+                        names,
+                        before.statuses.clone(),
+                        current.min_height_cm,
+                        current.max_height_cm,
+                    ),
+                    (RideSave::AddStatus(entry), Some(current)) => {
+                        let mut statuses = before.statuses.clone();
+                        statuses.push(entry);
+                        (
+                            current.park_id,
+                            current.area_id,
+                            current.category,
+                            before.names.clone(),
+                            statuses,
+                            current.min_height_cm,
+                            current.max_height_cm,
+                        )
+                    }
+                    (RideSave::CorrectStatus(entry), Some(current)) => {
+                        let mut statuses = before.statuses.clone();
+                        let Some(last) = statuses.last_mut() else {
+                            return Ok(EmptyStatusHistory);
+                        };
+                        *last = entry;
+                        (
+                            current.park_id,
+                            current.area_id,
+                            current.category,
+                            before.names.clone(),
+                            statuses,
+                            current.min_height_cm,
+                            current.max_height_cm,
+                        )
+                    }
+                    (RideSave::StatusHistory(statuses), Some(current)) => (
+                        current.park_id,
+                        current.area_id,
+                        current.category,
+                        before.names.clone(),
+                        statuses,
+                        current.min_height_cm,
+                        current.max_height_cm,
+                    ),
+                    (
+                        RideSave::Details {
+                            park_id,
+                            category,
+                            area_id,
+                            min_height_cm,
+                            max_height_cm,
+                        },
+                        Some(current),
+                    ) => {
+                        // See ADR 0004.
+                        if park_id.is_some_and(|next| next != current.park_id) {
+                            return Ok(ParkImmutable);
+                        }
+                        if category.is_some_and(|next| next != current.category) {
+                            return Ok(CategoryImmutable);
+                        }
+                        (
+                            current.park_id,
+                            area_id.unwrap_or(current.area_id),
+                            current.category,
+                            before.names.clone(),
+                            before.statuses.clone(),
+                            min_height_cm.unwrap_or(current.min_height_cm),
+                            max_height_cm.unwrap_or(current.max_height_cm),
+                        )
+                    }
+                    _ => return Ok(UnsupportedEdit),
+                };
+
+            let Some(last) = names.last() else {
+                return Ok(EmptyNameHistory);
+            };
+            if let Some(index) = names.iter().position(|entry| entry.name.trim().is_empty()) {
+                return Ok(BlankName(index));
+            }
+            if min_height_cm.is_some_and(|height| height <= 0) {
+                return Ok(InvalidMinHeight);
+            }
+            if max_height_cm.is_some_and(|height| height <= 0) {
+                return Ok(InvalidMaxHeight);
+            }
+            if let (Some(min), Some(max)) = (min_height_cm, max_height_cm)
+                && min > max
+            {
+                return Ok(HeightRangeInverted);
+            }
+
+            let park_ref = if ride.is_none() {
+                let Some(park_record) = Park::query()
+                    .filter(Park::id.eq(park_id))
+                    .shared_lock()
+                    .first()
+                    .await?
+                else {
+                    return Ok(UnknownPark);
+                };
+                Some(NamedRef {
+                    id: park_record.id,
+                    name: park_record.name,
+                })
+            } else {
+                None
+            };
+            let new_area_ref = if let Some(area) = area_id
+                && (ride.is_none() || before_area != Some(area))
+            {
+                let Some(area_record) = Area::query()
+                    .filter(Area::id.eq(area))
+                    .filter(Area::park_id.eq(park_id))
+                    .shared_lock()
+                    .first()
+                    .await?
+                else {
+                    return Ok(InvalidArea);
+                };
+                Some(NamedRef {
+                    id: area_record.id,
+                    name: area_record.name,
+                })
+            } else {
+                None
+            };
+            let old_area_ref = if let Some(old_id) = before_area
+                && before_area != area_id
+            {
+                Area::find(old_id).await?.map(|area| NamedRef {
+                    id: area.id,
+                    name: area.name,
+                })
+            } else {
+                None
+            };
+
+            let name = last.name.clone();
+            let changes = RideChanges {
+                name: FieldChange::between(before_name, &name),
+                park: park_ref.map(|to| FieldChange {
+                    from: None,
+                    to: Some(to),
+                }),
+                category: FieldChange::between(before_category.as_ref(), &category),
+                area: if before_area == area_id {
+                    None
+                } else {
+                    Some(FieldChange {
+                        from: old_area_ref,
+                        to: new_area_ref,
+                    })
+                },
+                min_height_cm: optional_change(before_min_height, min_height_cm),
+                max_height_cm: optional_change(before_max_height, max_height_cm),
+                name_history: HistoryChange::between(&before.names, &names),
+                status_history: HistoryChange::between(&before.statuses, &statuses),
+            };
+            if changes.is_empty() {
+                return Ok(Unchanged);
+            }
+            let write_names = changes.name_history.is_some().then_some(names);
+            let write_statuses = changes.status_history.is_some().then_some(statuses);
+            create!(Revision {
+                id: laravel::str::uuid7(),
+                record_type: RecordType::Ride,
+                record_id: id,
+                contributor_id,
+                changes: Json(Map::deserialize(serde_json::to_value(changes)?)?),
+                schema_version: RideChanges::SCHEMA_VERSION,
+                accepted_at: (!pending).then(laravel::now),
+            })
+            .await?;
+            if pending {
+                return Ok(Pending);
+            }
+            Ok(Saved(
+                Self::write_revision(WriteRide {
+                    id,
+                    ride,
+                    park_id,
+                    area_id,
+                    name,
+                    category,
+                    min_height_cm,
+                    max_height_cm,
+                    names: write_names,
+                    statuses: write_statuses,
+                })
+                .await?,
+            ))
+        })
+        .await
+    }
+
+    async fn write_revision(write: WriteRide) -> laravel::Result<Self> {
+        let WriteRide {
+            id,
+            ride,
+            park_id,
+            area_id,
+            name,
+            category,
+            min_height_cm,
+            max_height_cm,
+            names,
+            statuses,
+        } = write;
+        let ride = if let Some(mut ride) = ride {
+            let version = ride.version + 1;
+            update!(ride {
+                area_id,
+                name,
+                min_height_cm,
+                max_height_cm,
+                version
+            })
+            .await?;
+            ride
+        } else {
+            create!(Ride {
+                id,
+                park_id,
+                area_id,
+                name,
+                category,
+                min_height_cm,
+                max_height_cm,
+            })
+            .await?
+        };
+        if let Some(names) = names {
+            RideNameHistory::query()
+                .filter(RideNameHistory::ride_id.eq(id))
+                .delete()
+                .await?;
+            for (position, entry) in names.into_iter().enumerate() {
+                let (first_used_date, first_used_precision) =
+                    entry.first_used.map(PartialDate::to_stored).unzip();
+                create!(RideNameHistory {
+                    ride_id: id,
+                    position: position as i32,
+                    name: entry.name,
+                    first_used_date,
+                    first_used_precision,
+                })
+                .await?;
+            }
+        }
+        if let Some(statuses) = statuses {
+            RideStatusHistory::query()
+                .filter(RideStatusHistory::ride_id.eq(id))
+                .delete()
+                .await?;
+            for (position, entry) in statuses.into_iter().enumerate() {
+                let (began_date, began_precision) = entry.began.map(PartialDate::to_stored).unzip();
+                create!(RideStatusHistory {
+                    ride_id: id,
+                    position: position as i32,
+                    status: entry.status,
+                    began_date,
+                    began_precision,
+                })
+                .await?;
+            }
+        }
+        RecordType::Ride.record_change(id).await?;
+        Ok(ride)
+    }
+}
+
+async fn lock_row(id: Uuid) -> laravel::Result<Option<Ride>> {
+    Ride::query()
+        .filter(Ride::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await
+}
+
+pub(super) struct RideRevisionRecord;
+
+struct LockedRide(Option<Ride>);
+
+struct CurrentRide {
+    ride: Ride,
+    park_name: String,
+    area_name: Option<String>,
+    details: RideDetails,
+}
+
+// See ADR 0012.
+impl RevisionRecord for RideRevisionRecord {
+    fn label(&self) -> &'static str {
+        "Ride"
+    }
+
+    fn key(&self) -> &'static str {
+        "ride"
+    }
+
+    fn describe(&self, revision: &Revision) -> laravel::Result<RevisionDescription> {
+        let changes = RideChanges::decode(revision)?;
+        Ok(RevisionDescription {
+            creation: changes.is_creation(),
+            changes: serde_json::to_value(&changes)?,
+            proposed_name: changes.name.and_then(|name| name.to),
+        })
+    }
+
+    fn lock(&self, id: Uuid) -> RecordQuery<'_, Box<dyn LockedRecord>> {
+        Box::pin(
+            async move { Ok(Box::new(LockedRide(lock_row(id).await?)) as Box<dyn LockedRecord>) },
+        )
+    }
+
+    fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
+        Box::pin(async move {
+            Ride::query().filter(Ride::id.eq(id)).delete().await?;
+            Ok(())
+        })
+    }
+
+    fn names(&self, ids: HashSet<Uuid>) -> RecordQuery<'_, HashMap<Uuid, String>> {
+        Box::pin(async move {
+            Ok(Ride::query()
+                .find_many(ids)
+                .await?
+                .into_iter()
+                .map(|record| (record.id, record.name))
+                .collect())
+        })
+    }
+
+    fn current(
+        &self,
+        ids: HashSet<Uuid>,
+    ) -> RecordQuery<'_, HashMap<Uuid, Box<dyn CurrentRecord>>> {
+        Box::pin(async move {
+            let rides = Ride::query().find_many(ids).await?;
+            let ride_ids = rides.iter().map(|ride| ride.id).collect();
+            let park_ids: HashSet<_> = rides.iter().map(|ride| ride.park_id).collect();
+            let area_ids: HashSet<_> = rides.iter().filter_map(|ride| ride.area_id).collect();
+            let mut details = RideDetails::load(ride_ids).await?;
+            let parks: HashMap<_, _> = Park::query()
+                .find_many(park_ids)
+                .await?
+                .into_iter()
+                .map(|park| (park.id, park.name))
+                .collect();
+            let areas: HashMap<_, _> = Area::query()
+                .find_many(area_ids)
+                .await?
+                .into_iter()
+                .map(|area| (area.id, area.name))
+                .collect();
+            Ok(rides
+                .into_iter()
+                .map(|ride| {
+                    let id = ride.id;
+                    let park_name = parks.get(&ride.park_id).cloned().unwrap_or_default();
+                    let area_name = ride
+                        .area_id
+                        .and_then(|area_id| areas.get(&area_id).cloned());
+                    let details = details.remove(&id).unwrap_or_default();
+                    (
+                        id,
+                        Box::new(CurrentRide {
+                            ride,
+                            park_name,
+                            area_name,
+                            details,
+                        }) as Box<dyn CurrentRecord>,
+                    )
+                })
+                .collect())
+        })
+    }
+
+    fn preview_creation(
+        &self,
+        revision: &Revision,
+        since: &[String],
+    ) -> laravel::Result<Vec<String>> {
+        Ok(plan_revision(
+            revision,
+            None,
+            &RideDetails::default(),
+            since,
+            Direction::Apply,
+        )?
+        .skipped)
+    }
+}
+
+impl CurrentRecord for CurrentRide {
+    fn name(&self) -> &str {
+        &self.ride.name
+    }
+
+    fn resource(&self) -> laravel::Result<Value> {
+        Ok(serde_json::to_value(RideResource::from_ride(
+            &self.ride,
+            &self.park_name,
+            self.area_name.as_deref(),
+            &self.details,
+        ))?)
+    }
+
+    fn preview(&self, revision: &Revision, since: &[String]) -> laravel::Result<Vec<String>> {
+        let direction = if revision.accepted_at.is_some() {
+            Direction::Undo
+        } else {
+            Direction::Apply
+        };
+        Ok(plan_revision(revision, Some(&self.ride), &self.details, since, direction)?.skipped)
+    }
+}
+
+impl LockedRecord for LockedRide {
+    fn exists(&self) -> bool {
+        self.0.is_some()
+    }
+
+    fn apply<'a>(
+        self: Box<Self>,
+        revision: &'a Revision,
+        since: &'a [String],
+        direction: Direction,
+    ) -> RecordQuery<'a, Vec<String>> {
+        Box::pin(async move {
+            let id = revision.record_id;
+            let details = if self.0.is_some() {
+                read_details(id).await?
+            } else {
+                RideDetails::default()
+            };
+            let mut plan = plan_revision(revision, self.0.as_ref(), &details, since, direction)?;
+            if let Some(Some(area)) = plan.area {
+                let target_park = plan
+                    .park
+                    .or_else(|| self.0.as_ref().map(|record| record.park_id));
+                let belongs = match target_park {
+                    Some(park_id) => Area::query()
+                        .filter(Area::id.eq(area))
+                        .filter(Area::park_id.eq(park_id))
+                        .shared_lock()
+                        .first()
+                        .await?
+                        .is_some(),
+                    None => false,
+                };
+                if !belongs {
+                    if matches!(direction, Direction::Undo) {
+                        plan.area = None;
+                        plan.skipped.push("area".to_string());
+                    } else {
+                        invalid!(revision => "This Ride’s Area no longer belongs to its Park.");
+                    }
+                }
+            }
+            if plan.has_writes() {
+                let name = plan
+                    .name
+                    .or_else(|| self.0.as_ref().map(|record| record.name.clone()))
+                    .ok_or_else(|| laravel::Error::msg("A Ride needs a name"))?;
+                let park_id = plan
+                    .park
+                    .or_else(|| self.0.as_ref().map(|record| record.park_id))
+                    .ok_or_else(|| laravel::Error::msg("A Ride needs a Park"))?;
+                let category = plan
+                    .category
+                    .or_else(|| self.0.as_ref().map(|record| record.category))
+                    .ok_or_else(|| laravel::Error::msg("A Ride needs a Category"))?;
+                let area_id = plan
+                    .area
+                    .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.area_id));
+                let min_height_cm = plan
+                    .min_height_cm
+                    .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.min_height_cm));
+                let max_height_cm = plan
+                    .max_height_cm
+                    .unwrap_or_else(|| self.0.as_ref().and_then(|record| record.max_height_cm));
+
+                if self.0.is_none() {
+                    let exists = Park::query()
+                        .filter(Park::id.eq(park_id))
+                        .shared_lock()
+                        .first()
+                        .await?
+                        .is_some();
+                    if !exists {
+                        invalid!(revision => "This Ride’s Park no longer exists.");
+                    }
+                }
+                Ride::write_revision(WriteRide {
+                    id,
+                    ride: self.0,
+                    park_id,
+                    area_id,
+                    name,
+                    category,
+                    min_height_cm,
+                    max_height_cm,
+                    names: plan.names,
+                    statuses: plan.statuses,
+                })
+                .await?;
+            }
+            Ok(plan.skipped)
+        })
+    }
+}
+
+struct RevisionPlan {
+    name: Option<String>,
+    park: Option<Uuid>,
+    category: Option<Category>,
+    area: Option<Option<Uuid>>,
+    min_height_cm: Option<Option<i32>>,
+    max_height_cm: Option<Option<i32>>,
+    names: Option<Vec<NameHistoryEntry>>,
+    statuses: Option<Vec<StatusHistoryEntry>>,
+    skipped: Vec<String>,
+}
+
+impl RevisionPlan {
+    fn has_writes(&self) -> bool {
+        self.name.is_some()
+            || self.park.is_some()
+            || self.category.is_some()
+            || self.area.is_some()
+            || self.min_height_cm.is_some()
+            || self.max_height_cm.is_some()
+            || self.names.is_some()
+            || self.statuses.is_some()
+    }
+}
+
+fn plan_revision(
+    revision: &Revision,
+    ride: Option<&Ride>,
+    before: &RideDetails,
+    since: &[String],
+    direction: Direction,
+) -> laravel::Result<RevisionPlan> {
+    let changes = RideChanges::decode(revision)?;
+    let undo = direction == Direction::Undo;
+    let was_skipped = |field: &str| {
+        undo && revision
+            .superseded_fields
+            .0
+            .iter()
+            .any(|skipped| skipped == field)
+    };
+    let eligible =
+        |field: &str| !was_skipped(field) && !since.iter().any(|changed| changed == field);
+
+    fn value<T: Eq + Clone>(
+        eligible: bool,
+        undo: bool,
+        change: &FieldChange<T>,
+        current: Option<&T>,
+    ) -> Option<Option<T>> {
+        let (from, to) = if undo {
+            (&change.to, &change.from)
+        } else {
+            (&change.from, &change.to)
+        };
+        (eligible && current == from.as_ref()).then(|| to.clone())
+    }
+
+    let mut name = changes
+        .name
+        .as_ref()
+        .and_then(|change| {
+            value(
+                eligible("name"),
+                undo,
+                change,
+                ride.map(|record| &record.name),
+            )
+        })
+        .flatten();
+    let park = changes
+        .park
+        .as_ref()
+        .and_then(|change| {
+            let id_change = FieldChange {
+                from: change.from.as_ref().map(|entry| entry.id),
+                to: change.to.as_ref().map(|entry| entry.id),
+            };
+            value(
+                eligible("park"),
+                undo,
+                &id_change,
+                ride.map(|record| &record.park_id),
+            )
+        })
+        .flatten();
+    let category = changes
+        .category
+        .as_ref()
+        .and_then(|change| {
+            value(
+                eligible("category"),
+                undo,
+                change,
+                ride.map(|record| &record.category),
+            )
+        })
+        .flatten();
+    let area = changes.area.as_ref().and_then(|change| {
+        let id_change = FieldChange {
+            from: change.from.as_ref().map(|entry| entry.id),
+            to: change.to.as_ref().map(|entry| entry.id),
+        };
+        value(
+            eligible("area"),
+            undo,
+            &id_change,
+            ride.and_then(|record| record.area_id.as_ref()),
+        )
+    });
+    let mut min_height_cm = changes.min_height_cm.as_ref().and_then(|change| {
+        value(
+            eligible("min_height_cm"),
+            undo,
+            change,
+            ride.and_then(|record| record.min_height_cm.as_ref()),
+        )
+    });
+    let mut max_height_cm = changes.max_height_cm.as_ref().and_then(|change| {
+        value(
+            eligible("max_height_cm"),
+            undo,
+            change,
+            ride.and_then(|record| record.max_height_cm.as_ref()),
+        )
+    });
+
+    let next_min = min_height_cm.unwrap_or_else(|| ride.and_then(|record| record.min_height_cm));
+    let next_max = max_height_cm.unwrap_or_else(|| ride.and_then(|record| record.max_height_cm));
+    if let (Some(min), Some(max)) = (next_min, next_max)
+        && min > max
+    {
+        min_height_cm = None;
+        max_height_cm = None;
+    }
+
+    let mut names = changes
+        .name_history
+        .as_ref()
+        .filter(|_| eligible("name_history"))
+        .and_then(|change| {
+            if undo {
+                change.reverted_from(&before.names)
+            } else {
+                change.applied_to(&before.names)
+            }
+        });
+    if (changes.name.is_some() && name.is_none())
+        || (changes.name_history.is_some() && names.is_none())
+    {
+        name = None;
+        names = None;
+    }
+
+    let statuses = changes
+        .status_history
+        .as_ref()
+        .filter(|_| eligible("status_history"))
+        .and_then(|change| {
+            if undo {
+                change.reverted_from(&before.statuses)
+            } else {
+                change.applied_to(&before.statuses)
+            }
+        });
+
+    let skipped = [
+        ("name", changes.name.is_some(), name.is_some()),
+        ("park", changes.park.is_some(), park.is_some()),
+        ("category", changes.category.is_some(), category.is_some()),
+        ("area", changes.area.is_some(), area.is_some()),
+        (
+            "min_height_cm",
+            changes.min_height_cm.is_some(),
+            min_height_cm.is_some(),
+        ),
+        (
+            "max_height_cm",
+            changes.max_height_cm.is_some(),
+            max_height_cm.is_some(),
+        ),
+        (
+            "name_history",
+            changes.name_history.is_some(),
+            names.is_some(),
+        ),
+        (
+            "status_history",
+            changes.status_history.is_some(),
+            statuses.is_some(),
+        ),
+    ]
+    .into_iter()
+    .filter(|(field, changed, applied)| *changed && !applied && !was_skipped(field))
+    .map(|(field, _, _)| field.to_owned())
+    .collect();
+
+    Ok(RevisionPlan {
+        name,
+        park,
+        category,
+        area,
+        min_height_cm,
+        max_height_cm,
+        names,
+        statuses,
+        skipped,
+    })
+}
