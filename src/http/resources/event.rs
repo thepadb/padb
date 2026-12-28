@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::http::resources::{DEFAULT_LIMIT, NameHistoryEntryResource};
 use crate::models::event::{load_names, load_occurrences};
 use crate::models::{
-    Event, MemberKind, NameHistoryEntry, OccurrenceEntry, Park, PartialDate, Season,
+    Area, Event, MemberKind, NameHistoryEntry, OccurrenceEntry, Park, PartialDate, Season,
 };
 
 use super::ride::RideParkResource;
@@ -42,7 +42,7 @@ pub struct OccurrenceResource {
     pub members: Vec<OccurrenceMemberResource>,
 }
 
-/// Something placed at a Park that ran in an Occurrence, or that one could list.
+/// Something placed at a Park that ran in an Occurrence.
 #[derive(Serialize, JsonSchema)]
 pub struct OccurrenceMemberResource {
     /// UUIDv7 identifier.
@@ -50,6 +50,15 @@ pub struct OccurrenceMemberResource {
     pub kind: MemberKind,
     /// Current name.
     pub name: String,
+}
+
+/// Something an Occurrence could list, with the Area that tells namesakes apart.
+#[derive(Serialize, JsonSchema)]
+pub struct ParkMemberResource {
+    pub id: String,
+    pub kind: MemberKind,
+    pub name: String,
+    pub area: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -165,21 +174,32 @@ pub async fn list_events(
 }
 
 /// Everything at a Park an Occurrence could list, by kind then name.
-pub async fn park_members(park: Uuid) -> laravel::Result<Vec<OccurrenceMemberResource>> {
+pub async fn park_members(park: Uuid) -> laravel::Result<Vec<ParkMemberResource>> {
+    let areas: HashMap<Uuid, String> = Area::query()
+        .filter(Area::park_id.eq(park))
+        .get()
+        .await?
+        .into_iter()
+        .map(|area| (area.id, area.name))
+        .collect();
     let mut members = Vec::new();
     for kind in MemberKind::ALL {
-        let rows: Vec<(Uuid, String)> = db::table(kind.table())
-            .select(["id", "name"])
+        let rows: Vec<(Uuid, String, Option<Uuid>)> = db::table(kind.table())
+            .select(["id", "name", "area_id"])
             .filter(col("park_id").eq(park))
             .order_by("name")
             .order_by("id")
             .get()
             .await?;
-        members.extend(rows.into_iter().map(|(id, name)| OccurrenceMemberResource {
-            id: id.to_string(),
-            kind,
-            name,
-        }));
+        members.extend(
+            rows.into_iter()
+                .map(|(id, name, area_id)| ParkMemberResource {
+                    id: id.to_string(),
+                    kind,
+                    name,
+                    area: area_id.and_then(|area_id| areas.get(&area_id).cloned()),
+                }),
+        );
     }
     Ok(members)
 }

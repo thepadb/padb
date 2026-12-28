@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { quietNote } from '@/components/text';
 import { Checkbox } from '@/components/ui/checkbox';
-import type { OccurrenceMemberResource } from '@/generated/types';
+import type { OccurrenceMemberResource, ParkMemberResource } from '@/generated/types';
 import { memberKindNames } from '@/lib/event';
 
 export type MemberDraft = Pick<OccurrenceMemberResource, 'kind' | 'id'>;
@@ -13,7 +13,7 @@ export function MemberPicker({
     onValueChange,
 }: {
     value: ReadonlyArray<MemberDraft>;
-    options: ReadonlyArray<OccurrenceMemberResource>;
+    options: ReadonlyArray<ParkMemberResource>;
     onValueChange: (members: Array<MemberDraft>) => void;
 }) {
     const id = useId();
@@ -45,6 +45,9 @@ export function MemberPicker({
                                     />
                                     <span id={`${id}-${record.id}`} className="break-words">
                                         {record.name}
+                                        {record.area !== null && (
+                                            <span className="text-muted-foreground"> ({record.area})</span>
+                                        )}
                                     </span>
                                 </label>
                             ))}

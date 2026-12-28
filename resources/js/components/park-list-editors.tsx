@@ -42,7 +42,7 @@ import type {
     AreaResource,
     EventResource,
     NameHistoryEntryResource,
-    OccurrenceMemberResource,
+    ParkMemberResource,
     OperatorRefResource,
     ParkResource,
     ParkStatus,
@@ -442,7 +442,7 @@ export function EventOccurrences({
     ...edit
 }: Omit<SectionEdit, 'parkParam'> & {
     event: Pick<EventResource, 'id' | 'occurrences'>;
-    parkMembers: ReadonlyArray<OccurrenceMemberResource>;
+    parkMembers: ReadonlyArray<ParkMemberResource>;
     className?: string;
 }) {
     const memberName = (id: string) => parkMembers.find(record => record.id === id)?.name ?? 'Unknown';
