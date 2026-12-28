@@ -1,9 +1,12 @@
 //! Verifies the `padb_read` database role can read published tables and refuses API writes. See ADR 0020.
 
-use laravel::db;
+use laravel::config::database::Source;
+use laravel::db::sqlx::AssertSqlSafe;
+use laravel::db::{self, Values};
 use laravel::http::StatusCode;
-use laravel::str::Uuid;
+use laravel::str::{Uuid, uuid7};
 use laravel::testing::prelude::*;
+use serde_json::Value;
 
 async fn attempt_write() -> (StatusCode, String) {
     let id = Uuid::new_v4();
@@ -21,17 +24,150 @@ async fn attempt_write() -> (StatusCode, String) {
 
 #[tokio::test]
 async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> laravel::Result<()> {
-    let app = app::configure()
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_envs([("APP_ENV", "production"), ("INERTIA_SSR", "false")])
+    let configure = || {
+        app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([("APP_ENV", "production"), ("INERTIA_SSR", "false")])
+    };
+    let admin = configure().create();
+    let database = &admin.config().database;
+    let database_url = |name: &str| -> laravel::Result<reqwest::Url> {
+        let Some(Source::Url(url)) = database.connections.get(name).map(|config| &config.source)
+        else {
+            return Err(laravel::Error::msg(
+                "Read-only role tests require PostgreSQL URLs",
+            ));
+        };
+        reqwest::Url::parse(url).map_err(|_| laravel::Error::msg("Invalid PostgreSQL URL"))
+    };
+    let mut app_url = database_url(&database.default)?;
+    let mut read_url = database_url("read_only")?;
+    let name = format!("padb_read_role_{}", uuid7().simple());
+    app_url.set_path(&name);
+    read_url.set_path(&name);
+
+    admin
+        .scope(async || {
+            db::default_connection()?
+                .query(AssertSqlSafe(format!("CREATE DATABASE {name}")))
+                .statement()
+                .await
+        })
+        .await?;
+
+    let app = configure()
+        .with_envs([
+            ("DATABASE_URL", app_url.as_str()),
+            ("DB_READ_ONLY_URL", read_url.as_str()),
+        ])
         .with_routing(|routing, _| {
             routing.api(|route| {
                 route.post("/v1/_test-write", attempt_write);
             });
         })
         .create();
+    let result = tokio::spawn(check_role(app.clone())).await;
+    app.scope(async || -> laravel::Result<()> {
+        db::connection("read_only")?.close().await;
+        db::default_connection()?.close().await;
+        Ok(())
+    })
+    .await?;
+    admin
+        .scope(async || {
+            db::default_connection()?
+                .query(AssertSqlSafe(format!("DROP DATABASE {name}")))
+                .statement()
+                .await
+        })
+        .await?;
+    match result {
+        Ok(result) => result,
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(error) => Err(laravel::Error::msg(error.to_string())),
+    }
+}
 
+async fn read_record(app: &Application, path: &str, key: &str, park: Uuid, id: Uuid) -> Value {
+    let list = app.get(format!("/api/v1/{path}?park={park}")).await;
+    list.assert_ok()
+        .assert_json_path(&format!("{key}.0.id"), id);
+    let detail = app.get(format!("/api/v1/{path}/{id}")).await;
+    detail.assert_ok().assert_json_path("id", id);
+    let detail = detail.json();
+    assert_eq!(list.json()[key][0], detail, "{path} list and detail");
+    detail
+}
+
+async fn check_role(app: Application) -> laravel::Result<()> {
     app.command("migrate --force").await.assert_successful();
+    let park = uuid7();
+    let restaurant = uuid7();
+    let shop = uuid7();
+    app.scope(async || -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO parks (id, name, country, created_at, updated_at)
+             VALUES ({park}, 'Public Park', 'GB', now(), now())"
+        )
+        .statement()
+        .await?;
+        for (table, id, name, names, statuses, owner) in [
+            (
+                "restaurants",
+                restaurant,
+                "Park Cafe",
+                "restaurant_names",
+                "restaurant_statuses",
+                "restaurant_id",
+            ),
+            (
+                "shops",
+                shop,
+                "Park Shop",
+                "shop_names",
+                "shop_statuses",
+                "shop_id",
+            ),
+        ] {
+            db::table(table)
+                .insert(
+                    Values::new()
+                        .set("id", id)
+                        .set("park_id", park)
+                        .set("name", name)
+                        .set("created_at", laravel::now())
+                        .set("updated_at", laravel::now()),
+                )
+                .await?;
+            db::table(names)
+                .insert(
+                    Values::new()
+                        .set(owner, id)
+                        .set("position", 0)
+                        .set("name", name),
+                )
+                .await?;
+            db::table(statuses)
+                .insert(
+                    Values::new()
+                        .set(owner, id)
+                        .set("position", 0)
+                        .set("status", "operating"),
+                )
+                .await?;
+        }
+        Ok(())
+    })
+    .await?;
+
+    for (kind, id, name) in [
+        ("restaurants", restaurant, "Park Cafe"),
+        ("shops", shop, "Park Shop"),
+    ] {
+        let record = read_record(&app, kind, kind, park, id).await;
+        assert_eq!(record["name_history"][0]["name"], name);
+        assert_eq!(record["status_history"][0]["status"], "operating");
+    }
 
     // Real API GET runs on `read_only` (`padb_read`) and succeeds.
     app.get("/api/v1/parks").await.assert_ok();
@@ -123,6 +259,12 @@ async fn api_request_that_tries_to_write_is_refused_by_the_database_role() -> la
                 "walk_throughs",
                 "walk_through_name_histories",
                 "walk_through_status_histories",
+                "restaurants",
+                "restaurant_names",
+                "restaurant_statuses",
+                "shops",
+                "shop_names",
+                "shop_statuses",
             ] {
                 db::table(table).exists().await?;
             }

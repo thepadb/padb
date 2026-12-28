@@ -9,9 +9,11 @@ mod migrate_isolated;
 mod moderation;
 mod operators;
 mod parks;
+mod restaurants;
 mod ride_models;
 mod rides;
 mod seed_parks;
+mod shops;
 mod shows;
 mod walk_throughs;
 

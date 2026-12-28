@@ -10,7 +10,9 @@ import { Button } from '@/components/ui/button';
 import {
     meet_and_greets as browseMeetAndGreets,
     parks as browseParks,
+    restaurants as browseRestaurants,
     rides as browseRides,
+    shops as browseShops,
     shows as browseShows,
     walk_throughs as browseWalkThroughs,
 } from '@/generated/routes/browse';
@@ -19,14 +21,16 @@ import type {
     BrowseParkPage,
     MeetAndGreetShowProps,
     ParkShowProps,
+    RestaurantShowProps,
     RideShowProps,
     SharedProps,
+    ShopShowProps,
     ShowShowProps,
     WalkThroughShowProps,
 } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import { rideUrl } from '@/lib/ride';
-import { meet_and_greetUrl, showUrl, walk_throughUrl } from '@/lib/simple-placed';
+import { meet_and_greetUrl, restaurantUrl, shopUrl, showUrl, walk_throughUrl } from '@/lib/simple-placed';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usePages } from '@/lib/use-pages';
 
@@ -57,6 +61,15 @@ const kinds = [
         url: walk_throughUrl,
         browse: browseWalkThroughs,
     },
+    {
+        key: 'restaurants',
+        flag: 'has_restaurants',
+        singular: 'Restaurant',
+        plural: 'Restaurants',
+        url: restaurantUrl,
+        browse: browseRestaurants,
+    },
+    { key: 'shops', flag: 'has_shops', singular: 'Shop', plural: 'Shops', url: shopUrl, browse: browseShops },
 ] as const;
 
 type Kind = (typeof kinds)[number]['key'];
@@ -69,17 +82,29 @@ function kindPage(kind: Kind, page: { next: string | null } & Partial<Record<Kin
 function useViewedRecords() {
     const { props, component } = usePage<
         SharedProps &
-            Partial<ParkShowProps & RideShowProps & ShowShowProps & MeetAndGreetShowProps & WalkThroughShowProps>
+            Partial<
+                ParkShowProps &
+                    RideShowProps &
+                    ShowShowProps &
+                    MeetAndGreetShowProps &
+                    WalkThroughShowProps &
+                    RestaurantShowProps &
+                    ShopShowProps
+            >
     >();
     const ride = component === 'Rides/Show' ? props.ride : undefined;
     const show = component === 'Shows/Show' ? props.show : undefined;
     const meet_and_greet = component === 'MeetAndGreets/Show' ? props.meet_and_greet : undefined;
     const walk_through = component === 'WalkThroughs/Show' ? props.walk_through : undefined;
+    const restaurant = component === 'Restaurants/Show' ? props.restaurant : undefined;
+    const shop = component === 'Shops/Show' ? props.shop : undefined;
     const park =
         ride?.park
         ?? show?.park
         ?? meet_and_greet?.park
         ?? walk_through?.park
+        ?? restaurant?.park
+        ?? shop?.park
         ?? (component === 'Parks/Show' ? props.park : undefined);
     const child: ViewedChild | undefined = [
         ride && {
@@ -102,6 +127,16 @@ function useViewedRecords() {
             record: walk_through,
             firstPage: props.browse_walk_throughs && kindPage('walk_throughs', props.browse_walk_throughs),
         },
+        restaurant && {
+            kind: 'restaurants' as const,
+            record: restaurant,
+            firstPage: props.browse_restaurants && kindPage('restaurants', props.browse_restaurants),
+        },
+        shop && {
+            kind: 'shops' as const,
+            record: shop,
+            firstPage: props.browse_shops && kindPage('shops', props.browse_shops),
+        },
     ].find(item => item !== undefined);
     return {
         park:
@@ -113,6 +148,8 @@ function useViewedRecords() {
                 has_shows: !!show || !!props.shows?.length,
                 has_meet_and_greets: !!meet_and_greet || !!props.meet_and_greets?.length,
                 has_walk_throughs: !!walk_through || !!props.walk_throughs?.length,
+                has_restaurants: !!restaurant || !!props.restaurants?.length,
+                has_shops: !!shop || !!props.shops?.length,
             }),
         child,
     };
@@ -172,6 +209,8 @@ export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
                   has_shows: park.has_shows || currentPark.has_shows,
                   has_meet_and_greets: park.has_meet_and_greets || currentPark.has_meet_and_greets,
                   has_walk_throughs: park.has_walk_throughs || currentPark.has_walk_throughs,
+                  has_restaurants: park.has_restaurants || currentPark.has_restaurants,
+                  has_shops: park.has_shops || currentPark.has_shops,
               }
             : park;
         return (

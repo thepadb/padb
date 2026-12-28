@@ -8,8 +8,10 @@ use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 use crate::http::handlers::manufacturers::ManufacturerPath;
 use crate::http::handlers::meet_and_greets::MeetAndGreetPath;
 use crate::http::handlers::operators::OperatorPath;
+use crate::http::handlers::restaurants::RestaurantPath;
 use crate::http::handlers::ride_models::RideModelPath;
 use crate::http::handlers::rides::RidePath;
+use crate::http::handlers::shops::ShopPath;
 use crate::http::handlers::shows::ShowPath;
 use crate::http::handlers::walk_throughs::WalkThroughPath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
@@ -17,8 +19,10 @@ use crate::http::middleware::{HandleInertiaRequests, check_session_version, read
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::meet_and_greet::{MeetAndGreetPageResource, MeetAndGreetResource};
 use crate::http::resources::operator::{OperatorPageResource, OperatorResource};
+use crate::http::resources::restaurant::{RestaurantPageResource, RestaurantResource};
 use crate::http::resources::ride::{RidePageResource, RideResource};
 use crate::http::resources::ride_model::{RideModelPageResource, RideModelResource};
+use crate::http::resources::shop::{ShopPageResource, ShopResource};
 use crate::http::resources::show::{ShowPageResource, ShowResource};
 use crate::http::resources::walk_through::{WalkThroughPageResource, WalkThroughResource};
 use crate::http::resources::{
@@ -351,6 +355,71 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
                             .response_with::<ErrorBody>(404, "No Walk-through with that ID")
+                    })
+                    .operation(api::restaurants::index, |operation| {
+                        operation
+                            .summary("List Restaurants")
+                            .tag("Restaurants")
+                            .unauthenticated()
+                            .query::<api::restaurants::ListRestaurantsQuery>()
+                            .response_with::<RestaurantPageResource>(200, "A page of Restaurants")
+                            .response_with::<ErrorBody>(400, "Invalid cursor, limit or park")
+                    })
+                    .operation(api::restaurants::show, |operation| {
+                        operation
+                            .summary("Get a Restaurant")
+                            .tag("Restaurants")
+                            .unauthenticated()
+                            .path::<RestaurantPath>()
+                            .response_with::<RestaurantResource>(200, "The requested Restaurant")
+                            .response_with::<ErrorBody>(400, "Not a Restaurant ID")
+                            .response_with::<ErrorBody>(404, "No Restaurant with that ID")
+                            .response_with::<api::restaurants::RestaurantRemoved>(
+                                410,
+                                "The Restaurant was removed",
+                            )
+                    })
+                    .operation(api::restaurants::revisions, |operation| {
+                        operation
+                            .summary("List a Restaurant's Revisions")
+                            .tag("Restaurants")
+                            .unauthenticated()
+                            .path::<RestaurantPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Restaurant with that ID")
+                    })
+                    .operation(api::shops::index, |operation| {
+                        operation
+                            .summary("List Shops")
+                            .tag("Shops")
+                            .unauthenticated()
+                            .query::<api::shops::ListShopsQuery>()
+                            .response_with::<ShopPageResource>(200, "A page of Shops")
+                            .response_with::<ErrorBody>(400, "Invalid cursor, limit or park")
+                    })
+                    .operation(api::shops::show, |operation| {
+                        operation
+                            .summary("Get a Shop")
+                            .tag("Shops")
+                            .unauthenticated()
+                            .path::<ShopPath>()
+                            .response_with::<ShopResource>(200, "The requested Shop")
+                            .response_with::<ErrorBody>(400, "Not a Shop ID")
+                            .response_with::<ErrorBody>(404, "No Shop with that ID")
+                            .response_with::<api::shops::ShopRemoved>(410, "The Shop was removed")
+                    })
+                    .operation(api::shops::revisions, |operation| {
+                        operation
+                            .summary("List a Shop's Revisions")
+                            .tag("Shops")
+                            .unauthenticated()
+                            .path::<ShopPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Shop with that ID")
                     })
                     .operation(api::contributors::show, |operation| {
                         operation

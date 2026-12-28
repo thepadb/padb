@@ -4,7 +4,10 @@ import { signInContributor } from './contributor-fixture';
 import { expectAccessible, expectShell } from './expectations';
 import { heading, section, sheet } from './park-sheet';
 
-async function addFromPark(page: Page, kind: 'Ride' | 'Show' | 'Meet & Greet' | 'Walk-through') {
+async function addFromPark(
+    page: Page,
+    kind: 'Ride' | 'Show' | 'Meet & Greet' | 'Walk-through' | 'Restaurant' | 'Shop',
+) {
     await section(page, 'In this Park').getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: kind, exact: true }).click();
 }
@@ -196,4 +199,51 @@ test('Meet & Greets and Walk-throughs can be added from a Park and found in Brow
     await tree.getByRole('link', { name: kinds[1].name }).click();
     await expect(heading(page)).toHaveText(kinds[1].name);
     await expect(tree.getByRole('button', { name: `${kinds[0].plural} at ${parkName}` })).toBeVisible();
+});
+
+test('Restaurants and Shops can be added from a Park and found in Browse', async ({ page }) => {
+    await signInContributor(page, 'trusted_contributor');
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const parkName = `Dining and Shopping Park ${suffix}`;
+    const parkUrl = await createParkWithAreas(page, parkName, ['Main Square']);
+    const kinds = [
+        { singular: 'Restaurant', plural: 'Restaurants', name: `Carousel Café ${suffix}` },
+        { singular: 'Shop', plural: 'Shops', name: `Carousel Gifts ${suffix}` },
+    ] as const;
+
+    await expect(section(page, 'Restaurants and Shops')).toContainText('No Restaurants or Shops yet.');
+    await kinds.reduce(async (previous, kind) => {
+        await previous;
+        await addFromPark(page, kind.singular);
+        const form = sheet(page).getByRole('form', { name: `New ${kind.singular}` });
+        await form.getByLabel('Name', { exact: true }).fill(kind.name);
+        await form.getByRole('combobox', { name: 'Area' }).click();
+        await page.getByRole('option', { name: 'Main Square', exact: true }).click();
+        await expectAccessible(page);
+        await form.getByRole('button', { name: 'Save' }).click();
+        await expect(heading(page)).toHaveText(kind.name);
+        await expect(section(page, 'Name History')).toContainText(kind.name);
+        await expect(section(page, 'Status History')).toBeVisible();
+        await expectAccessible(page);
+        await page.goto(parkUrl);
+    }, Promise.resolve());
+
+    const attractions = section(page, 'In this Park');
+    const diningAndShopping = section(page, 'Restaurants and Shops');
+    await expect(attractions).toContainText('Nothing added yet.');
+    await expect(diningAndShopping.getByRole('heading', { level: 3 })).toHaveText(kinds.map(kind => kind.plural));
+    await expect(diningAndShopping.getByRole('heading', { level: 4 })).toHaveText(['Main Square', 'Main Square']);
+
+    const tree = page.getByRole('navigation', { name: 'Browse' });
+    await tree.getByRole('button', { name: `Contents of ${parkName}` }).click();
+    await kinds.reduce(async (previous, kind) => {
+        await previous;
+        const link = diningAndShopping.getByRole('link', { name: kind.name });
+        await expect(link).toBeVisible();
+        await tree.getByRole('button', { name: `${kind.plural} at ${parkName}` }).click();
+        const treeLink = tree.getByRole('link', { name: kind.name });
+        await expect(treeLink).toBeVisible();
+        expect(await treeLink.getAttribute('href')).toBe(await link.getAttribute('href'));
+    }, Promise.resolve());
+    await expectAccessible(page);
 });

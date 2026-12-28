@@ -1,4 +1,6 @@
 use crate::http::handlers::meet_and_greets;
+use crate::http::handlers::restaurants;
+use crate::http::handlers::shops;
 use crate::http::handlers::walk_throughs;
 use laravel::http::middleware::{
     ConvertEmptyStringsToNull, PreventRequestForgery, Throttle, TrimStrings, ValidateSignature,
@@ -25,6 +27,8 @@ pub fn routes(route: &mut Router, development: bool) {
         browse::meet_and_greets,
     );
     route.get("/browse/parks/{park}/walk-throughs", browse::walk_throughs);
+    route.get("/browse/parks/{park}/restaurants", browse::restaurants);
+    route.get("/browse/parks/{park}/shops", browse::shops);
     route.middleware(require_onboarding).group(|route| {
         // See ADR 0025.
         route.get("/docs/api", laravel_openapi::docs_ui);
@@ -87,6 +91,12 @@ fn onboarded_routes(route: &mut Router) {
             walk_throughs::new_walk_through,
         )
         .middleware(walk_throughs::require_walk_through_contributor);
+    route
+        .get("/parks/{park}/restaurants/new", restaurants::new_restaurant)
+        .middleware(restaurants::require_restaurant_contributor);
+    route
+        .get("/parks/{park}/shops/new", shops::new_shop)
+        .middleware(shops::require_shop_contributor);
     route
         .post(
             "/parks/{park}/operator-history",
@@ -216,6 +226,64 @@ fn onboarded_routes(route: &mut Router) {
         )
         .middleware(walk_throughs::require_walk_through_contributor);
     route.get("/walk-throughs/{walk_through}", walk_throughs::show);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(restaurants::require_restaurant_contributor)
+        .group(|route| {
+            route.post("/restaurants", restaurants::store);
+            route.post("/restaurants/{restaurant}/name", restaurants::change_name);
+        });
+    route
+        .post(
+            "/restaurants/{restaurant}/status",
+            restaurants::change_status,
+        )
+        .middleware(restaurants::require_restaurant_contributor);
+    route
+        .post(
+            "/restaurants/{restaurant}/details",
+            restaurants::change_details,
+        )
+        .middleware(restaurants::require_restaurant_contributor);
+    route
+        .post(
+            "/restaurants/{restaurant}/name-history",
+            restaurants::change_name_history,
+        )
+        .middleware(restaurants::require_restaurant_contributor);
+    route
+        .post(
+            "/restaurants/{restaurant}/status-history",
+            restaurants::change_status_history,
+        )
+        .middleware(restaurants::require_restaurant_contributor);
+    route.get("/restaurants/{restaurant}", restaurants::show);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(shops::require_shop_contributor)
+        .group(|route| {
+            route.post("/shops", shops::store);
+            route.post("/shops/{shop}/name", shops::change_name);
+        });
+    route
+        .post("/shops/{shop}/status", shops::change_status)
+        .middleware(shops::require_shop_contributor);
+    route
+        .post("/shops/{shop}/details", shops::change_details)
+        .middleware(shops::require_shop_contributor);
+    route
+        .post("/shops/{shop}/name-history", shops::change_name_history)
+        .middleware(shops::require_shop_contributor);
+    route
+        .post("/shops/{shop}/status-history", shops::change_status_history)
+        .middleware(shops::require_shop_contributor);
+    route.get("/shops/{shop}", shops::show);
     route.get("/manufacturers", manufacturers::index);
     route
         .get("/manufacturers/new", manufacturers::new_manufacturer)

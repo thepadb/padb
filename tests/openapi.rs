@@ -55,12 +55,18 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /parks",
             "GET /parks/{park}",
             "GET /parks/{park}/revisions",
+            "GET /restaurants",
+            "GET /restaurants/{restaurant}",
+            "GET /restaurants/{restaurant}/revisions",
             "GET /ride-models",
             "GET /ride-models/{ride_model}",
             "GET /ride-models/{ride_model}/revisions",
             "GET /rides",
             "GET /rides/{ride}",
             "GET /rides/{ride}/revisions",
+            "GET /shops",
+            "GET /shops/{shop}",
+            "GET /shops/{shop}/revisions",
             "GET /shows",
             "GET /shows/{show}",
             "GET /shows/{show}/revisions",
@@ -110,7 +116,12 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             .iter()
             .any(|param| param["name"] == "park" && param["in"] == "query")
     );
-    for path in ["/meet-and-greets", "/walk-throughs"] {
+    for path in [
+        "/meet-and-greets",
+        "/walk-throughs",
+        "/restaurants",
+        "/shops",
+    ] {
         let params = paths[path]["get"]["parameters"].as_array().unwrap();
         for name in ["park", "after", "limit"] {
             assert!(
@@ -136,6 +147,8 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "/shows/{show}/revisions",
         "/meet-and-greets/{meet_and_greet}/revisions",
         "/walk-throughs/{walk_through}/revisions",
+        "/restaurants/{restaurant}/revisions",
+        "/shops/{shop}/revisions",
     ] {
         assert_eq!(
             &paths[path]["get"]["responses"]["200"]["content"]["application/json"]["schema"],
@@ -178,6 +191,12 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "WalkThroughResource",
         "WalkThroughPageResource",
         "WalkThroughRemoved",
+        "RestaurantResource",
+        "RestaurantPageResource",
+        "RestaurantRemoved",
+        "ShopResource",
+        "ShopPageResource",
+        "ShopRemoved",
         "Category",
         "CoasterStatsResource",
         "RevisionPage",
