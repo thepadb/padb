@@ -213,6 +213,10 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "EventRemoved",
         "Season",
         "OccurrenceResource",
+        "OccurrenceMemberResource",
+        "MemberKind",
+        "EventRefResource",
+        "SeasonalOccurrenceResource",
         "Category",
         "CoasterStatsResource",
         "RevisionPage",
@@ -229,6 +233,27 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             schemas.keys().collect::<Vec<_>>()
         );
     }
+
+    for name in [
+        "RideResource",
+        "ShowResource",
+        "MeetAndGreetResource",
+        "WalkThroughResource",
+        "RestaurantResource",
+        "ShopResource",
+    ] {
+        for field in ["seasonal", "occurrences"] {
+            assert!(
+                schemas[name]["properties"].get(field).is_some(),
+                "no {field} property in {name}"
+            );
+        }
+    }
+    assert!(
+        schemas["OccurrenceResource"]["properties"]
+            .get("members")
+            .is_some()
+    );
 
     let coaster = &schemas["CoasterStatsResource"]["properties"];
     for field in ["height_m", "drop_m", "length_m"] {

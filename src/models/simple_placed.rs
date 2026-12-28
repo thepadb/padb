@@ -12,6 +12,7 @@ macro_rules! simple_placed {
         use serde::{Deserialize, Serialize};
         use serde_json::Value;
 
+        use crate::http::resources::placed::seasonal_occurrences;
         use crate::http::resources::$resource_module::$Resource;
 
         use super::placed::{
@@ -101,6 +102,7 @@ macro_rules! simple_placed {
                     mut histories,
                     parks,
                     areas,
+                    memberships,
                 } = Placements::load(&shows).await?;
                 shows
                     .into_iter()
@@ -111,7 +113,11 @@ macro_rules! simple_placed {
                             .and_then(|area_id| areas.get(&area_id).map(String::as_str));
                         let history = histories.remove(&show.id).unwrap_or_default();
                         let view = serde_json::to_value($Resource::$from_record(
-                            &show, park_name, area_name, &history,
+                            &show,
+                            park_name,
+                            area_name,
+                            &history,
+                            seasonal_occurrences(memberships.get(&show.id)),
                         ))?;
                         Ok((show, history, view))
                     })

@@ -12,14 +12,19 @@ use std::future::Future;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Area, NameHistoryEntry, Park, ParkStatus, StatusHistoryEntry};
+use crate::models::{
+    Area, Event, MemberKind, NameHistoryEntry, Occurrence, Park, ParkStatus, StatusHistoryEntry,
+};
 
+use super::occurrence_member::memberships;
 use super::revision::{
     Direction, FieldChange, HistoryChange, NameHistoryChange, RecordType, planned, planned_ref,
 };
 
 /// A kind's current record and history tables, implemented by [`placed_record!`].
 pub(crate) trait Placed: Sync {
+    const MEMBER: MemberKind;
+
     fn id(&self) -> Uuid;
     fn name(&self) -> &str;
     fn park_id(&self) -> Uuid;
@@ -78,6 +83,8 @@ macro_rules! placed_record {
         }
 
         impl $crate::models::placed::Placed for $record {
+            const MEMBER: $crate::models::MemberKind = $crate::models::MemberKind::$record;
+
             fn id(&self) -> laravel::str::Uuid {
                 self.id
             }
@@ -648,6 +655,7 @@ pub(crate) struct Placements {
     pub histories: HashMap<Uuid, Histories>,
     pub parks: HashMap<Uuid, String>,
     pub areas: HashMap<Uuid, String>,
+    pub memberships: HashMap<Uuid, Vec<(Event, Occurrence)>>,
 }
 
 impl Placements {
@@ -667,10 +675,12 @@ impl Placements {
             .into_iter()
             .map(|area| (area.id, area.name))
             .collect();
+        let memberships = memberships(R::MEMBER, records.iter().map(Placed::id).collect()).await?;
         Ok(Self {
             histories,
             parks,
             areas,
+            memberships,
         })
     }
 }

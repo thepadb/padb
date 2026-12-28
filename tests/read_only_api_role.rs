@@ -6,7 +6,7 @@ use laravel::db::{self, Values};
 use laravel::http::StatusCode;
 use laravel::str::{Uuid, uuid7};
 use laravel::testing::prelude::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 async fn attempt_write() -> (StatusCode, String) {
     let id = Uuid::new_v4();
@@ -106,6 +106,32 @@ async fn check_role(app: Application) -> laravel::Result<()> {
     let shop = uuid7();
     let event = uuid7();
     let occurrence = uuid7();
+    let members = [
+        ("rides", "rides", "ride", uuid7(), "Park Ride"),
+        ("shows", "shows", "show", uuid7(), "Park Show"),
+        (
+            "meet-and-greets",
+            "meet_and_greets",
+            "meet_and_greet",
+            uuid7(),
+            "Park Meet & Greet",
+        ),
+        (
+            "walk-throughs",
+            "walk_throughs",
+            "walk_through",
+            uuid7(),
+            "Park Walk-through",
+        ),
+        (
+            "restaurants",
+            "restaurants",
+            "restaurant",
+            restaurant,
+            "Park Cafe",
+        ),
+        ("shops", "shops", "shop", shop, "Park Shop"),
+    ];
     app.scope(async || -> laravel::Result<()> {
         db::query!(
             "INSERT INTO parks (id, name, country, created_at, updated_at)
@@ -176,6 +202,27 @@ async fn check_role(app: Application) -> laravel::Result<()> {
                 )
                 .await?;
         }
+        for (_, table, kind, id, name) in members {
+            if id != restaurant && id != shop {
+                let mut values = Values::new()
+                    .set("id", id)
+                    .set("park_id", park)
+                    .set("name", name)
+                    .set("created_at", laravel::now())
+                    .set("updated_at", laravel::now());
+                if kind == "ride" {
+                    values = values.set("category", "flat");
+                }
+                db::table(table).insert(values).await?;
+            }
+            db::table("occurrence_members")
+                .insert(
+                    Values::new()
+                        .set("occurrence_id", occurrence)
+                        .set(format!("{kind}_id"), id),
+                )
+                .await?;
+        }
         Ok(())
     })
     .await?;
@@ -193,6 +240,25 @@ async fn check_role(app: Application) -> laravel::Result<()> {
     assert_eq!(record["name_history"][0]["name"], "Fright Nights");
     assert_eq!(record["occurrences"][0]["id"], occurrence.to_string());
     assert_eq!(record["occurrences"][0]["start"], "2025-10-31");
+    let listed = record["occurrences"][0]["members"]
+        .as_array()
+        .expect("members");
+    assert_eq!(listed.len(), members.len());
+    for (path, key, kind, id, name) in members {
+        assert!(listed.contains(&json!({"id": id, "kind": kind, "name": name})));
+        let member = read_record(&app, path, key, park, id).await;
+        assert_eq!(member["seasonal"], true, "{path}");
+        assert_eq!(
+            member["occurrences"],
+            json!([{
+                "id": occurrence,
+                "event": { "id": event, "name": "Fright Nights" },
+                "start": "2025-10-31",
+                "end": null
+            }]),
+            "{path}"
+        );
+    }
 
     // Real API GET runs on `read_only` (`padb_read`) and succeeds.
     app.get("/api/v1/parks").await.assert_ok();
@@ -293,6 +359,7 @@ async fn check_role(app: Application) -> laravel::Result<()> {
                 "events",
                 "event_names",
                 "occurrences",
+                "occurrence_members",
             ] {
                 db::table(table).exists().await?;
             }

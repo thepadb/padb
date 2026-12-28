@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type NameEdit, NameEditButton, ParkNameEditor, useParkStatusEditor } from '@/components/park-editors';
 import { NameHistory, StatusHistory } from '@/components/park-list-editors';
 import { PlacedDetailsEditor } from '@/components/placed-editors';
+import { SeasonalMarker, SeasonalOccurrences } from '@/components/seasonal';
 import { Breadcrumbs, Placeholder, RecordName, Section } from '@/components/sheet';
 import { RevisionList } from '@/components/revision-list';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
@@ -93,6 +94,7 @@ export function SimplePlacedSheet({
                 className={cn(firstColumn, 'mt-4 mb-8')}
                 action={canEdit && <NameEditButton editing={editingName} open={openName} button={nameButton} />}
             >
+                <SeasonalMarker seasonal={show.seasonal} />
                 {canEdit && editingName && (
                     <ParkNameEditor
                         action={nameAction}
@@ -127,6 +129,7 @@ export function SimplePlacedSheet({
                     }
                 />
             </Section>
+            <SeasonalOccurrences occurrences={show.occurrences} className={firstColumn} />
             <div className={cn(firstColumn, 'grid gap-x-8 md:grid-cols-2')}>
                 <StatusHistory
                     entries={show.status_history}

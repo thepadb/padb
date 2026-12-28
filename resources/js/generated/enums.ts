@@ -12,6 +12,16 @@ export const Category = {
   Transport: 'transport',
 } as const satisfies Record<string, Category>
 
+export type MemberKind = 'ride' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop'
+export const MemberKind = {
+  Ride: 'ride',
+  Show: 'show',
+  MeetAndGreet: 'meet_and_greet',
+  WalkThrough: 'walk_through',
+  Restaurant: 'restaurant',
+  Shop: 'shop',
+} as const satisfies Record<string, MemberKind>
+
 export type ParkStatus = 'announced' | 'under_construction' | 'operating' | 'refurbishing' | 'sbno' | 'closed' | 'demolished' | 'relocated'
 export const ParkStatus = {
   Announced: 'announced',

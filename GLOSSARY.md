@@ -93,6 +93,9 @@ The time of year an Event is associated with: Halloween, Christmas, Easter, spri
 One dated running of an Event (e.g. 26 September to 2 November 2025), with everything Seasonal that ran in it.
 _Avoid_: Edition, Instance, Year.
 
+**Member**:
+Anything listed as having run in an Occurrence.
+
 **Name History**:
 Every name anything in PADB has had, in order, each with the Partial Date it was first used. The last entry is its current name (ADR 0018).
 _Avoid_: Aliases, AKA.

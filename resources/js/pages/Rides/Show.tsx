@@ -5,6 +5,7 @@ import { type NameEdit, NameEditButton, ParkNameEditor, useParkStatusEditor } fr
 import { NameHistory, StatusHistory } from '@/components/park-list-editors';
 import { RideDetailsEditor } from '@/components/ride-editors';
 import { RideRevisions } from '@/components/ride-revisions';
+import { SeasonalMarker, SeasonalOccurrences } from '@/components/seasonal';
 import { Breadcrumbs, Placeholder, RecordName, Section } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
@@ -98,6 +99,7 @@ export default function RideShow({
                 className={cn(firstColumn, 'mt-4 mb-8')}
                 action={canEdit && <NameEditButton editing={editingName} open={openName} button={nameButton} />}
             >
+                <SeasonalMarker seasonal={ride.seasonal} />
                 {canEdit && editingName && (
                     <ParkNameEditor
                         action={nameAction}
@@ -133,6 +135,7 @@ export default function RideShow({
                     }
                 />
             </Section>
+            <SeasonalOccurrences occurrences={ride.occurrences} className={firstColumn} />
             <div className={cn(firstColumn, 'grid gap-x-8 md:grid-cols-2')}>
                 <StatusHistory
                     entries={ride.status_history}
