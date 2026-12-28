@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CoasterStatsFields } from '@/components/coaster-stats';
 import { ParkForm, ParkNameField } from '@/components/park-editors';
 import { PartialDatePicker } from '@/components/partial-date-picker';
-import { CategorySelect, OptionalRecordSelect, RideModelField } from '@/components/ride-editors';
+import { CategorySelect, OptionalRecordSelect, RelocatedFromField, RideModelField } from '@/components/ride-editors';
 import { Breadcrumbs, Section } from '@/components/sheet';
 import { StatusSelect } from '@/components/status-select';
 import { draftText, useTermsDraft } from '@/components/terms-gate';
@@ -117,6 +117,7 @@ function RideNewForm({
                             value={modelId}
                             onValueChange={selectModel}
                         />
+                        <RelocatedFromField defaultValue={draftText(data, 'relocated_from')} />
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field name="min_height_cm">
                                 <FieldLabel>Minimum height (cm)</FieldLabel>

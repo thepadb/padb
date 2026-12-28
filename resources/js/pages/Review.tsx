@@ -201,7 +201,11 @@ function ReviewCard({
                         >
                             {({ errors, processing }) => {
                                 const revisionError =
-                                    errors.revision ?? errors.areas ?? errors.manufacturer ?? errors.ride_model;
+                                    errors.revision
+                                    ?? errors.areas
+                                    ?? errors.manufacturer
+                                    ?? errors.ride_model
+                                    ?? errors.relocated_from;
                                 return (
                                     <>
                                         {revisionError && (

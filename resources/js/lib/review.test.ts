@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ManufacturerResource, ParkResource } from '@/generated/types';
+import type { ManufacturerResource, ParkResource, RideResource } from '@/generated/types';
 import { recordReviews, withRejected } from './review';
 
 const { fields: reviewFields, fieldNames: reviewFieldNames } = recordReviews.park;
@@ -51,6 +51,35 @@ describe('Manufacturer review', () => {
         expect(record.label).toBe('Manufacturer');
         expect(record.fieldNames.name_history).toBe('Name History');
     });
+});
+
+it('compares a Ride’s Relocation source by name in review', () => {
+    const prior = { id: 'prior', name: 'Old Coaster' };
+    const source = { id: 'source', name: 'Original Ride' };
+    const ride: RideResource = {
+        id: 'ride',
+        name: 'Relocated Ride',
+        park: { id: 'park', name: 'New Park' },
+        category: 'coaster',
+        area: null,
+        manufacturer: null,
+        ride_model: null,
+        relocated_from: prior,
+        relocated_to: null,
+        min_height_cm: null,
+        max_height_cm: null,
+        name_history: [],
+        status_history: [],
+    };
+    const { fields, fieldNames } = recordReviews.ride;
+    expect(fieldNames.relocated_from).toBe('Relocated from');
+    expect(fields({ relocated_from: { from: prior, to: source } }, ride)).toEqual([
+        {
+            key: 'relocated_from',
+            rows: [{ key: 'relocated_from', before: 'Old Coaster', proposed: 'Original Ride' }],
+            current: 'Old Coaster',
+        },
+    ]);
 });
 
 const park: ParkResource = {
