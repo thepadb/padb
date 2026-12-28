@@ -49,6 +49,9 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /parks",
             "GET /parks/{park}",
             "GET /parks/{park}/revisions",
+            "GET /ride-models",
+            "GET /ride-models/{ride_model}",
+            "GET /ride-models/{ride_model}/revisions",
             "GET /rides",
             "GET /rides/{ride}",
             "GET /rides/{ride}/revisions"
@@ -74,6 +77,19 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             .iter()
             .any(|param| param["name"] == "manufacturer" && param["in"] == "query")
     );
+    assert!(
+        ride_params
+            .iter()
+            .any(|param| param["name"] == "ride_model" && param["in"] == "query")
+    );
+    let model_params = doc["paths"]["/ride-models"]["get"]["parameters"]
+        .as_array()
+        .expect("list Ride Models parameters");
+    assert!(
+        model_params
+            .iter()
+            .any(|param| param["name"] == "manufacturer" && param["in"] == "query")
+    );
     assert_eq!(
         doc["paths"]["/parks/{park}"]["get"]["responses"]["410"]["description"],
         "The Park was removed"
@@ -95,6 +111,10 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "RidePageResource",
         "RideParkResource",
         "RideRemoved",
+        "RideModelResource",
+        "RideModelPageResource",
+        "RideModelRefResource",
+        "RideModelRemoved",
         "Category",
         "RevisionPage",
         "AreaResource",

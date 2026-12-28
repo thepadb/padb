@@ -4,6 +4,7 @@ import type {
     NameHistoryEntryResource,
     ParkResource,
     RecordType,
+    RideModelResource,
     RideResource,
     StatusHistoryEntryResource,
 } from '@/generated/types';
@@ -12,6 +13,7 @@ import { manufacturerUrl } from './manufacturer';
 import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
 import { categoryName, formatHeightCm, rideUrl } from './ride';
+import { rideModelUrl } from './ride-model';
 import { statusName } from './status';
 
 /** The longest reason a Rejection may give; the server refuses longer (`MAX_REASON_LENGTH` in `src/models/review.rs`). */
@@ -43,6 +45,7 @@ type RidePayload = {
     category?: Change<Category>;
     area?: Change<{ id: string; name: string }>;
     manufacturer?: Change<{ id: string; name: string }>;
+    ride_model?: Change<{ id: string; name: string }>;
     min_height_cm?: Change<number>;
     max_height_cm?: Change<number>;
     status_history?: History<StatusHistoryEntryResource>;
@@ -65,6 +68,7 @@ const rideFieldNames = {
     category: 'Category',
     area: 'Area',
     manufacturer: 'Manufacturer',
+    ride_model: 'Ride Model',
     min_height_cm: 'Minimum height',
     max_height_cm: 'Maximum height',
     status_history: 'Status History',
@@ -171,7 +175,7 @@ function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
     return fields;
 }
 
-function rideFields(payload: unknown, ride: RideResource | null): Array<Field> {
+function rideFields(payload: unknown, ride: RideResource | RideModelResource | null): Array<Field> {
     const changes = payload as RidePayload;
     const fields: Array<Field> = [];
     if (changes.name)
@@ -190,7 +194,7 @@ function rideFields(payload: unknown, ride: RideResource | null): Array<Field> {
                     proposed: changes.park.to?.name ?? null,
                 },
             ],
-            current: ride?.park.name ?? null,
+            current: ride && 'park' in ride ? ride.park.name : null,
         });
     if (changes.category)
         fields.push({
@@ -202,7 +206,7 @@ function rideFields(payload: unknown, ride: RideResource | null): Array<Field> {
                     proposed: changes.category.to ? categoryName(changes.category.to) : null,
                 },
             ],
-            current: ride ? categoryName(ride.category) : null,
+            current: ride?.category ? categoryName(ride.category) : null,
         });
     if (changes.area)
         fields.push({
@@ -214,7 +218,7 @@ function rideFields(payload: unknown, ride: RideResource | null): Array<Field> {
                     proposed: changes.area.to?.name ?? null,
                 },
             ],
-            current: ride?.area?.name ?? null,
+            current: ride && 'area' in ride ? (ride.area?.name ?? null) : null,
         });
     if (changes.manufacturer)
         fields.push({
@@ -227,6 +231,18 @@ function rideFields(payload: unknown, ride: RideResource | null): Array<Field> {
                 },
             ],
             current: ride?.manufacturer?.name ?? null,
+        });
+    if (changes.ride_model)
+        fields.push({
+            key: 'ride_model',
+            rows: [
+                {
+                    key: 'ride_model',
+                    before: changes.ride_model.from?.name ?? null,
+                    proposed: changes.ride_model.to?.name ?? null,
+                },
+            ],
+            current: ride && 'ride_model' in ride ? (ride.ride_model?.name ?? null) : null,
         });
     if (changes.min_height_cm)
         fields.push({
@@ -256,7 +272,7 @@ function rideFields(payload: unknown, ride: RideResource | null): Array<Field> {
         fields.push({
             key: 'status_history',
             rows: historyRows(changes.status_history, statusEntry),
-            current: ride?.status_history.map(statusEntry).join('; ') ?? null,
+            current: ride && 'status_history' in ride ? ride.status_history.map(statusEntry).join('; ') : null,
         });
     if (changes.name_history) fields.push(nameHistoryField(changes.name_history, ride?.name_history));
     return fields;
@@ -292,6 +308,13 @@ export const recordReviews: Record<RecordType, RecordReview> = {
         fields: (payload, current) => rideFields(payload, current as RideResource | null),
         url: current => (current ? rideUrl(current as RideResource) : null),
         recordUrl: ({ id }) => rideUrl({ id }),
+    },
+    ride_model: {
+        label: 'Ride Model',
+        fieldNames: rideFieldNames,
+        fields: (payload, current) => rideFields(payload, current as RideModelResource | null),
+        url: current => (current ? rideModelUrl(current as RideModelResource) : null),
+        recordUrl: rideModelUrl,
     },
 };
 

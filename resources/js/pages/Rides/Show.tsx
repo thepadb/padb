@@ -18,7 +18,6 @@ import {
 } from '@/generated/routes/rides';
 import type { RideShowProps, SharedProps } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
-import { categoryName } from '@/lib/ride';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
@@ -29,6 +28,7 @@ export default function RideShow({
     ride,
     areas,
     manufacturers,
+    ride_models,
     version,
     revisions,
     pending_revisions: pending,
@@ -123,6 +123,7 @@ export default function RideShow({
                     ride={ride}
                     areas={areas}
                     manufacturers={manufacturers}
+                    rideModels={ride_models}
                     version={version}
                     canEdit={canEdit}
                     parkLink={
@@ -130,7 +131,6 @@ export default function RideShow({
                             {ride.park.name}
                         </Link>
                     }
-                    categoryLabel={categoryName(ride.category)}
                 />
             </Section>
             <div className={cn(firstColumn, 'grid gap-x-8 md:grid-cols-2')}>

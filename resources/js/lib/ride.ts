@@ -1,4 +1,19 @@
-import type { AreaResource, Category, RideSummaryResource } from '@/generated/types';
+import type { AreaResource, Category, RideModelOption, RideSummaryResource } from '@/generated/types';
+
+type RideStats = { category: Category | null; minHeight: string; maxHeight: string };
+
+// See ADR 0006
+export function copyRideModelStats<T extends RideStats>(
+    form: T,
+    model: Pick<RideModelOption, 'category' | 'min_height_cm' | 'max_height_cm'>,
+): Omit<T, keyof RideStats> & RideStats {
+    return {
+        ...form,
+        category: model.category,
+        minHeight: String(model.min_height_cm ?? ''),
+        maxHeight: String(model.max_height_cm ?? ''),
+    };
+}
 
 // Keep in step with `Category` in `src/models/ride.rs` and the `rides.category` check constraint.
 export const categoryNames: Record<Category, string> = {
