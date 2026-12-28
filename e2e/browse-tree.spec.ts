@@ -90,14 +90,21 @@ test('says when Parks could not be loaded, and tries again', async ({ browserErr
 });
 
 test('can be used with a keyboard', async ({ page }) => {
+    await page.route(
+        url => parksApi(url) && url.searchParams.has('after'),
+        async route => {
+            const response = await route.fetch();
+            await route.fulfill({ response, json: { ...(await response.json()), next: null } });
+        },
+        { times: 1 },
+    );
     await page.goto('/');
     const loadMore = tree(page).getByRole('button', { name: 'Load more' });
     await loadMore.focus();
     await page.keyboard.press('Enter');
-    await expect(parkLinks(page)).not.toHaveCount(pageSize);
-    await expect(loadMore).toBeFocused();
-    const link = parkLinks(page).first();
-    await link.focus();
+    const link = parkLinks(page).nth(pageSize);
+    await expect(loadMore).toBeHidden();
+    await expect(link).toBeFocused();
     const name = await link.textContent();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('main').getByRole('heading', { level: 1, name: name ?? '' })).toBeVisible();
