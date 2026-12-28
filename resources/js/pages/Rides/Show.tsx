@@ -25,7 +25,14 @@ import { canEdit as viewerCanEdit } from '@/lib/viewer';
 // Every block but the placeholder sits in the first column; from xl the placeholder moves beside them.
 const firstColumn = 'xl:col-start-1';
 
-export default function RideShow({ ride, areas, version, revisions, pending_revisions: pending }: RideShowProps) {
+export default function RideShow({
+    ride,
+    areas,
+    manufacturers,
+    version,
+    revisions,
+    pending_revisions: pending,
+}: RideShowProps) {
     const { props } = usePage<SharedProps>();
     const { whenAccepted } = useTermsGate();
     const nameAction = change_name.url({ ride: ride.id });
@@ -115,6 +122,7 @@ export default function RideShow({ ride, areas, version, revisions, pending_revi
                     action={change_details.url({ ride: ride.id })}
                     ride={ride}
                     areas={areas}
+                    manufacturers={manufacturers}
                     version={version}
                     canEdit={canEdit}
                     parkLink={
