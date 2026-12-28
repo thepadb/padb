@@ -42,6 +42,7 @@ type RidePayload = {
     park?: Change<{ id: string; name: string }>;
     category?: Change<Category>;
     area?: Change<{ id: string; name: string }>;
+    manufacturer?: Change<{ id: string; name: string }>;
     min_height_cm?: Change<number>;
     max_height_cm?: Change<number>;
     status_history?: History<StatusHistoryEntryResource>;
@@ -63,6 +64,7 @@ const rideFieldNames = {
     park: 'Park',
     category: 'Category',
     area: 'Area',
+    manufacturer: 'Manufacturer',
     min_height_cm: 'Minimum height',
     max_height_cm: 'Maximum height',
     status_history: 'Status History',
@@ -213,6 +215,18 @@ function rideFields(payload: unknown, ride: RideResource | null): Array<Field> {
                 },
             ],
             current: ride?.area?.name ?? null,
+        });
+    if (changes.manufacturer)
+        fields.push({
+            key: 'manufacturer',
+            rows: [
+                {
+                    key: 'manufacturer',
+                    before: changes.manufacturer.from?.name ?? null,
+                    proposed: changes.manufacturer.to?.name ?? null,
+                },
+            ],
+            current: ride?.manufacturer?.name ?? null,
         });
     if (changes.min_height_cm)
         fields.push({

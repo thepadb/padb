@@ -4,17 +4,19 @@ import { useEffect, useRef, useState } from 'react';
 import { ManufacturerRevisions } from '@/components/manufacturer-revisions';
 import { type NameEdit, NameEditButton, ParkCountryEditor, ParkNameEditor } from '@/components/park-editors';
 import { NameHistory } from '@/components/park-list-editors';
-import { Breadcrumbs, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
+import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
 import { change_country, change_name, change_name_history, index } from '@/generated/routes/manufacturers';
 import type { ManufacturerShowProps, SharedProps } from '@/generated/types';
+import { rideUrl } from '@/lib/ride';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
 const firstColumn = 'xl:col-start-1';
 
 export default function ManufacturerShow({
     manufacturer,
+    rides,
     version,
     revisions,
     pending_revisions: pending,
@@ -104,6 +106,21 @@ export default function ManufacturerShow({
                         },
                     ]}
                 />
+            </Section>
+            <Section title="Rides" className={firstColumn}>
+                {rides.length === 0 ? (
+                    <EmptyNote>No Rides yet.</EmptyNote>
+                ) : (
+                    <ul className="divide-y divide-border border-y border-border">
+                        {rides.map(ride => (
+                            <li key={ride.id}>
+                                <Link href={rideUrl(ride)} className={cn(textLink, touchTarget)}>
+                                    {ride.name}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </Section>
             <NameHistory
                 entries={manufacturer.name_history}

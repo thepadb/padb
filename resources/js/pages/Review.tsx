@@ -196,7 +196,7 @@ function ReviewCard({
                     {revision.can_accept && (
                         <RevisionActionForm action={accept.url({ revision: revision.id })} className="grid gap-2">
                             {({ errors, processing }) => {
-                                const revisionError = errors.revision ?? errors.areas;
+                                const revisionError = errors.revision ?? errors.areas ?? errors.manufacturer;
                                 return (
                                     <>
                                         {revisionError && (

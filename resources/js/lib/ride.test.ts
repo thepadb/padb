@@ -48,4 +48,18 @@ describe('ride helpers', () => {
         expect(fields[2].rows[0].proposed).toBe('Roller Coaster');
         expect(fields[4].rows[0].proposed).toBe('140 cm');
     });
+
+    it('shows the former and proposed Manufacturer in Review', () => {
+        const fields = recordReviews.ride.fields(
+            { manufacturer: { from: { id: 'm1', name: 'First Foundry' }, to: null } },
+            null,
+        );
+        expect(fields).toEqual([
+            {
+                key: 'manufacturer',
+                rows: [{ key: 'manufacturer', before: 'First Foundry', proposed: null }],
+                current: null,
+            },
+        ]);
+    });
 });
