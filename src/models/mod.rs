@@ -7,10 +7,12 @@ pub(crate) mod operator;
 mod park;
 mod partial_date;
 pub(crate) mod placed;
+pub(crate) mod restaurant;
 pub(crate) mod review;
 mod revision;
 pub(crate) mod ride;
 pub(crate) mod ride_model;
+pub(crate) mod shop;
 pub(crate) mod show;
 mod simple_placed;
 mod user;
@@ -32,12 +34,16 @@ pub use park::{
 };
 pub use partial_date::{DatePrecision, PartialDate};
 pub(crate) use placed::{HistoryEdit, PlacedRefusal, Placement, SaveResult, save};
+pub use restaurant::{Restaurant, RestaurantName, RestaurantStatus};
+pub(crate) use restaurant::{RestaurantSave, RestaurantSaveResult};
 pub use revision::{Change, NameHistoryEntry, RecordType, Revision, RevisionState};
 pub use ride::{Category, Ride, RideNameHistory, RideStatusHistory};
 pub(crate) use ride::{NewRide, RideDetailsChange, RideRefusal, RideSave, RideSaveResult};
 pub use ride_model::{
     RideModel, RideModelNameHistory, RideModelSave, RideModelSaveResult, RideModelStats,
 };
+pub use shop::{Shop, ShopName, ShopStatus};
+pub(crate) use shop::{ShopSave, ShopSaveResult};
 pub use show::{Show, ShowNameHistory, ShowStatusHistory};
 pub(crate) use show::{ShowSave, ShowSaveResult};
 pub use user::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, Role, SYSTEM_USERNAME, User};

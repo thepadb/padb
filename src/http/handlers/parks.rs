@@ -20,7 +20,9 @@ use crate::http::resources::meet_and_greet::{
 };
 use crate::http::resources::operator::OperatorRefResource;
 use crate::http::resources::park::load_current_park_resource;
+use crate::http::resources::restaurant::{RestaurantSummaryResource, list_park_restaurants};
 use crate::http::resources::ride::{RideSummaryResource, list_park_rides};
+use crate::http::resources::shop::{ShopSummaryResource, list_park_shops};
 use crate::http::resources::show::{ShowSummaryResource, list_park_shows};
 use crate::http::resources::walk_through::{WalkThroughSummaryResource, list_park_walk_throughs};
 use crate::http::resources::{
@@ -64,6 +66,8 @@ pub struct ParkShowProps {
     pub rides: Vec<RideSummaryResource>,
     pub shows: Vec<ShowSummaryResource>,
     pub walk_throughs: Vec<WalkThroughSummaryResource>,
+    pub restaurants: Vec<RestaurantSummaryResource>,
+    pub shops: Vec<ShopSummaryResource>,
     pub meet_and_greets: Vec<MeetAndGreetSummaryResource>,
     pub version: String,
     pub revisions: RevisionPage,
@@ -233,6 +237,8 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     let rides = list_park_rides(id).await?;
     let shows = list_park_shows(id).await?;
     let walk_throughs = list_park_walk_throughs(id).await?;
+    let restaurants = list_park_restaurants(id).await?;
+    let shops = list_park_shops(id).await?;
     let meet_and_greets = list_park_meet_and_greets(id).await?;
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
@@ -241,6 +247,8 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
         rides,
         shows,
         walk_throughs,
+        restaurants,
+        shops,
         meet_and_greets,
         version,
         revisions,

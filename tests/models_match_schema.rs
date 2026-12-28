@@ -5,8 +5,9 @@ use app::models::{
     ShowNameHistory, ShowStatusHistory, User,
 };
 use app::models::{
-    MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory, WalkThrough,
-    WalkThroughNameHistory, WalkThroughStatusHistory,
+    MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory, Restaurant, RestaurantName,
+    RestaurantStatus, Shop, ShopName, ShopStatus, WalkThrough, WalkThroughNameHistory,
+    WalkThroughStatusHistory,
 };
 use laravel::db;
 use laravel::model::Model;
@@ -94,6 +95,12 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<WalkThrough>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<WalkThroughNameHistory>(&["id"]).await?);
     problems.extend(check::<WalkThroughStatusHistory>(&["id"]).await?);
+    problems.extend(check::<Restaurant>(&["id", "created_at", "updated_at", "version"]).await?);
+    problems.extend(check::<RestaurantName>(&["id"]).await?);
+    problems.extend(check::<RestaurantStatus>(&["id"]).await?);
+    problems.extend(check::<Shop>(&["id", "created_at", "updated_at", "version"]).await?);
+    problems.extend(check::<ShopName>(&["id"]).await?);
+    problems.extend(check::<ShopStatus>(&["id"]).await?);
     problems.extend(
         check::<Revision>(&[
             "id",

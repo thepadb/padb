@@ -33,10 +33,22 @@ export type BrowsePark = {
   has_shows: boolean
   has_meet_and_greets: boolean
   has_walk_throughs: boolean
+  has_restaurants: boolean
+  has_shops: boolean
 }
 
 export type BrowseParkPage = {
   parks: BrowsePark[]
+  next: string | null
+}
+
+export type BrowseRestaurant = {
+  id: string
+  name: string
+}
+
+export type BrowseRestaurantPage = {
+  restaurants: BrowseRestaurant[]
   next: string | null
 }
 
@@ -47,6 +59,16 @@ export type BrowseRide = {
 
 export type BrowseRidePage = {
   rides: BrowseRide[]
+  next: string | null
+}
+
+export type BrowseShop = {
+  id: string
+  name: string
+}
+
+export type BrowseShopPage = {
+  shops: BrowseShop[]
   next: string | null
 }
 
@@ -319,6 +341,8 @@ export type ParkShowProps = {
   rides: RideSummaryResource[]
   shows: ShowSummaryResource[]
   walk_throughs: WalkThroughSummaryResource[]
+  restaurants: RestaurantSummaryResource[]
+  shops: ShopSummaryResource[]
   meet_and_greets: MeetAndGreetSummaryResource[]
   version: string
   revisions: RevisionPage
@@ -343,11 +367,56 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through'
+export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop'
 
 export type ResetPasswordProps = {
   email: string
   token: string
+}
+
+export type RestaurantNewProps = {
+  park: RideParkResource
+  areas: AreaResource[]
+}
+
+export type RestaurantRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** The current record as exposed by the public API and Inertia pages. */
+export type RestaurantResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name. */
+  name: string
+  /** The Park this record belongs to. */
+  park: RideParkResource
+  /** Optional Area within the Park. */
+  area: AreaResource | null
+  /** Status History in saved order. */
+  status_history: StatusHistoryEntryResource[]
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type RestaurantShowProps = {
+  restaurant: RestaurantResource
+  areas: AreaResource[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+  browse_park: BrowsePark | null
+  browse_restaurants: BrowseRestaurantPage
+}
+
+/** Summary shown on the Park sheet. */
+export type RestaurantSummaryResource = {
+  id: string
+  name: string
+  area_id: string | null
+  status: ParkStatus | null
 }
 
 export type ReviewItem = {
@@ -570,6 +639,51 @@ export type SharedProps = {
   tree: BrowseParkPage | null
   viewer: Viewer | null
   termsVersion: string
+}
+
+export type ShopNewProps = {
+  park: RideParkResource
+  areas: AreaResource[]
+}
+
+export type ShopRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** The current record as exposed by the public API and Inertia pages. */
+export type ShopResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name. */
+  name: string
+  /** The Park this record belongs to. */
+  park: RideParkResource
+  /** Optional Area within the Park. */
+  area: AreaResource | null
+  /** Status History in saved order. */
+  status_history: StatusHistoryEntryResource[]
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type ShopShowProps = {
+  shop: ShopResource
+  areas: AreaResource[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+  browse_park: BrowsePark | null
+  browse_shops: BrowseShopPage
+}
+
+/** Summary shown on the Park sheet. */
+export type ShopSummaryResource = {
+  id: string
+  name: string
+  area_id: string | null
+  status: ParkStatus | null
 }
 
 export type ShowNewProps = {

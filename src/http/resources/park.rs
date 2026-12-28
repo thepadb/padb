@@ -94,6 +94,8 @@ pub struct BrowsePark {
     has_shows: bool,
     has_meet_and_greets: bool,
     has_walk_throughs: bool,
+    has_restaurants: bool,
+    has_shops: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -115,6 +117,8 @@ pub async fn browse_parks(after: Option<Uuid>) -> laravel::Result<BrowseParkPage
     let with_shows = parks_with("shows", &park_ids).await?;
     let with_meet_and_greets = parks_with("meet_and_greets", &park_ids).await?;
     let with_walk_throughs = parks_with("walk_throughs", &park_ids).await?;
+    let with_restaurants = parks_with("restaurants", &park_ids).await?;
+    let with_shops = parks_with("shops", &park_ids).await?;
     let parks: Vec<_> = rows
         .into_iter()
         .map(|(id, name)| BrowsePark {
@@ -124,6 +128,8 @@ pub async fn browse_parks(after: Option<Uuid>) -> laravel::Result<BrowseParkPage
             has_shows: with_shows.contains(&id),
             has_meet_and_greets: with_meet_and_greets.contains(&id),
             has_walk_throughs: with_walk_throughs.contains(&id),
+            has_restaurants: with_restaurants.contains(&id),
+            has_shops: with_shops.contains(&id),
         })
         .collect();
     let next = parks
@@ -157,6 +163,8 @@ pub async fn browse_park(id: Uuid, name: String) -> laravel::Result<BrowsePark> 
         has_shows: has("shows", id).await?,
         has_meet_and_greets: has("meet_and_greets", id).await?,
         has_walk_throughs: has("walk_throughs", id).await?,
+        has_restaurants: has("restaurants", id).await?,
+        has_shops: has("shops", id).await?,
     })
 }
 

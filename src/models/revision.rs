@@ -18,8 +18,10 @@ use super::meet_and_greet::MeetAndGreet;
 use super::operator::OperatorRevisionRecord;
 use super::park::ParkRevisionRecord;
 use super::placed::Records;
+use super::restaurant::Restaurant;
 use super::ride::Ride;
 use super::ride_model::RideModelRevisionRecord;
+use super::shop::Shop;
 use super::show::Show;
 use super::walk_through::WalkThrough;
 
@@ -34,6 +36,8 @@ pub enum RecordType {
     Show,
     MeetAndGreet,
     WalkThrough,
+    Restaurant,
+    Shop,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -141,6 +145,8 @@ impl RecordType {
             Self::Show => &Records::<Show>(PhantomData),
             Self::MeetAndGreet => &Records::<MeetAndGreet>(PhantomData),
             Self::WalkThrough => &Records::<WalkThrough>(PhantomData),
+            Self::Restaurant => &Records::<Restaurant>(PhantomData),
+            Self::Shop => &Records::<Shop>(PhantomData),
         }
     }
 

@@ -1,4 +1,6 @@
 use crate::http::handlers::api::meet_and_greets;
+use crate::http::handlers::api::restaurants;
+use crate::http::handlers::api::shops;
 use crate::http::handlers::api::walk_throughs;
 use laravel::prelude::*;
 
@@ -39,6 +41,15 @@ pub fn routes(route: &mut Router) {
             "/walk-throughs/{walk_through}/revisions",
             walk_throughs::revisions,
         );
+        route.get("/restaurants", restaurants::index);
+        route.get("/restaurants/{restaurant}", restaurants::show);
+        route.get(
+            "/restaurants/{restaurant}/revisions",
+            restaurants::revisions,
+        );
+        route.get("/shops", shops::index);
+        route.get("/shops/{shop}", shops::show);
+        route.get("/shops/{shop}/revisions", shops::revisions);
         route.get("/ride-models", ride_models::index);
         route.get("/ride-models/{ride_model}", ride_models::show);
         route.get(

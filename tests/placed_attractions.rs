@@ -1,6 +1,6 @@
 use app::models::{
-    Area, CURRENT_TERMS_VERSION, MeetAndGreet, Park, RecordType, Revision, RevisionState, Ride,
-    Role, Show, User, WalkThrough,
+    Area, CURRENT_TERMS_VERSION, MeetAndGreet, Park, RecordType, Restaurant, Revision,
+    RevisionState, Ride, Role, Shop, Show, User, WalkThrough,
 };
 use laravel::db;
 use laravel::hash::Password;
@@ -18,7 +18,7 @@ struct PlacedKind {
     label: &'static str,
 }
 
-const KINDS: [PlacedKind; 4] = [
+const KINDS: [PlacedKind; 6] = [
     PlacedKind {
         record_type: RecordType::Ride,
         path: "rides",
@@ -47,6 +47,20 @@ const KINDS: [PlacedKind; 4] = [
         collection: "walk_throughs",
         label: "Walk-through",
     },
+    PlacedKind {
+        record_type: RecordType::Restaurant,
+        path: "restaurants",
+        key: "restaurant",
+        collection: "restaurants",
+        label: "Restaurant",
+    },
+    PlacedKind {
+        record_type: RecordType::Shop,
+        path: "shops",
+        key: "shop",
+        collection: "shops",
+        label: "Shop",
+    },
 ];
 
 impl PlacedKind {
@@ -63,6 +77,8 @@ impl PlacedKind {
             RecordType::Show => Show::find(id).await?.map(|record| record.version),
             RecordType::MeetAndGreet => MeetAndGreet::find(id).await?.map(|record| record.version),
             RecordType::WalkThrough => WalkThrough::find(id).await?.map(|record| record.version),
+            RecordType::Restaurant => Restaurant::find(id).await?.map(|record| record.version),
+            RecordType::Shop => Shop::find(id).await?.map(|record| record.version),
             _ => unreachable!(),
         })
     }
