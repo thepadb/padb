@@ -87,6 +87,14 @@ async fn browse_endpoints_scope_ride_pages_to_their_park(app: Application) -> la
 }
 
 #[laravel::test]
+async fn ride_models_index_renders_for_readers(app: Application) {
+    let page = app.get("/ride-models").await.assert_ok().assert_inertia();
+    assert_eq!(page.page().component, "RideModels/Index");
+    page.equals("ride_models", serde_json::json!([]));
+    app.get("/ride-models/new").await.assert_status(302);
+}
+
+#[laravel::test]
 async fn unknown_web_routes_render_the_not_found_page(app: Application) {
     let response = app.get("/nope").await;
     response

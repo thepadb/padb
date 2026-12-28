@@ -6,7 +6,7 @@ use laravel::time::ToSpan;
 
 use crate::http::handlers::{
     accounts, api::health, browse, contributors, dev_components, home, manufacturers, moderation,
-    not_found, onboarding, parks, passkeys, review, rides, settings,
+    not_found, onboarding, parks, passkeys, review, ride_models, rides, settings,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -118,6 +118,33 @@ fn onboarded_routes(route: &mut Router) {
         )
         .middleware(manufacturers::require_manufacturer_contributor);
     route.get("/manufacturers/{manufacturer}", manufacturers::show);
+    route.get("/ride-models", ride_models::index);
+    route
+        .get("/ride-models/new", ride_models::new_ride_model)
+        .middleware(ride_models::require_ride_model_contributor);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(ride_models::require_ride_model_contributor)
+        .group(|route| {
+            route.post("/ride-models", ride_models::store);
+            route.post("/ride-models/{ride_model}/name", ride_models::change_name);
+        });
+    route
+        .post(
+            "/ride-models/{ride_model}/details",
+            ride_models::change_details,
+        )
+        .middleware(ride_models::require_ride_model_contributor);
+    route
+        .post(
+            "/ride-models/{ride_model}/name-history",
+            ride_models::change_name_history,
+        )
+        .middleware(ride_models::require_ride_model_contributor);
+    route.get("/ride-models/{ride_model}", ride_models::show);
     route.get("/contributors/{username}", contributors::show);
     route.post("/contributors/{username}/ban", moderation::ban);
     route.post("/contributors/{username}/unban", moderation::unban);

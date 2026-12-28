@@ -97,6 +97,7 @@ export type ManufacturerResource = {
 export type ManufacturerShowProps = {
   manufacturer: ManufacturerResource
   rides: BrowseRide[]
+  ride_models: RideModelRefResource[]
   version: string
   revisions: RevisionPage
   pending_revisions: number
@@ -183,7 +184,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'manufacturer' | 'ride'
+export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model'
 
 export type ResetPasswordProps = {
   email: string
@@ -252,10 +253,60 @@ export type RevisionResource = {
 
 export type RevisionState = 'pending' | 'accepted' | 'rejected'
 
+export type RideModelNewProps = {
+  manufacturers: ManufacturerRefResource[]
+}
+
+export type RideModelOption = {
+  id: string
+  name: string
+  manufacturer: ManufacturerRefResource
+  category: Category | null
+  min_height_cm: number | null
+  max_height_cm: number | null
+}
+
+export type RideModelRefResource = {
+  id: string
+  name: string
+}
+
+export type RideModelRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** A Ride Model as exposed by the public API and Inertia pages. */
+export type RideModelResource = {
+  id: string
+  name: string
+  manufacturer: ManufacturerRefResource
+  category: Category | null
+  min_height_cm: number | null
+  max_height_cm: number | null
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type RideModelShowProps = {
+  ride_model: RideModelResource
+  rides: BrowseRide[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+}
+
+export type RideModelsIndexProps = {
+  ride_models: RideModelResource[]
+  next: string | null
+}
+
 export type RideNewProps = {
   park: RideParkResource
   areas: AreaResource[]
   manufacturers: ManufacturerRefResource[]
+  ride_models: RideModelOption[]
 }
 
 /** A Park as referenced from a Ride. */
@@ -284,6 +335,8 @@ export type RideResource = {
   area: AreaResource | null
   /** The Manufacturer this Ride names, if known. */
   manufacturer: ManufacturerRefResource | null
+  /** The Ride Model, or null if not recorded. */
+  ride_model: RideModelRefResource | null
   /** Broad Category of the Ride. */
   category: Category
   /** Minimum rider height in centimetres, or null if none or unknown. */
@@ -301,6 +354,7 @@ export type RideShowProps = {
   browse_rides: BrowseRidePage | null
   areas: AreaResource[]
   manufacturers: ManufacturerRefResource[]
+  ride_models: RideModelOption[]
   version: string
   revisions: RevisionPage
   pending_revisions: number

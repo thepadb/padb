@@ -101,6 +101,56 @@ async fn create_ride(
     latest_revision(RecordType::Ride, author).await
 }
 
+#[laravel::test]
+async fn accepting_a_ride_edit_skips_the_model_if_its_manufacturer_was_superseded(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("editor", Role::Contributor, true).await?;
+    let pending_author = contributor("new-editor", Role::Contributor, false).await?;
+    let reviewer = contributor("moderator", Role::Moderator, true).await?;
+    let (park, _) = create_park(&app, &author, "Test Park", &[]).await?;
+    let maker = create_manufacturer(&app, &author, "Model Foundry").await?;
+    let replacement = create_manufacturer(&app, &author, "Replacement Foundry").await?;
+    app.post("/ride-models")
+        .acting_as(&author)
+        .json(json!({ "name": "Compact Coaster", "manufacturer": maker.record_id }))
+        .await
+        .assert_status(302);
+    let model = latest_revision(RecordType::RideModel, &author).await?;
+    let ride = create_ride(
+        &app,
+        &author,
+        json!({ "park": park.record_id, "name": "Coaster", "category": "coaster" }),
+    )
+    .await?;
+    let details = format!("/rides/{}/details", ride.record_id);
+    app.post(&details)
+        .acting_as(&pending_author)
+        .json(json!({ "version": "0", "ride_model": model.record_id, "min_height_cm": 120 }))
+        .await
+        .assert_status(302);
+    let pending = latest_revision(RecordType::Ride, &pending_author).await?;
+    assert_eq!(pending.state, RevisionState::Pending);
+    app.post(&details)
+        .acting_as(&author)
+        .json(json!({ "version": "0", "manufacturer": replacement.record_id }))
+        .await
+        .assert_status(302);
+
+    app.post(format!("/revisions/{}/accept", pending.id))
+        .acting_as(&reviewer)
+        .await
+        .assert_redirect_to("/review");
+    let accepted = Revision::find_or_fail(pending.id).await?;
+    assert_eq!(accepted.state, RevisionState::Accepted);
+    assert_eq!(accepted.superseded_fields.0, ["manufacturer", "ride_model"]);
+    let current = Ride::find_or_fail(ride.record_id).await?;
+    assert_eq!(current.manufacturer_id, Some(replacement.record_id));
+    assert_eq!(current.ride_model_id, None);
+    assert_eq!(current.min_height_cm, Some(120));
+    Ok(())
+}
+
 async fn create_manufacturer(
     app: &Application,
     author: &User,
@@ -272,6 +322,109 @@ async fn ride_refuses_unknown_pending_and_removed_manufacturers(
         None
     );
     assert_eq!(Ride::query().count().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn ride_model_sets_manufacturer_is_filterable_and_does_not_supply_server_side_stats(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("catalogue_author", Role::Contributor, true).await?;
+    let (park, _) = create_park(&app, &author, "Test Park", &[]).await?;
+    let maker = create_manufacturer(&app, &author, "First Foundry").await?;
+    let other = create_manufacturer(&app, &author, "Another Foundry").await?;
+    app.post("/ride-models")
+        .acting_as(&author)
+        .json(json!({
+            "name": "Compact Coaster",
+            "manufacturer": maker.record_id,
+            "category": "coaster",
+            "min_height_cm": 100,
+            "max_height_cm": 190,
+        }))
+        .await
+        .assert_status(302);
+    let model = latest_revision(RecordType::RideModel, &author).await?;
+    let invalid = app
+        .post("/rides")
+        .acting_as(&author)
+        .json(json!({
+            "park": park.record_id, "name": "Wrong Foundry", "category": "coaster",
+            "manufacturer": other.record_id, "ride_model": model.record_id,
+        }))
+        .await;
+    assert_field_error(
+        invalid.session("errors"),
+        Some(invalid.json()),
+        "ride_model",
+    );
+    let unlinked = create_ride(
+        &app,
+        &author,
+        json!({
+            "park": park.record_id, "name": "Other Ride", "category": "coaster",
+        }),
+    )
+    .await?;
+    let linked = create_ride(
+        &app,
+        &author,
+        json!({
+            "park": park.record_id, "name": "Actual Installation", "category": "coaster",
+            "ride_model": model.record_id, "min_height_cm": 115,
+        }),
+    )
+    .await?;
+    let id = linked.record_id;
+    let ride = Ride::find_or_fail(id).await?;
+    assert_eq!(ride.manufacturer_id, Some(maker.record_id));
+    assert_eq!(ride.ride_model_id, Some(model.record_id));
+    assert_eq!(ride.min_height_cm, Some(115));
+    assert_eq!(ride.max_height_cm, None);
+    assert_eq!(
+        linked.changes.0["manufacturer"]["to"]["id"],
+        maker.record_id.to_string()
+    );
+    assert_eq!(
+        linked.changes.0["ride_model"]["to"]["id"],
+        model.record_id.to_string()
+    );
+
+    app.get(format!("/api/v1/rides?ride_model={}", model.record_id))
+        .await
+        .assert_ok()
+        .assert_json_count_at("rides", 1)
+        .assert_json_path("rides.0.id", id.to_string())
+        .assert_json_path("rides.0.ride_model.name", "Compact Coaster");
+    app.get("/api/v1/rides?ride_model=bogus")
+        .await
+        .assert_status(400);
+
+    let response = app
+        .post(format!("/rides/{id}/details"))
+        .acting_as(&author)
+        .json(json!({ "version": "0", "manufacturer": other.record_id }))
+        .await;
+    assert_field_error(
+        response.session("errors"),
+        Some(response.json()),
+        "ride_model",
+    );
+    app.post(format!("/ride-models/{}/details", model.record_id))
+        .acting_as(&author)
+        .json(json!({ "version": "0", "category": "coaster", "min_height_cm": 140, "max_height_cm": 195 }))
+        .await
+        .assert_status(302);
+    let ride = Ride::find_or_fail(id).await?;
+    assert_eq!(
+        (ride.min_height_cm, ride.max_height_cm, ride.version),
+        (Some(115), None, 0)
+    );
+    let ride = Ride::find_or_fail(unlinked.record_id).await?;
+    assert_eq!(
+        (ride.min_height_cm, ride.max_height_cm, ride.version),
+        (None, None, 0)
+    );
     Ok(())
 }
 

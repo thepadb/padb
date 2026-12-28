@@ -194,9 +194,14 @@ function ReviewCard({
             {hydrated && rejectedReason === undefined && (
                 <div className="flex flex-wrap gap-2">
                     {revision.can_accept && (
-                        <RevisionActionForm action={accept.url({ revision: revision.id })} className="grid gap-2">
+                        <RevisionActionForm
+                            action={accept.url({ revision: revision.id })}
+                            className="grid gap-2"
+                            preserveState
+                        >
                             {({ errors, processing }) => {
-                                const revisionError = errors.revision ?? errors.areas ?? errors.manufacturer;
+                                const revisionError =
+                                    errors.revision ?? errors.areas ?? errors.manufacturer ?? errors.ride_model;
                                 return (
                                     <>
                                         {revisionError && (
@@ -258,7 +263,7 @@ function ReviewCard({
                     }}
                 >
                     {({ errors, processing }) => {
-                        const revisionError = errors.revision ?? errors.areas;
+                        const revisionError = errors.revision ?? errors.areas ?? errors.ride_model;
                         return (
                             <>
                                 {revisionError && (

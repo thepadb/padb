@@ -190,6 +190,7 @@ pub async fn show(
             Some("pending") => Some(RecordType::Park),
             Some("manufacturer") => Some(RecordType::Manufacturer),
             Some("ride") => Some(RecordType::Ride),
+            Some("ride_model") => Some(RecordType::RideModel),
             _ => None,
         },
         revision_record: filters.record.map(|record| record.to_string()),

@@ -16,6 +16,7 @@ use crate::http::resources::manufacturer::ManufacturerRefResource;
 use crate::http::resources::ride::{
     BrowseRidePage, RideParkResource, RideResource, browse_rides, current_ride,
 };
+use crate::http::resources::ride_model::{RideModelOption, list_options};
 use crate::http::resources::{
     AreaResource, DEFAULT_LIMIT, RevisionPage, RevisionScope, list_revisions, record_removed_at,
 };
@@ -42,6 +43,7 @@ pub struct RideShowProps {
     browse_rides: Option<BrowseRidePage>,
     areas: Vec<AreaResource>,
     manufacturers: Vec<ManufacturerRefResource>,
+    ride_models: Vec<RideModelOption>,
     version: String,
     revisions: RevisionPage,
     pending_revisions: u64,
@@ -53,6 +55,7 @@ pub struct RideNewProps {
     park: RideParkResource,
     areas: Vec<AreaResource>,
     manufacturers: Vec<ManufacturerRefResource>,
+    ride_models: Vec<RideModelOption>,
 }
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
@@ -72,6 +75,7 @@ pub struct CreateRide {
     category: Option<String>,
     area: Option<String>,
     manufacturer: Option<String>,
+    ride_model: Option<String>,
     status: Option<Value>,
     began: Option<Value>,
     min_height_cm: Option<Value>,
@@ -108,6 +112,7 @@ pub struct ChangeDetails {
     category: Sometimes<Option<String>>,
     area: Sometimes<Option<String>>,
     manufacturer: Sometimes<Option<String>>,
+    ride_model: Sometimes<Option<String>>,
     min_height_cm: Sometimes<Option<Value>>,
     max_height_cm: Sometimes<Option<Value>>,
     version: String,
@@ -144,7 +149,7 @@ async fn load_park_areas(park_id: Uuid) -> laravel::Result<Vec<AreaResource>> {
         .collect())
 }
 
-async fn manufacturer_choices() -> laravel::Result<Vec<ManufacturerRefResource>> {
+pub(super) async fn manufacturer_choices() -> laravel::Result<Vec<ManufacturerRefResource>> {
     Ok(Manufacturer::query()
         .order_by(Manufacturer::name)
         .order_by(Manufacturer::id)
@@ -171,6 +176,7 @@ pub async fn new_ride(Params(path): Params<ParkSlugPath>) -> laravel::Result<Pag
         },
         areas,
         manufacturers: manufacturer_choices().await?,
+        ride_models: list_options().await?,
     }))
 }
 
@@ -208,10 +214,11 @@ pub async fn show(Params(path): Params<RidePath>, auth: Auth<User>) -> laravel::
     let park_id = Uuid::parse_str(&ride.park.id).map_err(|_| laravel::abort(404))?;
     let areas = load_park_areas(park_id).await?;
     let user = auth.user().await?;
-    let manufacturers = if user.as_ref().is_some_and(User::has_completed_onboarding) {
-        manufacturer_choices().await?
+    let (manufacturers, ride_models) = if user.as_ref().is_some_and(User::has_completed_onboarding)
+    {
+        (manufacturer_choices().await?, list_options().await?)
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     let pending_revisions = if let Some(user) = user {
         Revision::query()
@@ -234,6 +241,7 @@ pub async fn show(Params(path): Params<RidePath>, auth: Auth<User>) -> laravel::
         browse_rides,
         areas,
         manufacturers,
+        ride_models,
         version: version.to_string(),
         revisions,
         pending_revisions,
@@ -274,7 +282,7 @@ pub async fn require_ride_contributor(
     Ok(next.run(request).await)
 }
 
-fn parse_optional_uuid(
+pub(super) fn parse_optional_uuid(
     value: Option<String>,
     field: &str,
     label: &str,
@@ -298,7 +306,7 @@ fn parse_category(value: Option<String>) -> laravel::Result<Category> {
     }
 }
 
-fn parse_height(value: Option<Value>, field: &str) -> laravel::Result<Option<i32>> {
+pub(super) fn parse_height(value: Option<Value>, field: &str) -> laravel::Result<Option<i32>> {
     match value {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(raw)) => {
@@ -333,6 +341,7 @@ pub async fn store(
     };
     let area_id = parse_optional_uuid(form.area, "area", "Area")?;
     let manufacturer_id = parse_optional_uuid(form.manufacturer, "manufacturer", "Manufacturer")?;
+    let ride_model_id = parse_optional_uuid(form.ride_model, "ride_model", "Ride Model")?;
     let category = parse_category(form.category)?;
     let name = form.name.filter(|name| !name.trim().is_empty());
     let history = raw
@@ -375,6 +384,7 @@ pub async fn store(
         park_id,
         area_id,
         manufacturer_id,
+        ride_model_id,
         category,
         names,
         statuses,
@@ -453,6 +463,10 @@ pub async fn change_details(
             Some(parse_optional_uuid(value, "manufacturer", "Manufacturer")?)
         }
     };
+    let ride_model_id = match form.ride_model {
+        Sometimes::Missing => None,
+        Sometimes::Present(value) => Some(parse_optional_uuid(value, "ride_model", "Ride Model")?),
+    };
     let min_height_cm = match form.min_height_cm {
         Sometimes::Missing => None,
         Sometimes::Present(value) => Some(parse_height(value, "min_height_cm")?),
@@ -470,6 +484,7 @@ pub async fn change_details(
             category,
             area_id,
             manufacturer_id,
+            ride_model_id,
             min_height_cm,
             max_height_cm,
         },
@@ -547,6 +562,10 @@ fn saved(result: RideSaveResult) -> laravel::Result<Option<Ride>> {
         UnknownPark => invalid!(park => "Choose an existing Park."),
         InvalidArea => invalid!(area => "Choose one of this Park’s Areas."),
         UnknownManufacturer => invalid!(manufacturer => "Choose an existing Manufacturer."),
+        UnknownRideModel => invalid!(ride_model => "Choose an existing Ride Model."),
+        RideModelManufacturerMismatch => {
+            invalid!(ride_model => "Choose a Ride Model belonging to this Ride’s Manufacturer.")
+        }
         ParkImmutable => {
             invalid!(park => "A Ride’s Park cannot be changed. Record a Relocation as a new Ride.")
         }
