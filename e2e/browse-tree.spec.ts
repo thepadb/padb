@@ -131,7 +131,7 @@ test('can retry loading a Country for the first time', async ({ browserErrors, p
 
 test('can be used with a keyboard', async ({ page }) => {
     await page.route(
-        url => parksApi(url) && url.searchParams.has('after'),
+        url => destinationsApi(url) && url.searchParams.has('after'),
         async route => {
             const response = await route.fetch();
             await route.fulfill({ response, json: { ...(await response.json()), next: null } });
