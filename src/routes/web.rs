@@ -304,6 +304,7 @@ fn onboarded_routes(route: &mut Router) {
         .group(|route| {
             route.post("/events/{event}/details", events::change_details);
             route.post("/events/{event}/name-history", events::change_name_history);
+            route.post("/events/{event}/occurrences", events::change_occurrences);
         });
     route.get("/events/{event}", events::show);
     route.get("/manufacturers", manufacturers::index);

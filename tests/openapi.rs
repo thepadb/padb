@@ -212,6 +212,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "EventPageResource",
         "EventRemoved",
         "Season",
+        "OccurrenceResource",
         "Category",
         "CoasterStatsResource",
         "RevisionPage",

@@ -1,4 +1,4 @@
-// Editing a Park's Areas, Operator History, Status History and Name History in place on its sheet: entries are added, changed,
+// Editing a Park's Areas and histories, and an Event's Occurrences, in place on their sheets: entries are added, changed,
 // reordered and removed in the section itself, then saved together. See docs/agents/design.md
 import { Form } from '@base-ui/react/form';
 import { Link } from '@inertiajs/react';
@@ -11,7 +11,7 @@ import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
 import { OptionalRecordSelect } from '@/components/ride-editors';
 import { StatusSelect } from '@/components/status-select';
-import { EmptyNote, HistoryTable, Section, StatusName } from '@/components/sheet';
+import { EmptyNote, HistoryTable, PartialDate as PartialDateText, Section, StatusName } from '@/components/sheet';
 import {
     draftText,
     useResumeTermsDraft,
@@ -29,8 +29,10 @@ import {
     change_operator_history,
     change_status_history,
 } from '@/generated/routes/parks';
+import { change_occurrences } from '@/generated/routes/events';
 import type {
     AreaResource,
+    EventResource,
     NameHistoryEntryResource,
     OperatorRefResource,
     ParkResource,
@@ -41,7 +43,7 @@ import { type PartialDate, partialDateName } from '@/lib/partial-date';
 import { statusName } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
 
-type List = 'areas' | 'name_history' | 'operator_history' | 'status_history';
+type List = 'areas' | 'name_history' | 'occurrences' | 'operator_history' | 'status_history';
 type ParkErrors = Record<string, string>;
 type OperatorDraft = { operator: string | null; took_over: PartialDate | null };
 type StatusDraft = { status: ParkStatus | null; began: PartialDate | null };
@@ -419,6 +421,68 @@ const dated = (words: string, date: PartialDate | null) => (date ? `${words}, ${
 
 /** A history's entries, by position. */
 const historyEntry = (position: number) => `entry ${position}`;
+
+/** An Occurrence being edited: one of the Event's, with its ID, or added since, without. */
+type OccurrenceDraft = { id?: string; start: PartialDate | null; end: PartialDate | null };
+
+/** An Event's Occurrences, with their dates; someone who may edit gets a pencil to add, change and remove them. */
+export function EventOccurrences({
+    event,
+    ...edit
+}: Omit<SectionEdit, 'parkParam'> & {
+    event: Pick<EventResource, 'id' | 'occurrences'>;
+    className?: string;
+}) {
+    return (
+        <ListSection<OccurrenceDraft>
+            {...edit}
+            action={change_occurrences.url({ event: event.id })}
+            title="Occurrences"
+            entries={event.occurrences}
+            view={
+                <HistoryTable
+                    headings={['Start', 'End']}
+                    rows={event.occurrences.map(({ start, end }) => [
+                        <PartialDateText key="start" value={start} />,
+                        end,
+                    ])}
+                    empty="No Occurrences yet."
+                />
+            }
+            list="occurrences"
+            fact="occurrences"
+            entryName={position => `Occurrence ${position}`}
+            addLabel="Add an Occurrence"
+            // Saved in the order shown, so it's theirs to set. See ADR 0012
+            reorderable
+            blank={() => ({ start: null, end: null })}
+            summarise={({ start, end }) =>
+                [start, end].map(date => (date ? partialDateName(date) : 'no date')).join(' to ')
+            }
+            fields={(occurrence, set, name) => (
+                <>
+                    <Field name={name('start')} className={entryField}>
+                        <FieldLabel>Start</FieldLabel>
+                        <PartialDatePicker
+                            value={occurrence.start}
+                            onValueChange={start => set({ ...occurrence, start })}
+                        />
+                        <FieldError />
+                    </Field>
+                    <Field name={name('end')} className={entryField}>
+                        <FieldLabel>End (optional)</FieldLabel>
+                        <PartialDatePicker value={occurrence.end} onValueChange={end => set({ ...occurrence, end })} />
+                        <FieldError />
+                    </Field>
+                    {/* A refusal of the Occurrence itself, e.g. one removed since */}
+                    <Field name={name('id')} className="basis-full empty:hidden">
+                        <FieldError />
+                    </Field>
+                </>
+            )}
+        />
+    );
+}
 
 export function ParkOperatorHistory({
     park,

@@ -7,8 +7,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::http::resources::{DEFAULT_LIMIT, NameHistoryEntryResource};
-use crate::models::event::load_names;
-use crate::models::{Event, NameHistoryEntry, Park, Season};
+use crate::models::event::{load_names, load_occurrences};
+use crate::models::{Event, NameHistoryEntry, OccurrenceEntry, Park, PartialDate, Season};
 
 use super::ride::RideParkResource;
 
@@ -22,6 +22,19 @@ pub struct EventResource {
     pub season: Season,
     /// Name History in saved order; the last entry is the current name.
     pub name_history: Vec<NameHistoryEntryResource>,
+    /// Occurrences in saved order. See ADR 0012.
+    pub occurrences: Vec<OccurrenceResource>,
+}
+
+/// One dated running of an Event.
+#[derive(Serialize, JsonSchema)]
+pub struct OccurrenceResource {
+    /// UUIDv7 identifier.
+    pub id: String,
+    /// When it started, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`).
+    pub start: PartialDate,
+    /// When it ended, as a Partial Date, or null while running or unknown.
+    pub end: Option<PartialDate>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -56,7 +69,12 @@ impl From<Event> for EventSummaryResource {
 }
 
 impl EventResource {
-    pub(crate) fn from_event(event: &Event, park_name: &str, names: &[NameHistoryEntry]) -> Self {
+    pub(crate) fn from_event(
+        event: &Event,
+        park_name: &str,
+        names: &[NameHistoryEntry],
+        occurrences: &[OccurrenceEntry],
+    ) -> Self {
         Self {
             id: event.id.to_string(),
             name: event.name.clone(),
@@ -70,6 +88,14 @@ impl EventResource {
                 .map(|entry| NameHistoryEntryResource {
                     name: entry.name.clone(),
                     first_used: entry.first_used,
+                })
+                .collect(),
+            occurrences: occurrences
+                .iter()
+                .map(|entry| OccurrenceResource {
+                    id: entry.id.to_string(),
+                    start: entry.start,
+                    end: entry.end,
                 })
                 .collect(),
         }
@@ -147,6 +173,7 @@ async fn page(
 async fn resources(events: Vec<Event>) -> laravel::Result<Vec<EventResource>> {
     let names = load_names(events.iter().map(|event| event.id).collect()).await?;
     let parks = park_names(&events).await?;
+    let occurrences = load_occurrences(events.iter().map(|event| event.id).collect()).await?;
     Ok(events
         .iter()
         .map(|event| {
@@ -154,6 +181,7 @@ async fn resources(events: Vec<Event>) -> laravel::Result<Vec<EventResource>> {
                 event,
                 parks.get(&event.park_id).map_or("", String::as_str),
                 names.get(&event.id).map_or(&[], Vec::as_slice),
+                occurrences.get(&event.id).map_or(&[], Vec::as_slice),
             )
         })
         .collect())

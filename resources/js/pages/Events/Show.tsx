@@ -3,7 +3,7 @@ import { cn } from 'cn';
 import { useEffect, useRef, useState } from 'react';
 import { EventRevisions, SeasonEditor } from '@/components/event-editors';
 import { type NameEdit, NameEditButton, ParkNameEditor } from '@/components/park-editors';
-import { NameHistory } from '@/components/park-list-editors';
+import { EventOccurrences, NameHistory } from '@/components/park-list-editors';
 import { Breadcrumbs, Facts, Placeholder, RecordName, Section } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { textLink, touchTarget } from '@/components/text';
@@ -56,7 +56,7 @@ export default function EventShow({ event, version, revisions, pending_revisions
             </Breadcrumbs>
             <Placeholder
                 name={event.name}
-                className="mt-4 aspect-[3/1] w-full rounded-md xl:col-start-2 xl:row-span-5 xl:row-start-1 xl:mt-0 xl:aspect-square"
+                className="mt-4 aspect-[3/1] w-full rounded-md xl:col-start-2 xl:row-span-6 xl:row-start-1 xl:mt-0 xl:aspect-square"
             />
             <RecordName
                 name={event.name}
@@ -100,6 +100,7 @@ export default function EventShow({ event, version, revisions, pending_revisions
                     ]}
                 />
             </Section>
+            <EventOccurrences event={event} editable={canEdit} version={version} className={firstColumn} />
             <NameHistory
                 entries={event.name_history}
                 recordType="Event"

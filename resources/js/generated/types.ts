@@ -159,6 +159,8 @@ export type EventResource = {
   season: Season
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
+  /** Occurrences in saved order. See ADR 0012. */
+  occurrences: OccurrenceResource[]
 }
 
 export type EventShowProps = {
@@ -288,6 +290,16 @@ export type NameHistoryEntryResource = {
 
 export type NotFoundProps = {
   status: number
+}
+
+/** One dated running of an Event. */
+export type OccurrenceResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** When it started, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`). */
+  start: PartialDate
+  /** When it ended, as a Partial Date, or null while running or unknown. */
+  end: PartialDate | null
 }
 
 /** One entry in a Park's Operator History. */
