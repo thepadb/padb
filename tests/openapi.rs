@@ -42,6 +42,9 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         vec![
             "GET /contributors/{username}",
             "GET /contributors/{username}/revisions",
+            "GET /events",
+            "GET /events/{event}",
+            "GET /events/{event}/revisions",
             "GET /health",
             "GET /manufacturers",
             "GET /manufacturers/{manufacturer}",
@@ -121,6 +124,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "/walk-throughs",
         "/restaurants",
         "/shops",
+        "/events",
     ] {
         let params = paths[path]["get"]["parameters"].as_array().unwrap();
         for name in ["park", "after", "limit"] {
@@ -132,6 +136,12 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             );
         }
     }
+    let event_params = paths["/events"]["get"]["parameters"].as_array().unwrap();
+    assert!(
+        event_params
+            .iter()
+            .any(|param| param["name"] == "season" && param["in"] == "query")
+    );
     assert_eq!(
         doc["paths"]["/parks/{park}"]["get"]["responses"]["410"]["description"],
         "The Park was removed"
@@ -149,6 +159,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "/walk-throughs/{walk_through}/revisions",
         "/restaurants/{restaurant}/revisions",
         "/shops/{shop}/revisions",
+        "/events/{event}/revisions",
     ] {
         assert_eq!(
             &paths[path]["get"]["responses"]["200"]["content"]["application/json"]["schema"],
@@ -197,6 +208,10 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "ShopResource",
         "ShopPageResource",
         "ShopRemoved",
+        "EventResource",
+        "EventPageResource",
+        "EventRemoved",
+        "Season",
         "Category",
         "CoasterStatsResource",
         "RevisionPage",

@@ -3,6 +3,7 @@ pub mod api;
 pub mod browse;
 pub mod contributors;
 pub mod dev_components;
+pub mod events;
 pub mod home;
 pub mod manufacturers;
 pub mod meet_and_greets;

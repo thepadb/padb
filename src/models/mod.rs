@@ -1,5 +1,6 @@
 mod coaster;
 mod country;
+pub(crate) mod event;
 pub(crate) mod manufacturer;
 pub(crate) mod meet_and_greet;
 pub(crate) mod moderation;
@@ -20,6 +21,7 @@ pub(crate) mod walk_through;
 
 pub use coaster::{CoasterStats, RideCoaster, RideModelCoaster};
 pub use country::{Country, is_alpha_2};
+pub use event::{Event, EventName, EventSave, EventSaveResult, Season};
 pub use manufacturer::{
     Manufacturer, ManufacturerNameHistory, ManufacturerSave, ManufacturerSaveResult,
 };

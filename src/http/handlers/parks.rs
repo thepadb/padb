@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 
 use crate::http::handlers::not_found;
 use crate::http::handlers::operators::operator_choices;
+use crate::http::resources::event::{EventSummaryResource, list_park_events};
 use crate::http::resources::meet_and_greet::{
     MeetAndGreetSummaryResource, list_park_meet_and_greets,
 };
@@ -68,6 +69,7 @@ pub struct ParkShowProps {
     pub walk_throughs: Vec<WalkThroughSummaryResource>,
     pub restaurants: Vec<RestaurantSummaryResource>,
     pub shops: Vec<ShopSummaryResource>,
+    pub events: Vec<EventSummaryResource>,
     pub meet_and_greets: Vec<MeetAndGreetSummaryResource>,
     pub version: String,
     pub revisions: RevisionPage,
@@ -239,6 +241,7 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
     let walk_throughs = list_park_walk_throughs(id).await?;
     let restaurants = list_park_restaurants(id).await?;
     let shops = list_park_shops(id).await?;
+    let events = list_park_events(id).await?;
     let meet_and_greets = list_park_meet_and_greets(id).await?;
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
@@ -249,6 +252,7 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
         walk_throughs,
         restaurants,
         shops,
+        events,
         meet_and_greets,
         version,
         revisions,

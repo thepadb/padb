@@ -626,7 +626,7 @@ pub(crate) async fn check_park_exists(
     Ok(())
 }
 
-async fn lock_park(id: Uuid) -> laravel::Result<Option<Park>> {
+pub(super) async fn lock_park(id: Uuid) -> laravel::Result<Option<Park>> {
     Park::query()
         .filter(Park::id.eq(id))
         .shared_lock()

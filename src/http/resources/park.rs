@@ -96,6 +96,7 @@ pub struct BrowsePark {
     has_walk_throughs: bool,
     has_restaurants: bool,
     has_shops: bool,
+    has_events: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -119,6 +120,7 @@ pub async fn browse_parks(after: Option<Uuid>) -> laravel::Result<BrowseParkPage
     let with_walk_throughs = parks_with("walk_throughs", &park_ids).await?;
     let with_restaurants = parks_with("restaurants", &park_ids).await?;
     let with_shops = parks_with("shops", &park_ids).await?;
+    let with_events = parks_with("events", &park_ids).await?;
     let parks: Vec<_> = rows
         .into_iter()
         .map(|(id, name)| BrowsePark {
@@ -130,6 +132,7 @@ pub async fn browse_parks(after: Option<Uuid>) -> laravel::Result<BrowseParkPage
             has_walk_throughs: with_walk_throughs.contains(&id),
             has_restaurants: with_restaurants.contains(&id),
             has_shops: with_shops.contains(&id),
+            has_events: with_events.contains(&id),
         })
         .collect();
     let next = parks
@@ -165,6 +168,7 @@ pub async fn browse_park(id: Uuid, name: String) -> laravel::Result<BrowsePark> 
         has_walk_throughs: has("walk_throughs", id).await?,
         has_restaurants: has("restaurants", id).await?,
         has_shops: has("shops", id).await?,
+        has_events: has("events", id).await?,
     })
 }
 

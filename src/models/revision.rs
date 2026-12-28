@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::PartialDate;
+use super::event::EventRevisionRecord;
 use super::manufacturer::ManufacturerRevisionRecord;
 use super::meet_and_greet::MeetAndGreet;
 use super::operator::OperatorRevisionRecord;
@@ -38,6 +39,7 @@ pub enum RecordType {
     WalkThrough,
     Restaurant,
     Shop,
+    Event,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Enum, JsonSchema)]
@@ -147,6 +149,7 @@ impl RecordType {
             Self::WalkThrough => &Records::<WalkThrough>(PhantomData),
             Self::Restaurant => &Records::<Restaurant>(PhantomData),
             Self::Shop => &Records::<Shop>(PhantomData),
+            Self::Event => &EventRevisionRecord,
         }
     }
 

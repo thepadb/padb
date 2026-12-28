@@ -20,8 +20,8 @@ use crate::models::revision::{
     RevisionState,
 };
 use crate::models::{
-    Country, DatePrecision, MeetAndGreet, Operator, PartialDate, Restaurant, Ride, Shop, Show,
-    User, WalkThrough,
+    Country, DatePrecision, Event, MeetAndGreet, Operator, PartialDate, Restaurant, Ride, Shop,
+    Show, User, WalkThrough,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -912,6 +912,7 @@ impl RevisionRecord for ParkRevisionRecord {
                 ("Walk-throughs", WalkThrough::names_at_park(id).await?),
                 ("Restaurants", Restaurant::names_at_park(id).await?),
                 ("Shops", Shop::names_at_park(id).await?),
+                ("Events", Event::names_at_park(id).await?),
             ]
             .into_iter()
             .filter(|(_, names)| !names.is_empty())
