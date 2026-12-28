@@ -86,6 +86,9 @@ Anything placed at a Park, an Attraction, Restaurant or Shop, that only runs dur
 A recurring happening at one Park (e.g. Fright Nights). Its name covers every Occurrence; renames go in Name History.
 _Avoid_: Season (that is the kind of time of year, e.g. Halloween).
 
+**Season**:
+The time of year an Event is associated with: Halloween, Christmas, Easter, spring, summer, autumn or winter.
+
 **Occurrence**:
 One dated running of an Event (e.g. 26 September to 2 November 2025), with everything Seasonal that ran in it.
 _Avoid_: Edition, Instance, Year.

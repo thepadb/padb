@@ -16,6 +16,11 @@ export type AreaResource = {
   name: string
 }
 
+export type BrowseEventPage = {
+  events: EventSummaryResource[]
+  next: string | null
+}
+
 export type BrowseMeetAndGreet = {
   id: string
   name: string
@@ -35,6 +40,7 @@ export type BrowsePark = {
   has_walk_throughs: boolean
   has_restaurants: boolean
   has_shops: boolean
+  has_events: boolean
 }
 
 export type BrowseParkPage = {
@@ -132,6 +138,42 @@ export type ContributorShowProps = {
   contributor: ContributorProfile
   revisions: RevisionPage
   moderation: ModerationResource | null
+}
+
+export type EventNewProps = {
+  park: RideParkResource
+}
+
+export type EventRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** An Event as exposed by the public API and Inertia pages. */
+export type EventResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  name: string
+  park: RideParkResource
+  season: Season
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type EventShowProps = {
+  event: EventResource
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+  browse_park: BrowsePark | null
+  browse_events: BrowseEventPage
+}
+
+export type EventSummaryResource = {
+  id: string
+  name: string
+  season: Season
 }
 
 export type ForgotPasswordProps = {
@@ -343,6 +385,7 @@ export type ParkShowProps = {
   walk_throughs: WalkThroughSummaryResource[]
   restaurants: RestaurantSummaryResource[]
   shops: ShopSummaryResource[]
+  events: EventSummaryResource[]
   meet_and_greets: MeetAndGreetSummaryResource[]
   version: string
   revisions: RevisionPage
@@ -367,7 +410,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop'
+export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop' | 'event'
 
 export type ResetPasswordProps = {
   email: string
@@ -624,6 +667,8 @@ export type RideSummaryResource = {
 }
 
 export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
+
+export type Season = 'halloween' | 'christmas' | 'easter' | 'spring' | 'summer' | 'autumn' | 'winter'
 
 export type SettingsProps = {
   username: string | null

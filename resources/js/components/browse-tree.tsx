@@ -8,6 +8,7 @@ import { createContext, useContext, useId, useRef, useState } from 'react';
 import { touchHeight } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import {
+    events as browseEvents,
     meet_and_greets as browseMeetAndGreets,
     parks as browseParks,
     restaurants as browseRestaurants,
@@ -19,6 +20,7 @@ import {
 import type {
     BrowsePark as TreePark,
     BrowseParkPage,
+    EventShowProps,
     MeetAndGreetShowProps,
     ParkShowProps,
     RestaurantShowProps,
@@ -28,6 +30,7 @@ import type {
     ShowShowProps,
     WalkThroughShowProps,
 } from '@/generated/types';
+import { eventUrl } from '@/lib/event';
 import { parkUrl } from '@/lib/park';
 import { rideUrl } from '@/lib/ride';
 import { meet_and_greetUrl, restaurantUrl, shopUrl, showUrl, walk_throughUrl } from '@/lib/simple-placed';
@@ -70,6 +73,7 @@ const kinds = [
         browse: browseRestaurants,
     },
     { key: 'shops', flag: 'has_shops', singular: 'Shop', plural: 'Shops', url: shopUrl, browse: browseShops },
+    { key: 'events', flag: 'has_events', singular: 'Event', plural: 'Events', url: eventUrl, browse: browseEvents },
 ] as const;
 
 type Kind = (typeof kinds)[number]['key'];
@@ -89,7 +93,8 @@ function useViewedRecords() {
                     MeetAndGreetShowProps &
                     WalkThroughShowProps &
                     RestaurantShowProps &
-                    ShopShowProps
+                    ShopShowProps &
+                    EventShowProps
             >
     >();
     const ride = component === 'Rides/Show' ? props.ride : undefined;
@@ -98,6 +103,7 @@ function useViewedRecords() {
     const walk_through = component === 'WalkThroughs/Show' ? props.walk_through : undefined;
     const restaurant = component === 'Restaurants/Show' ? props.restaurant : undefined;
     const shop = component === 'Shops/Show' ? props.shop : undefined;
+    const event = component === 'Events/Show' ? props.event : undefined;
     const park =
         ride?.park
         ?? show?.park
@@ -105,6 +111,7 @@ function useViewedRecords() {
         ?? walk_through?.park
         ?? restaurant?.park
         ?? shop?.park
+        ?? event?.park
         ?? (component === 'Parks/Show' ? props.park : undefined);
     const child: ViewedChild | undefined = [
         ride && {
@@ -137,6 +144,11 @@ function useViewedRecords() {
             record: shop,
             firstPage: props.browse_shops && kindPage('shops', props.browse_shops),
         },
+        event && {
+            kind: 'events' as const,
+            record: event,
+            firstPage: props.browse_events && kindPage('events', props.browse_events),
+        },
     ].find(item => item !== undefined);
     return {
         park:
@@ -150,6 +162,7 @@ function useViewedRecords() {
                 has_walk_throughs: !!walk_through || !!props.walk_throughs?.length,
                 has_restaurants: !!restaurant || !!props.restaurants?.length,
                 has_shops: !!shop || !!props.shops?.length,
+                has_events: !!event || !!props.events?.length,
             }),
         child,
     };
@@ -211,6 +224,7 @@ export function BrowseTree({ onSelect }: { onSelect?: () => void }) {
                   has_walk_throughs: park.has_walk_throughs || currentPark.has_walk_throughs,
                   has_restaurants: park.has_restaurants || currentPark.has_restaurants,
                   has_shops: park.has_shops || currentPark.has_shops,
+                  has_events: park.has_events || currentPark.has_events,
               }
             : park;
         return (

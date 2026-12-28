@@ -5,7 +5,7 @@ use crate::http::handlers::api::walk_throughs;
 use laravel::prelude::*;
 
 use crate::http::handlers::api::{
-    contributors, health, manufacturers, operators, parks, ride_models, rides, shows,
+    contributors, events, health, manufacturers, operators, parks, ride_models, rides, shows,
 };
 
 pub fn routes(route: &mut Router) {
@@ -50,6 +50,9 @@ pub fn routes(route: &mut Router) {
         route.get("/shops", shops::index);
         route.get("/shops/{shop}", shops::show);
         route.get("/shops/{shop}/revisions", shops::revisions);
+        route.get("/events", events::index);
+        route.get("/events/{event}", events::show);
+        route.get("/events/{event}/revisions", events::revisions);
         route.get("/ride-models", ride_models::index);
         route.get("/ride-models/{ride_model}", ride_models::show);
         route.get(

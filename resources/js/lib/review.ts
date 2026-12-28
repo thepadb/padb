@@ -1,5 +1,6 @@
 import type {
     Category,
+    EventResource,
     ManufacturerResource,
     NameHistoryEntryResource,
     OperatorResource,
@@ -7,10 +8,12 @@ import type {
     RecordType,
     RideModelResource,
     RideResource,
+    Season,
     ShowResource,
     StatusHistoryEntryResource,
 } from '@/generated/types';
 import { countryName } from './country';
+import { eventUrl, seasonNames } from './event';
 import { manufacturerUrl } from './manufacturer';
 import { operatorUrl } from './operator';
 import { parkUrl } from './park';
@@ -199,7 +202,10 @@ function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
     return fields;
 }
 
-function rideFields(payload: unknown, ride: RideResource | RideModelResource | ShowResource | null): Array<Field> {
+function rideFields(
+    payload: unknown,
+    ride: RideResource | RideModelResource | ShowResource | EventResource | null,
+): Array<Field> {
     const changes = payload as RidePayload;
     const fields: Array<Field> = [];
     if (changes.name)
@@ -326,6 +332,25 @@ function rideFields(payload: unknown, ride: RideResource | RideModelResource | S
     return fields;
 }
 
+function eventFields(payload: unknown, event: EventResource | null): Array<Field> {
+    const fields = rideFields(payload, event);
+    const { season } = payload as { season?: Change<Season> };
+    if (season) {
+        fields.push({
+            key: 'season',
+            rows: [
+                {
+                    key: 'season',
+                    before: season.from ? seasonNames[season.from] : null,
+                    proposed: season.to ? seasonNames[season.to] : null,
+                },
+            ],
+            current: event ? seasonNames[event.season] : null,
+        });
+    }
+    return fields;
+}
+
 type RecordReview = {
     label: string;
     fieldNames: Record<string, string>;
@@ -405,6 +430,13 @@ export const recordReviews: Record<RecordType, RecordReview> = {
         fields: (payload, current) => rideFields(payload, current as ShowResource | null),
         url: current => (current ? shopUrl(current as ShowResource) : null),
         recordUrl: ({ id }) => shopUrl({ id }),
+    },
+    event: {
+        label: 'Event',
+        fieldNames: { name: 'Name', park: 'Park', season: 'Season', name_history: 'Name History' },
+        fields: (payload, current) => eventFields(payload, current as EventResource | null),
+        url: current => (current ? eventUrl(current as EventResource) : null),
+        recordUrl: eventUrl,
     },
 };
 

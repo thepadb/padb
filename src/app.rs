@@ -5,6 +5,7 @@ use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia, model};
 use laravel_passkey::{PasskeysConfig, PasskeysServiceProvider};
 
+use crate::http::handlers::events::EventPath;
 use crate::http::handlers::manufacturers::ManufacturerPath;
 use crate::http::handlers::meet_and_greets::MeetAndGreetPath;
 use crate::http::handlers::operators::OperatorPath;
@@ -16,6 +17,7 @@ use crate::http::handlers::shows::ShowPath;
 use crate::http::handlers::walk_throughs::WalkThroughPath;
 use crate::http::handlers::{accounts::AccountsConfig, api, contributors::ContributorPath};
 use crate::http::middleware::{HandleInertiaRequests, check_session_version, read_only_database};
+use crate::http::resources::event::{EventPageResource, EventResource};
 use crate::http::resources::manufacturer::{ManufacturerPageResource, ManufacturerResource};
 use crate::http::resources::meet_and_greet::{MeetAndGreetPageResource, MeetAndGreetResource};
 use crate::http::resources::operator::{OperatorPageResource, OperatorResource};
@@ -420,6 +422,43 @@ pub fn configure() -> ApplicationBuilder {
                             .response_with::<RevisionPage>(200, "A page of Revisions")
                             .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
                             .response_with::<ErrorBody>(404, "No Shop with that ID")
+                    })
+                    .operation(api::events::index, |operation| {
+                        operation
+                            .summary("List Events")
+                            .tag("Events")
+                            .unauthenticated()
+                            .query::<api::events::ListEventsQuery>()
+                            .response_with::<EventPageResource>(200, "A page of Events")
+                            .response_with::<ErrorBody>(
+                                400,
+                                "Invalid cursor, limit, park or season",
+                            )
+                    })
+                    .operation(api::events::show, |operation| {
+                        operation
+                            .summary("Get an Event")
+                            .tag("Events")
+                            .unauthenticated()
+                            .path::<EventPath>()
+                            .response_with::<EventResource>(200, "The requested Event")
+                            .response_with::<ErrorBody>(400, "Not an Event ID")
+                            .response_with::<ErrorBody>(404, "No Event with that ID")
+                            .response_with::<api::events::EventRemoved>(
+                                410,
+                                "The Event was removed",
+                            )
+                    })
+                    .operation(api::events::revisions, |operation| {
+                        operation
+                            .summary("List an Event's Revisions")
+                            .tag("Events")
+                            .unauthenticated()
+                            .path::<EventPath>()
+                            .query::<api::RevisionQuery>()
+                            .response_with::<RevisionPage>(200, "A page of Revisions")
+                            .response_with::<ErrorBody>(400, "Invalid ID, cursor or limit")
+                            .response_with::<ErrorBody>(404, "No Event with that ID")
                     })
                     .operation(api::contributors::show, |operation| {
                         operation

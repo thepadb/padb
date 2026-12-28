@@ -4,6 +4,7 @@ use laravel::routing::Params;
 use laravel::str::Uuid;
 use serde::Deserialize;
 
+use crate::http::resources::event::{BrowseEventPage, browse_events};
 use crate::http::resources::meet_and_greet::{BrowseMeetAndGreetPage, browse_meet_and_greets};
 use crate::http::resources::park::{BrowseParkPage, browse_parks};
 use crate::http::resources::restaurant::{BrowseRestaurantPage, browse_restaurants};
@@ -59,6 +60,13 @@ pub async fn shops(
     Query(query): Query<BrowseQuery>,
 ) -> laravel::Result<Json<BrowseShopPage>> {
     Ok(Json(browse_shops(path.park, query.after).await?))
+}
+
+pub async fn events(
+    Params(path): Params<BrowseParkPath>,
+    Query(query): Query<BrowseQuery>,
+) -> laravel::Result<Json<BrowseEventPage>> {
+    Ok(Json(browse_events(path.park, query.after).await?))
 }
 
 pub async fn meet_and_greets(
