@@ -19,7 +19,7 @@ export function usePages<T extends { id: string }>({
     focusable = 'a',
     focusOnAppend = false,
 }: {
-    firstPage: Page<T> | null;
+    firstPage: Page<T> | null | undefined;
     fetchPage: (after: string | undefined) => Promise<Page<T> | null>;
     announce: (count: number) => string;
     /** A selector matching one element per record, e.g. `li` for records without links */
@@ -32,6 +32,11 @@ export function usePages<T extends { id: string }>({
     const [loading, setLoading] = useState(false);
     const [failed, setFailed] = useState(firstPage === null);
     const [announcement, setAnnouncement] = useState('');
+    if (cursor === undefined && firstPage) {
+        setItems(firstPage.items);
+        setCursor(firstPage.next);
+        setFailed(false);
+    }
 
     async function load(list: HTMLElement | null) {
         if (cursor === null || loading) return;

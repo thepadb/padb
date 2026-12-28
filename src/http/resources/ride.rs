@@ -2,11 +2,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use laravel::db::{self, col};
 use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::http::resources::{AreaResource, NameHistoryEntryResource, StatusHistoryEntryResource};
+use crate::http::resources::{
+    AreaResource, DEFAULT_LIMIT, NameHistoryEntryResource, StatusHistoryEntryResource,
+};
 use crate::models::ride::RideDetails;
 use crate::models::{Area, Category, Park, ParkStatus, Ride};
 
@@ -64,6 +67,42 @@ pub struct RidePageResource {
     pub rides: Vec<RideResource>,
     /// Cursor to pass as `after` for the next page, or null when the list ends.
     pub next: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BrowseRide {
+    id: String,
+    name: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BrowseRidePage {
+    rides: Vec<BrowseRide>,
+    next: Option<String>,
+}
+
+pub async fn browse_rides(park: Uuid, after: Option<Uuid>) -> laravel::Result<BrowseRidePage> {
+    let mut query = db::table("rides")
+        .select(["id", "name"])
+        .filter(col("park_id").eq(park));
+    if let Some(after) = after {
+        query = query.filter(col("id").gt(after));
+    }
+    let mut rows: Vec<(Uuid, String)> = query.order_by("id").limit(DEFAULT_LIMIT + 1).get().await?;
+    let has_more = rows.len() > DEFAULT_LIMIT as usize;
+    rows.truncate(DEFAULT_LIMIT as usize);
+    let next = rows
+        .last()
+        .filter(|_| has_more)
+        .map(|(id, _)| id.to_string());
+    let rides = rows
+        .into_iter()
+        .map(|(id, name)| BrowseRide {
+            id: id.to_string(),
+            name,
+        })
+        .collect();
+    Ok(BrowseRidePage { rides, next })
 }
 
 impl RideResource {

@@ -49,7 +49,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         .into_props()?;
         props.insert(
             "tree",
-            inertia::lazy(async || match browse_parks().await {
+            inertia::lazy(async || match browse_parks(None).await {
                 Ok(page) => Some(page),
                 Err(error) => {
                     laravel::report(error);
