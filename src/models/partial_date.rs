@@ -66,6 +66,25 @@ impl PartialDate {
         year >= 1 && (1..=12).contains(&month) && day >= 1 && day <= days_in(year, month)
     }
 
+    /// Whether every day this could be is before every day `other` could be; false when they're too coarse to tell. See ADR 0010.
+    pub fn is_before(self, other: Self) -> bool {
+        let parts = |date| match date {
+            Self::Year(year) => (year, None, None),
+            Self::Month(year, month) => (year, Some(month), None),
+            Self::Day(year, month, day) => (year, Some(month), Some(day)),
+        };
+        let (year, month, day) = parts(self);
+        let (other_year, other_month, other_day) = parts(other);
+        if year != other_year {
+            return year < other_year;
+        }
+        match (month.zip(other_month), day.zip(other_day)) {
+            (Some((month, other)), _) if month != other => month < other,
+            (Some(_), Some((day, other))) => day < other,
+            _ => false,
+        }
+    }
+
     /// The first day the Partial Date could be, as a calendar `Date`, and its precision; how the database stores it. See ADR 0010.
     pub fn to_stored(self) -> (Date, DatePrecision) {
         match self {
@@ -153,6 +172,23 @@ impl From<PartialDate> for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dates_are_before_others_only_when_precise_enough_to_tell() {
+        let before = |a: &str, b: &str| {
+            PartialDate::parse(a)
+                .unwrap()
+                .is_before(PartialDate::parse(b).unwrap())
+        };
+        assert!(before("2024", "2025-01-01"));
+        assert!(before("2025-09", "2025-10"));
+        assert!(before("2025-09-30", "2025-10"));
+        assert!(before("2025-10-01", "2025-10-02"));
+        assert!(!before("2025", "2025-10-02"));
+        assert!(!before("2025-10", "2025-10-02"));
+        assert!(!before("2025-10-02", "2025-10-02"));
+        assert!(!before("2025-11", "2025-10"));
+    }
 
     #[test]
     fn stored_dates_read_back_as_saved() {

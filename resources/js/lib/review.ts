@@ -3,6 +3,7 @@ import type {
     EventResource,
     ManufacturerResource,
     NameHistoryEntryResource,
+    OccurrenceResource,
     OperatorResource,
     ParkResource,
     RecordType,
@@ -120,6 +121,10 @@ function nameEntry({ name, first_used }: NameHistoryEntryResource): string {
 
 function statusEntry({ status, began }: StatusHistoryEntryResource): string {
     return `${statusName(status)}, ${began ? partialDateName(began) : 'date unknown'}`;
+}
+
+function occurrenceEntry({ start, end }: OccurrenceResource): string {
+    return end ? `${partialDateName(start)} to ${partialDateName(end)}` : `From ${partialDateName(start)}, no end date`;
 }
 
 function operatorEntry({ operator, took_over }: OperatorEntry): string {
@@ -334,7 +339,7 @@ function rideFields(
 
 function eventFields(payload: unknown, event: EventResource | null): Array<Field> {
     const fields = rideFields(payload, event);
-    const { season } = payload as { season?: Change<Season> };
+    const { season, occurrences } = payload as { season?: Change<Season>; occurrences?: History<OccurrenceResource> };
     if (season) {
         fields.push({
             key: 'season',
@@ -346,6 +351,13 @@ function eventFields(payload: unknown, event: EventResource | null): Array<Field
                 },
             ],
             current: event ? seasonNames[event.season] : null,
+        });
+    }
+    if (occurrences) {
+        fields.push({
+            key: 'occurrences',
+            rows: historyRows(occurrences, occurrenceEntry),
+            current: event?.occurrences.map(occurrenceEntry).join('; ') ?? null,
         });
     }
     return fields;
@@ -433,7 +445,13 @@ export const recordReviews: Record<RecordType, RecordReview> = {
     },
     event: {
         label: 'Event',
-        fieldNames: { name: 'Name', park: 'Park', season: 'Season', name_history: 'Name History' },
+        fieldNames: {
+            name: 'Name',
+            park: 'Park',
+            season: 'Season',
+            name_history: 'Name History',
+            occurrences: 'Occurrences',
+        },
         fields: (payload, current) => eventFields(payload, current as EventResource | null),
         url: current => (current ? eventUrl(current as EventResource) : null),
         recordUrl: eventUrl,

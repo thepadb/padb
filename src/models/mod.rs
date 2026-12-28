@@ -21,7 +21,10 @@ pub(crate) mod walk_through;
 
 pub use coaster::{CoasterStats, RideCoaster, RideModelCoaster};
 pub use country::{Country, is_alpha_2};
-pub use event::{Event, EventName, EventSave, EventSaveResult, Season};
+pub use event::{
+    Event, EventName, EventSave, EventSaveResult, Occurrence, OccurrenceEntry, OccurrenceSave,
+    Season,
+};
 pub use manufacturer::{
     Manufacturer, ManufacturerNameHistory, ManufacturerSave, ManufacturerSaveResult,
 };
