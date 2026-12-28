@@ -28,7 +28,7 @@ use super::accounts::sign_in_page;
 use super::not_found;
 use super::onboarding::accept_terms_page;
 use super::parks::{park_json, parse_entries};
-use super::rides::{manufacturer_choices, parse_height, parse_optional_uuid};
+use super::rides::{manufacturer_choices, parse_coaster, parse_height, parse_optional_uuid};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct RideModelPath {
@@ -75,6 +75,7 @@ pub struct CreateRideModel {
     category: Option<String>,
     min_height_cm: Option<Value>,
     max_height_cm: Option<Value>,
+    coaster: Sometimes<Option<Value>>,
     name_history: Sometimes<Option<Value>>,
 }
 
@@ -95,6 +96,7 @@ pub struct ChangeDetails {
     category: Option<String>,
     min_height_cm: Option<Value>,
     max_height_cm: Option<Value>,
+    coaster: Sometimes<Option<Value>>,
     version: String,
 }
 
@@ -210,6 +212,7 @@ fn stats(
     category: Option<String>,
     min: Option<Value>,
     max: Option<Value>,
+    coaster: Sometimes<Option<Value>>,
 ) -> laravel::Result<RideModelStats> {
     let category = match category.as_deref() {
         None | Some("") => None,
@@ -222,6 +225,7 @@ fn stats(
         category,
         min_height_cm: parse_height(min, "min_height_cm")?,
         max_height_cm: parse_height(max, "max_height_cm")?,
+        coaster: parse_coaster(coaster)?,
     })
 }
 
@@ -254,7 +258,12 @@ pub async fn store(
     let edit = RideModelSave::Create {
         names,
         manufacturer_id,
-        stats: stats(form.category, form.min_height_cm, form.max_height_cm)?,
+        stats: stats(
+            form.category,
+            form.min_height_cm,
+            form.max_height_cm,
+            form.coaster,
+        )?,
     };
     let Some(ride_model) = saved(RideModel::save_revision(None, user.id, edit).await?)? else {
         return Ok(Redirect::to("/settings?created=ride_model#your-revisions"));
@@ -299,6 +308,7 @@ pub async fn change_details(
             form.category,
             form.min_height_cm,
             form.max_height_cm,
+            form.coaster,
         )?),
     )
     .await

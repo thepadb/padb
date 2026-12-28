@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { cn } from 'cn';
 import { useState } from 'react';
+import { CoasterStatsFields } from '@/components/coaster-stats';
 import { ParkForm, ParkNameField } from '@/components/park-editors';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { CategorySelect, OptionalRecordSelect, RideModelField } from '@/components/ride-editors';
@@ -15,7 +16,7 @@ import { store } from '@/generated/routes/rides';
 import type { Category, ParkStatus, RideNewProps } from '@/generated/types';
 import { parkUrl } from '@/lib/park';
 import type { PartialDate } from '@/lib/partial-date';
-import { copyRideModelStats } from '@/lib/ride';
+import { coasterDraft, copyRideModelStats, groupCoasterFields } from '@/lib/ride';
 
 export default function RideNew(props: RideNewProps) {
     const action = store.url();
@@ -43,15 +44,17 @@ function RideNewForm({
     const [began, setBegan] = useState<PartialDate | null>(draftText(data, 'began') ?? null);
     const [minHeight, setMinHeight] = useState(draftText(data, 'min_height_cm') ?? '');
     const [maxHeight, setMaxHeight] = useState(draftText(data, 'max_height_cm') ?? '');
+    const [coaster, setCoaster] = useState(() => coasterDraft(undefined, draftText(data, 'coaster')));
     const selectModel = (id: string | null) => {
         setModelId(id);
         const model = rideModels.find(option => option.id === id);
         if (!model) return;
         setManufacturerId(manufacturerId || model.manufacturer.id);
-        const stats = copyRideModelStats({ category, minHeight, maxHeight }, model);
+        const stats = copyRideModelStats({ category, minHeight, maxHeight, coaster }, model);
         setCategory(stats.category);
         setMinHeight(stats.minHeight);
         setMaxHeight(stats.maxHeight);
+        setCoaster(stats.coaster);
     };
     return (
         <>
@@ -67,7 +70,7 @@ function RideNewForm({
                 ]}
             </Breadcrumbs>
             <h1 className={`my-5 ${pageHeading}`}>New Ride</h1>
-            <ParkForm action={action} label="New Ride">
+            <ParkForm action={action} label="New Ride" transform={groupCoasterFields}>
                 <input type="hidden" name="park" value={park.id} />
                 <input type="hidden" name="category" value={category ?? ''} />
                 <input type="hidden" name="area" value={areaId ?? ''} />
@@ -142,6 +145,8 @@ function RideNewForm({
                                 <FieldError />
                             </Field>
                         </div>
+                        {/* See ADR 0005. */}
+                        {category === 'coaster' && <CoasterStatsFields value={coaster} onChange={setCoaster} />}
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field name="status">
                                 <FieldLabel>Status</FieldLabel>
