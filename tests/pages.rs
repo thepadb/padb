@@ -1,4 +1,4 @@
-use app::models::Park;
+use app::models::{Category, Park, Ride};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -14,7 +14,7 @@ async fn home_is_an_inertia_page(app: Application) {
 }
 
 #[laravel::test]
-async fn browse_shares_only_park_names_and_ids_and_can_be_omitted_on_partial_reload(
+async fn browse_shares_compact_park_rows_and_can_be_omitted_on_partial_reload(
     app: Application,
 ) -> laravel::Result<()> {
     let park = create!(Park {
@@ -26,12 +26,63 @@ async fn browse_shares_only_park_names_and_ids_and_can_be_omitted_on_partial_rel
     let page = response.assert_ok().assert_inertia();
     page.has_count("tree.parks", 1).equals(
         "tree.parks.0",
-        serde_json::json!({ "id": park.id, "name": "Browse Park" }),
+        serde_json::json!({ "id": park.id, "name": "Browse Park", "has_rides": false }),
     );
     page.reload_only(&["viewer"])
         .await
         .has("viewer")
         .missing("tree");
+    Ok(())
+}
+
+#[laravel::test]
+async fn browse_endpoints_scope_ride_pages_to_their_park(app: Application) -> laravel::Result<()> {
+    let first = create!(Park {
+        name: "First Park",
+        country: "GB"
+    })
+    .await?;
+    let second = create!(Park {
+        name: "Second Park",
+        country: "GB"
+    })
+    .await?;
+    let ride = create!(Ride {
+        park_id: second.id,
+        name: "Carousel",
+        category: Category::Flat,
+    })
+    .await?;
+    app.get(format!("/browse/parks?after={}", first.id))
+        .await
+        .assert_ok()
+        .assert_json_count_at("parks", 1)
+        .assert_json_path(
+            "parks.0",
+            serde_json::json!({ "id": second.id, "name": "Second Park", "has_rides": true }),
+        );
+    app.get(format!("/browse/parks/{}/rides", first.id))
+        .await
+        .assert_ok()
+        .assert_json_count_at("rides", 0);
+    app.get(format!("/browse/parks/{}/rides", second.id))
+        .await
+        .assert_ok()
+        .assert_json_count_at("rides", 1)
+        .assert_json_path(
+            "rides.0",
+            serde_json::json!({ "id": ride.id, "name": "Carousel" }),
+        );
+    app.get(format!(
+        "/browse/parks/{}/rides?after={}",
+        second.id, ride.id
+    ))
+    .await
+    .assert_ok()
+    .assert_json_count_at("rides", 0);
+    app.get("/browse/parks?after=invalid")
+        .await
+        .assert_bad_request();
     Ok(())
 }
 

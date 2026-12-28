@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::http::handlers::{
-    accounts, api::health, contributors, dev_components, home, manufacturers, moderation,
+    accounts, api::health, browse, contributors, dev_components, home, manufacturers, moderation,
     not_found, onboarding, parks, passkeys, review, rides, settings,
 };
 use crate::http::middleware::require_onboarding;
@@ -15,6 +15,8 @@ pub fn routes(route: &mut Router, development: bool) {
     route.middleware(require_onboarding).group(onboarded_routes);
     account_access_routes(route);
     route.get("/health", || async { health::show().await });
+    route.get("/browse/parks", browse::parks);
+    route.get("/browse/parks/{park}/rides", browse::rides);
     route.middleware(require_onboarding).group(|route| {
         // See ADR 0025.
         route.get("/docs/api", laravel_openapi::docs_ui);
