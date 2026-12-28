@@ -808,18 +808,45 @@ async fn area_changes(
 
 async fn write_areas(park_id: Uuid, changes: AreasChange) -> laravel::Result<()> {
     if !changes.removed.is_empty() {
+        let area_names: HashMap<Uuid, &str> = changes
+            .removed
+            .iter()
+            .map(|area| (area.id, area.name.as_str()))
+            .collect();
         let removed_ids: Vec<Uuid> = changes.removed.iter().map(|area| area.id).collect();
-        let blocking = crate::models::Ride::query()
-            .filter(crate::models::Ride::area_id.is_in(removed_ids))
+        let blocking_rides = crate::models::Ride::query()
+            .filter(crate::models::Ride::area_id.is_in(removed_ids.clone()))
             .order_by(crate::models::Ride::name)
             .get()
             .await?;
-        if !blocking.is_empty() {
-            let names: Vec<&str> = blocking.iter().map(|ride| ride.name.as_str()).collect();
+        let blocking_shows = crate::models::Show::query()
+            .filter(crate::models::Show::area_id.is_in(removed_ids))
+            .order_by(crate::models::Show::name)
+            .get()
+            .await?;
+        let mut by_area: HashMap<Uuid, Vec<String>> = HashMap::new();
+        for ride in blocking_rides {
+            if let Some(area_id) = ride.area_id {
+                by_area.entry(area_id).or_default().push(ride.name);
+            }
+        }
+        for show in blocking_shows {
+            if let Some(area_id) = show.area_id {
+                by_area.entry(area_id).or_default().push(show.name);
+            }
+        }
+        if !by_area.is_empty() {
+            let mut details = Vec::new();
+            for area in &changes.removed {
+                if let Some(records) = by_area.get(&area.id) {
+                    let area_name = area_names.get(&area.id).copied().unwrap_or("");
+                    details.push(format!("{area_name} ({})", records.join(", ")));
+                }
+            }
             laravel::validation::invalid!(
                 areas => format!(
-                    "Move or remove these Rides before removing their Area: {}.",
-                    names.join(", ")
+                    "Move or remove these records before removing their Area: {}.",
+                    details.join("; ")
                 )
             );
         }
@@ -889,15 +916,24 @@ impl RevisionRecord for ParkRevisionRecord {
                 .order_by(crate::models::Ride::id)
                 .get()
                 .await?;
-            if !rides.is_empty() {
-                let names = rides
-                    .iter()
-                    .map(|ride| ride.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ");
+            let shows = crate::models::Show::query()
+                .filter(crate::models::Show::park_id.eq(id))
+                .order_by(crate::models::Show::name)
+                .order_by(crate::models::Show::id)
+                .get()
+                .await?;
+            if !rides.is_empty() || !shows.is_empty() {
+                let mut names: Vec<&str> = rides.iter().map(|ride| ride.name.as_str()).collect();
+                names.extend(shows.iter().map(|show| show.name.as_str()));
+                let what = match (!rides.is_empty(), !shows.is_empty()) {
+                    (true, false) => "Rides",
+                    (false, true) => "Shows",
+                    _ => "records",
+                };
                 laravel::validation::invalid!(
                     revision => format!(
-                        "This Park still has Rides: {names}. Remove them before removing the Park."
+                        "This Park still has {what}: {}. Remove them before removing the Park.",
+                        names.join(", ")
                     )
                 );
             }

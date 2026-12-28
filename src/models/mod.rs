@@ -10,6 +10,7 @@ pub(crate) mod review;
 mod revision;
 pub(crate) mod ride;
 pub(crate) mod ride_model;
+pub(crate) mod show;
 mod user;
 
 pub use coaster::{CoasterStats, RideCoaster, RideModelCoaster};
@@ -32,6 +33,8 @@ pub(crate) use ride::{NewRide, RideDetailsChange, RideRefusal, RideSave, RideSav
 pub use ride_model::{
     RideModel, RideModelNameHistory, RideModelSave, RideModelSaveResult, RideModelStats,
 };
+pub use show::{Show, ShowNameHistory, ShowStatusHistory};
+pub(crate) use show::{ShowSave, ShowSaveResult};
 pub use user::{CURRENT_TERMS_VERSION, DELETED_USERNAME_PREFIX, Role, SYSTEM_USERNAME, User};
 
 typegen::models!(User, Park, Area, ParkStatusHistory, ParkNameHistory);

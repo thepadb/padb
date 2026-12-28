@@ -247,7 +247,8 @@ test('a Moderator sees why a removed Ride Model prevents Accepting a Ride', asyn
     try {
         await signInContributor(guest);
         await guest.goto(`/parks/${park.id}`);
-        await section(guest, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+        await section(guest, 'In this Park').getByRole('button', { name: 'Add', exact: true }).click();
+        await guest.getByRole('menuitem', { name: 'Ride', exact: true }).click();
         const rideForm = sheet(guest).getByRole('form', { name: 'New Ride' });
         await rideForm.getByLabel('Name', { exact: true }).fill(ride);
         await rideForm.getByRole('combobox', { name: 'Ride Model' }).click();

@@ -16,3 +16,4 @@ pub mod review;
 pub mod ride_models;
 pub mod rides;
 pub mod settings;
+pub mod shows;
