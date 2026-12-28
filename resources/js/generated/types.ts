@@ -176,7 +176,7 @@ export type EventShowProps = {
   browse_park: BrowsePark | null
   browse_events: BrowseEventPage
   /** What the Occurrence editor picks members from. */
-  park_members: OccurrenceMemberResource[]
+  park_members: ParkMemberResource[]
 }
 
 export type EventSummaryResource = {
@@ -306,7 +306,7 @@ export type NotFoundProps = {
   status: number
 }
 
-/** Something placed at a Park that ran in an Occurrence, or that one could list. */
+/** Something placed at a Park that ran in an Occurrence. */
 export type OccurrenceMemberResource = {
   /** UUIDv7 identifier. */
   id: string
@@ -383,6 +383,14 @@ export type OperatorShowProps = {
 export type OperatorsIndexProps = {
   operators: OperatorResource[]
   next: string | null
+}
+
+/** Something an Occurrence could list, with the Area that tells namesakes apart. */
+export type ParkMemberResource = {
+  id: string
+  kind: MemberKind
+  name: string
+  area: string | null
 }
 
 export type ParkNewProps = Record<string, unknown>

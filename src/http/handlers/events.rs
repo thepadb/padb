@@ -13,8 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::http::resources::event::{
-    BrowseEventPage, EventResource, OccurrenceMemberResource, browse_events, current_event,
-    park_members,
+    BrowseEventPage, EventResource, ParkMemberResource, browse_events, current_event, park_members,
 };
 use crate::http::resources::park::{BrowsePark, browse_park};
 use crate::http::resources::ride::RideParkResource;
@@ -52,7 +51,7 @@ pub struct EventShowProps {
     browse_park: Option<BrowsePark>,
     browse_events: BrowseEventPage,
     /// What the Occurrence editor picks members from.
-    park_members: Vec<OccurrenceMemberResource>,
+    park_members: Vec<ParkMemberResource>,
 }
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
