@@ -22,8 +22,8 @@ use crate::http::resources::{
 };
 use crate::models::moderation::BANNED;
 use crate::models::{
-    Area, Category, Manufacturer, NameHistoryEntry, Park, PartialDate, RecordType, Revision,
-    RevisionState, Ride, RideSave, RideSaveResult, User,
+    Area, Category, CoasterStats, Manufacturer, NameHistoryEntry, Park, PartialDate, RecordType,
+    Revision, RevisionState, Ride, RideSave, RideSaveResult, User,
 };
 
 use super::accounts::sign_in_page;
@@ -80,6 +80,7 @@ pub struct CreateRide {
     began: Option<Value>,
     min_height_cm: Option<Value>,
     max_height_cm: Option<Value>,
+    coaster: Sometimes<Option<Value>>,
     name_history: Sometimes<Option<Value>>,
     status_history: Sometimes<Option<Value>>,
 }
@@ -115,6 +116,7 @@ pub struct ChangeDetails {
     ride_model: Sometimes<Option<String>>,
     min_height_cm: Sometimes<Option<Value>>,
     max_height_cm: Sometimes<Option<Value>>,
+    coaster: Sometimes<Option<Value>>,
     version: String,
 }
 
@@ -330,6 +332,50 @@ pub(super) fn parse_height(value: Option<Value>, field: &str) -> laravel::Result
     }
 }
 
+pub(super) fn parse_coaster(
+    input: Sometimes<Option<Value>>,
+) -> laravel::Result<Option<CoasterStats>> {
+    // See ADR 0005.
+    let Sometimes::Present(value) = input else {
+        return Ok(None);
+    };
+    let mut fields = match value {
+        Some(Value::Object(fields)) => fields,
+        Some(Value::String(text)) => match serde_json::from_str(&text) {
+            Ok(fields) => fields,
+            Err(_) => invalid!(coaster => "Enter valid coaster stats."),
+        },
+        Some(Value::Null) | None => return Ok(Some(CoasterStats::default())),
+        _ => invalid!(coaster => "Enter valid coaster stats."),
+    };
+    for (field, value) in &mut fields {
+        if let Value::String(text) = value {
+            let text = text.trim();
+            *value = if text.is_empty() {
+                Value::Null
+            } else {
+                let parsed = match field.as_str() {
+                    "launched" => text.parse::<bool>().ok().map(Value::from),
+                    "inversions" => text.parse::<i32>().ok().map(Value::from),
+                    _ => text
+                        .parse::<f64>()
+                        .ok()
+                        .and_then(serde_json::Number::from_f64)
+                        .map(Value::Number),
+                };
+                match parsed {
+                    Some(value) => value,
+                    None => invalid!(field.clone() => "Enter a valid value."),
+                }
+            };
+        }
+    }
+    match CoasterStats::deserialize(Value::Object(fields)) {
+        Ok(stats) => Ok(Some(stats)),
+        Err(_) => invalid!(coaster => "Enter valid coaster stats."),
+    }
+}
+
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     form: ValidRequest<CreateRide>,
@@ -390,6 +436,7 @@ pub async fn store(
         statuses,
         min_height_cm,
         max_height_cm,
+        coaster: parse_coaster(form.coaster)?,
     };
     let Some(ride) = saved(Ride::save_revision(None, user.id, edit).await?)? else {
         return Ok(Redirect::to("/settings?created=ride#your-revisions"));
@@ -487,6 +534,7 @@ pub async fn change_details(
             ride_model_id,
             min_height_cm,
             max_height_cm,
+            coaster: parse_coaster(form.coaster)?,
         },
     )
     .await
