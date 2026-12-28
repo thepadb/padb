@@ -300,6 +300,33 @@ async fn members_elsewhere_pending_removed_unknown_or_repeated_are_refused(
 }
 
 #[laravel::test]
+async fn the_editor_is_offered_each_member_with_its_area(app: Application) -> laravel::Result<()> {
+    let author = contributor("editor", Role::TrustedContributor).await?;
+    let park = park(&app, &author, "Live Park").await?;
+    app.post(format!("/parks/{park}/areas"))
+        .acting_as(&author)
+        .json(json!({"version": "0", "areas": [{"name": "Pier"}]}))
+        .await
+        .assert_status(302);
+    let area = read(&app, format!("/api/v1/parks/{park}")).await["areas"][0]["id"].clone();
+    for area in [area, Value::Null] {
+        app.post("/shops")
+            .acting_as(&author)
+            .json(json!({"park": park, "area": area, "name": "Gifts"}))
+            .await
+            .assert_status(302);
+    }
+    let night = event(&app, &author, park, "Fright Nights", json!([])).await?;
+    app.get(format!("/events/{night}"))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("park_members.0.area", "Pier")
+        .equals("park_members.1.area", Value::Null);
+    Ok(())
+}
+
+#[laravel::test]
 async fn members_are_part_of_the_occurrences_list_field_in_review(
     app: Application,
 ) -> laravel::Result<()> {
