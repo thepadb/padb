@@ -28,6 +28,8 @@ pub struct ListRidesQuery {
     pub limit: Option<String>,
     /// Filter Rides by Park UUIDv7.
     pub park: Option<String>,
+    /// Filter Rides by Manufacturer UUIDv7.
+    pub manufacturer: Option<String>,
     /// Filter Rides by Category.
     #[schemars(with = "Option<Category>")]
     pub category: Option<String>,
@@ -64,7 +66,20 @@ pub async fn index(
             None => return Ok(Err(bad_request(format!("{raw:?} is not a Category")))),
         },
     };
-    Ok(Ok(Json(list_rides(after, limit, park, category).await?)))
+    let manufacturer = match query.manufacturer {
+        None => None,
+        Some(raw) => match Uuid::parse_str(&raw) {
+            Ok(id) => Some(id),
+            Err(_) => {
+                return Ok(Err(bad_request(format!(
+                    "{raw:?} is not a Manufacturer ID"
+                ))));
+            }
+        },
+    };
+    Ok(Ok(Json(
+        list_rides(after, limit, park, category, manufacturer).await?,
+    )))
 }
 
 pub async fn show(Params(path): Params<RidePath>) -> laravel::Result<Response> {
