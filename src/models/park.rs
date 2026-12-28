@@ -18,13 +18,43 @@ use crate::models::revision::{
     NameHistoryEntry, RecordQuery, RecordType, Revision, RevisionDescription, RevisionRecord,
     RevisionState,
 };
-use crate::models::{Country, DatePrecision, PartialDate, User};
+use crate::models::{Country, DatePrecision, Operator, PartialDate, User};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct StatusHistoryEntry {
     pub status: ParkStatus,
     pub began: Option<PartialDate>,
+}
+
+/// An Operator as a Revision recorded it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OperatorRef {
+    pub id: Uuid,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OperatorHistoryEntry {
+    pub operator: OperatorRef,
+    pub took_over: Option<PartialDate>,
+}
+
+// An Operator's rename leaves the entry the same, so earlier diffs still fit
+impl PartialEq for OperatorHistoryEntry {
+    fn eq(&self, other: &Self) -> bool {
+        self.operator.id == other.operator.id && self.took_over == other.took_over
+    }
+}
+
+/// An Operator History entry as sent to be saved.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OperatorHistorySave {
+    pub operator: Uuid,
+    pub took_over: Option<PartialDate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -67,6 +97,8 @@ struct ParkChanges {
     status_history: Option<HistoryChange<StatusHistoryEntry>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     areas: Option<AreasChange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    operator_history: Option<HistoryChange<OperatorHistoryEntry>>,
 }
 
 impl ParkChanges {
@@ -78,6 +110,7 @@ impl ParkChanges {
             && self.name_history.is_none()
             && self.status_history.is_none()
             && self.areas.is_none()
+            && self.operator_history.is_none()
     }
 
     fn decode(schema_version: i32, changes: &Map<String, Value>) -> laravel::Result<Self> {
@@ -143,6 +176,16 @@ pub struct ParkStatusHistory {
 }
 
 #[model]
+pub struct ParkOperatorHistory {
+    pub id: i64,
+    pub park_id: Uuid,
+    pub position: i32,
+    pub operator_id: Uuid,
+    pub took_over_date: Option<Date>,
+    pub took_over_precision: Option<DatePrecision>,
+}
+
+#[model]
 pub struct ParkNameHistory {
     pub id: i64,
     pub park_id: Uuid,
@@ -175,6 +218,7 @@ pub(crate) struct ParkDetails {
     pub areas: Vec<Area>,
     pub names: Vec<NameHistoryEntry>,
     pub statuses: Vec<StatusHistoryEntry>,
+    pub operators: Vec<OperatorHistoryEntry>,
 }
 
 impl ParkDetails {
@@ -205,7 +249,7 @@ impl ParkDetails {
                 .push(entry.into());
         }
         for entry in ParkStatusHistory::query()
-            .filter(ParkStatusHistory::park_id.is_in(ids))
+            .filter(ParkStatusHistory::park_id.is_in(ids.clone()))
             .order_by(ParkStatusHistory::position)
             .get()
             .await?
@@ -215,6 +259,14 @@ impl ParkDetails {
                 .or_default()
                 .statuses
                 .push(entry.into());
+        }
+        let entries = ParkOperatorHistory::query()
+            .filter(ParkOperatorHistory::park_id.is_in(ids))
+            .order_by(ParkOperatorHistory::position)
+            .get()
+            .await?;
+        for (park_id, entry) in name_operators(entries).await? {
+            details.entry(park_id).or_default().operators.push(entry);
         }
         Ok(details)
     }
@@ -233,6 +285,7 @@ pub struct ParkFields {
     pub names: Option<Vec<NameHistoryEntry>>,
     pub statuses: Option<Vec<StatusHistoryEntry>>,
     pub areas: Option<Vec<AreaSave>>,
+    pub operators: Option<Vec<OperatorHistorySave>>,
 }
 
 #[derive(Debug)]
@@ -242,6 +295,7 @@ pub enum InvalidParkSave {
     BlankArea(usize),
     UnknownArea(usize, Uuid),
     DuplicateArea(usize, Uuid),
+    UnknownOperator(usize),
 }
 
 impl std::fmt::Display for InvalidParkSave {
@@ -254,6 +308,10 @@ impl std::fmt::Display for InvalidParkSave {
             Self::BlankArea(index) => write!(f, "areas[{index}].name must not be blank"),
             Self::UnknownArea(_, id) => write!(f, "Area {id} is not one of this Park's Areas"),
             Self::DuplicateArea(_, id) => write!(f, "Area {id} was sent twice"),
+            Self::UnknownOperator(index) => write!(
+                f,
+                "operator_history[{index}].operator is not an existing Operator"
+            ),
         }
     }
 }
@@ -381,6 +439,7 @@ impl Park {
                 names,
                 statuses,
                 areas,
+                operators,
             } = match (park.is_some(), edit) {
                 (false, ParkSave::Create { name, country }) => ParkFields {
                     names: Some(vec![NameHistoryEntry {
@@ -453,6 +512,32 @@ impl Park {
             } else {
                 None
             };
+            let (before_operators, operators) = if let Some(wanted) = operators {
+                let before = if park.is_some() {
+                    read_operators(id).await?
+                } else {
+                    Vec::new()
+                };
+                let locked = lock_operators(wanted.iter().map(|entry| entry.operator)).await?;
+                let mut entries = Vec::with_capacity(wanted.len());
+                for (index, entry) in wanted.into_iter().enumerate() {
+                    let Some(name) = locked.get(&entry.operator) else {
+                        return Ok(ParkSaveResult::Invalid(InvalidParkSave::UnknownOperator(
+                            index,
+                        )));
+                    };
+                    entries.push(OperatorHistoryEntry {
+                        operator: OperatorRef {
+                            id: entry.operator,
+                            name: name.clone(),
+                        },
+                        took_over: entry.took_over,
+                    });
+                }
+                (before, Some(entries))
+            } else {
+                (Vec::new(), None)
+            };
             let changes = ParkChanges {
                 name: FieldChange::between(park.as_ref().map(|park| &park.name), &name),
                 country: FieldChange::between(park.as_ref().map(|park| &park.country), &country),
@@ -463,6 +548,9 @@ impl Park {
                     .as_ref()
                     .and_then(|statuses| HistoryChange::between(&before_statuses, statuses)),
                 areas,
+                operator_history: operators
+                    .as_ref()
+                    .and_then(|operators| HistoryChange::between(&before_operators, operators)),
             };
             if changes.is_empty() {
                 return Ok(ParkSaveResult::Unchanged);
@@ -470,6 +558,7 @@ impl Park {
             let names = names.filter(|_| changes.name_history.is_some());
             let statuses = statuses.filter(|_| changes.status_history.is_some());
             let areas = changes.areas.clone();
+            let operators = operators.filter(|_| changes.operator_history.is_some());
             let contributor_id = match contributor_id {
                 Some(id) => id,
                 None => User::system().await?.id,
@@ -492,12 +581,14 @@ impl Park {
             }
 
             let park =
-                Self::write_revision(id, park, name, country, names, statuses, areas).await?;
+                Self::write_revision(id, park, name, country, names, statuses, areas, operators)
+                    .await?;
             Ok(ParkSaveResult::Saved(park))
         })
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn write_revision(
         id: Uuid,
         park: Option<Park>,
@@ -506,6 +597,7 @@ impl Park {
         names: Option<Vec<NameHistoryEntry>>,
         statuses: Option<Vec<StatusHistoryEntry>>,
         areas: Option<AreasChange>,
+        operators: Option<Vec<OperatorHistoryEntry>>,
     ) -> laravel::Result<Park> {
         let park = if let Some(mut park) = park {
             let version = park.version + 1;
@@ -557,6 +649,24 @@ impl Park {
         if let Some(areas) = areas {
             write_areas(id, areas).await?;
         }
+        if let Some(operators) = operators {
+            ParkOperatorHistory::query()
+                .filter(ParkOperatorHistory::park_id.eq(id))
+                .delete()
+                .await?;
+            for (position, entry) in operators.into_iter().enumerate() {
+                let (took_over_date, took_over_precision) =
+                    entry.took_over.map(PartialDate::to_stored).unzip();
+                create!(ParkOperatorHistory {
+                    park_id: id,
+                    position: position as i32,
+                    operator_id: entry.operator.id,
+                    took_over_date,
+                    took_over_precision,
+                })
+                .await?;
+            }
+        }
         RecordType::Park.record_change(id).await?;
         Ok(park)
     }
@@ -581,6 +691,72 @@ async fn read_statuses(id: Uuid) -> laravel::Result<Vec<StatusHistoryEntry>> {
         .await?
         .into_iter()
         .map(Into::into)
+        .collect())
+}
+
+async fn read_operators(id: Uuid) -> laravel::Result<Vec<OperatorHistoryEntry>> {
+    let entries = ParkOperatorHistory::query()
+        .filter(ParkOperatorHistory::park_id.eq(id))
+        .order_by(ParkOperatorHistory::position)
+        .get()
+        .await?;
+    Ok(name_operators(entries)
+        .await?
+        .into_iter()
+        .map(|(_, entry)| entry)
+        .collect())
+}
+
+/// Each entry with its Operator's current name, beside its Park's ID, in the order given.
+async fn name_operators(
+    entries: Vec<ParkOperatorHistory>,
+) -> laravel::Result<Vec<(Uuid, OperatorHistoryEntry)>> {
+    if entries.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: HashSet<Uuid> = entries.iter().map(|entry| entry.operator_id).collect();
+    let names: HashMap<_, _> = Operator::query()
+        .find_many(ids)
+        .await?
+        .into_iter()
+        .map(|operator| (operator.id, operator.name))
+        .collect();
+    Ok(entries
+        .into_iter()
+        .filter_map(|entry| {
+            let name = names.get(&entry.operator_id)?.clone();
+            let took_over =
+                PartialDate::read_stored(entry.took_over_date, entry.took_over_precision);
+            Some((
+                entry.park_id,
+                OperatorHistoryEntry {
+                    operator: OperatorRef {
+                        id: entry.operator_id,
+                        name,
+                    },
+                    took_over,
+                },
+            ))
+        })
+        .collect())
+}
+
+/// The names of those of `ids` that exist, held so none is Removed before the save ends.
+async fn lock_operators(
+    ids: impl IntoIterator<Item = Uuid>,
+) -> laravel::Result<HashMap<Uuid, String>> {
+    let ids: HashSet<Uuid> = ids.into_iter().collect();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    Ok(Operator::query()
+        .filter(Operator::id.is_in(ids.into_iter().collect::<Vec<_>>()))
+        .order_by(Operator::id)
+        .shared_lock()
+        .get()
+        .await?
+        .into_iter()
+        .map(|operator| (operator.id, operator.name))
         .collect())
 }
 
@@ -875,6 +1051,7 @@ struct RevisionPlan {
     names: Option<Vec<NameHistoryEntry>>,
     statuses: Option<Vec<StatusHistoryEntry>>,
     areas: Option<AreasChange>,
+    operators: Option<Vec<OperatorHistoryEntry>>,
     skipped: Vec<String>,
 }
 
@@ -896,19 +1073,40 @@ async fn apply_revision(
     if changes.areas.is_some() {
         details.areas = Area::query().filter(Area::park_id.eq(id)).get().await?;
     }
+    if changes.operator_history.is_some() {
+        details.operators = read_operators(id).await?;
+    }
     let RevisionPlan {
         name,
         country,
         names,
         statuses,
         areas,
-        skipped,
+        mut operators,
+        mut skipped,
     } = plan_revision(revision, changes, park.as_ref(), &details, since, direction);
+    if let Some(entries) = &operators {
+        let locked = lock_operators(entries.iter().map(|entry| entry.operator.id)).await?;
+        if !entries
+            .iter()
+            .all(|entry| locked.contains_key(&entry.operator.id))
+        {
+            if direction == Direction::Undo {
+                operators = None;
+                skipped.push("operator_history".to_owned());
+            } else {
+                laravel::validation::invalid!(
+                    revision => "This Operator History names an Operator that no longer exists."
+                );
+            }
+        }
+    }
     if name.is_some()
         || country.is_some()
         || names.is_some()
         || statuses.is_some()
         || areas.is_some()
+        || operators.is_some()
     {
         let name = name
             .or_else(|| park.as_ref().map(|park| park.name.clone()))
@@ -916,7 +1114,7 @@ async fn apply_revision(
         let country = country
             .or_else(|| park.as_ref().map(|park| park.country.clone()))
             .ok_or_else(|| laravel::Error::msg("A Park needs a country"))?;
-        Park::write_revision(id, park, name, country, names, statuses, areas).await?;
+        Park::write_revision(id, park, name, country, names, statuses, areas, operators).await?;
     }
     Ok(skipped)
 }
@@ -977,6 +1175,17 @@ fn plan_revision(
     } else {
         None
     };
+    let operators = changes
+        .operator_history
+        .as_ref()
+        .filter(|_| eligible("operator_history"))
+        .and_then(|change| {
+            if undo {
+                change.reverted_from(&details.operators)
+            } else {
+                change.applied_to(&details.operators)
+            }
+        });
     if (changes.name.is_some() && name.is_none())
         || (changes.name_history.is_some() && names.is_none())
     {
@@ -997,6 +1206,11 @@ fn plan_revision(
             names.is_some(),
         ),
         ("areas", changes.areas.is_some(), areas.is_some()),
+        (
+            "operator_history",
+            changes.operator_history.is_some(),
+            operators.is_some(),
+        ),
     ]
     .into_iter()
     .filter(|(field, changed, applied)| {
@@ -1010,6 +1224,7 @@ fn plan_revision(
         names,
         statuses,
         areas,
+        operators,
         skipped,
     }
 }

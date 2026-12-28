@@ -148,6 +148,64 @@ export type NotFoundProps = {
   status: number
 }
 
+/** One entry in a Park's Operator History. */
+export type OperatorHistoryEntryResource = {
+  /** The Operator during this period. */
+  operator: OperatorRefResource
+  /** When this Operator took over, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown. */
+  took_over: PartialDate | null
+}
+
+export type OperatorNewProps = Record<string, unknown>
+
+/** A time an Operator ran a Park, on the Operator's sheet. */
+export type OperatorParkResource = {
+  id: string
+  name: string
+  /** Whether the Operator is the Park's current one. */
+  current: boolean
+  /** When the Operator took over, or null if unknown. */
+  from: PartialDate | null
+  /** When the next Operator took over, or null if current or unknown. */
+  until: PartialDate | null
+}
+
+export type OperatorRefResource = {
+  id: string
+  name: string
+}
+
+export type OperatorRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** An Operator as exposed by the public API and Inertia pages. */
+export type OperatorResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name. */
+  name: string
+  /** ISO 3166-1 alpha-2 country code, or null if unknown. */
+  country: string | null
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type OperatorShowProps = {
+  operator: OperatorResource
+  parks: OperatorParkResource[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+}
+
+export type OperatorsIndexProps = {
+  operators: OperatorResource[]
+  next: string | null
+}
+
 export type ParkNewProps = Record<string, unknown>
 
 export type ParkRemovedProps = {
@@ -172,10 +230,14 @@ export type ParkResource = {
   name_history: NameHistoryEntryResource[]
   /** Areas belonging to the Park, by name. */
   areas: AreaResource[]
+  /** Operator History in saved order; the last entry is the current Operator. */
+  operator_history: OperatorHistoryEntryResource[]
 }
 
 export type ParkShowProps = {
   park: ParkResource
+  /** The Operators an Operator History may name, for someone who may edit it. */
+  operators: OperatorRefResource[]
   rides: RideSummaryResource[]
   version: string
   revisions: RevisionPage
@@ -200,7 +262,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model'
+export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator'
 
 export type ResetPasswordProps = {
   email: string

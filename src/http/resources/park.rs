@@ -7,6 +7,7 @@ use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::http::resources::operator::OperatorRefResource;
 use crate::models::{Country, Park, ParkDetails, ParkStatus, PartialDate};
 
 pub const DEFAULT_LIMIT: u64 = 50;
@@ -37,6 +38,15 @@ pub struct StatusHistoryEntryResource {
     pub began: Option<PartialDate>,
 }
 
+/// One entry in a Park's Operator History.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OperatorHistoryEntryResource {
+    /// The Operator during this period.
+    pub operator: OperatorRefResource,
+    /// When this Operator took over, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), or null if unknown.
+    pub took_over: Option<PartialDate>,
+}
+
 /// One entry in a Park's Name History. See ADR 0018.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NameHistoryEntryResource {
@@ -63,6 +73,8 @@ pub struct ParkResource {
     pub name_history: Vec<NameHistoryEntryResource>,
     /// Areas belonging to the Park, by name.
     pub areas: Vec<AreaResource>,
+    /// Operator History in saved order; the last entry is the current Operator.
+    pub operator_history: Vec<OperatorHistoryEntryResource>,
 }
 
 /// One page of Parks from `/api/v1/parks`.
@@ -118,7 +130,7 @@ pub async fn browse_parks(after: Option<Uuid>) -> laravel::Result<BrowseParkPage
     Ok(BrowseParkPage { parks, next })
 }
 
-/// Loads a single Park with its Areas, Status History and Name History.
+/// Loads a single Park with its Areas, Status History, Name History and Operator History.
 pub async fn find_park(id: Uuid) -> laravel::Result<Option<ParkResource>> {
     let Some(park) = Park::query().filter(Park::id.eq(id)).first().await? else {
         return Ok(None);
@@ -165,7 +177,7 @@ pub async fn list_parks(
     Ok(ParkPageResource { parks, next })
 }
 
-/// Batch-loads Areas, Status History and Name History for `parks` in 3 queries.
+/// Batch-loads Areas, Status History, Name History and Operator History for `parks` in 5 queries.
 pub async fn load_park_resources(parks: Vec<Park>) -> laravel::Result<Vec<ParkResource>> {
     let mut details = ParkDetails::load(parks.iter().map(|park| park.id).collect()).await?;
     Ok(parks
@@ -198,6 +210,17 @@ impl ParkResource {
                 .map(|entry| NameHistoryEntryResource {
                     name: entry.name.clone(),
                     first_used: entry.first_used,
+                })
+                .collect(),
+            operator_history: details
+                .operators
+                .iter()
+                .map(|entry| OperatorHistoryEntryResource {
+                    operator: OperatorRefResource {
+                        id: entry.operator.id.to_string(),
+                        name: entry.operator.name.clone(),
+                    },
+                    took_over: entry.took_over,
                 })
                 .collect(),
             areas: details
