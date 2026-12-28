@@ -13,7 +13,8 @@ import { ParkRevisions } from '@/components/park-revisions';
 import { Breadcrumbs, EmptyNote, Facts, Placeholder, RecordName, Section, StatusName } from '@/components/sheet';
 import { draftText, useTermsDraft, useTermsGate } from '@/components/terms-gate';
 import { quietNote, textLink, touchTarget } from '@/components/text';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { new_event } from '@/generated/routes/events';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -28,6 +29,7 @@ import { new_restaurant } from '@/generated/routes/restaurants';
 import { new_shop } from '@/generated/routes/shops';
 import { new_show } from '@/generated/routes/shows';
 import type { ParkShowProps, SharedProps, ShowSummaryResource } from '@/generated/types';
+import { eventUrl, seasonNames } from '@/lib/event';
 import { groupByArea } from '@/lib/placed';
 import { categoryName, rideUrl } from '@/lib/ride';
 import { meet_and_greetUrl, restaurantUrl, shopUrl, showUrl, walk_throughUrl } from '@/lib/simple-placed';
@@ -46,6 +48,7 @@ export default function ParkShow({
     walk_throughs,
     restaurants,
     shops,
+    events,
     version,
     revisions,
     pending_revisions: pending,
@@ -260,6 +263,35 @@ export default function ParkShow({
                     </div>
                 ) : (
                     <EmptyNote>No Restaurants or Shops yet.</EmptyNote>
+                )}
+            </Section>
+            <Section
+                title="Events"
+                className={firstColumn}
+                action={
+                    canEdit && (
+                        <Link
+                            className={buttonVariants({ variant: 'outline' })}
+                            href={new_event.url({ park: parkParam })}
+                        >
+                            Add Event
+                        </Link>
+                    )
+                }
+            >
+                {events.length === 0 ? (
+                    <EmptyNote>No Events yet.</EmptyNote>
+                ) : (
+                    <ul className="grid gap-1">
+                        {events.map(event => (
+                            <li key={event.id} className="flex flex-wrap items-center gap-x-2">
+                                <Link href={eventUrl(event)} className={cn(textLink, touchTarget)}>
+                                    {event.name}
+                                </Link>
+                                <span className={quietNote}>{seasonNames[event.season]}</span>
+                            </li>
+                        ))}
+                    </ul>
                 )}
             </Section>
             <ParkOperatorHistory {...sections} operators={operators} className={firstColumn} />

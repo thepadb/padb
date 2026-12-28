@@ -595,7 +595,7 @@ export function NameHistory({
             // Histories keep the order saved, so it's theirs to set. See ADR 0010
             reorderable
             // Its last entry is its name. See ADR 0018
-            keepOne={`A ${recordType} needs a name, so its last one can’t be removed.`}
+            keepOne={`${recordType === 'Event' ? 'An' : 'A'} ${recordType} needs a name, so its last one can’t be removed.`}
             blank={() => ({ name: '', first_used: null })}
             summarise={entry => dated(entry.name, entry.first_used)}
             fields={(entry, set, name) => (

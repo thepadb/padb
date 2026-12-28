@@ -104,10 +104,23 @@ async fn check_role(app: Application) -> laravel::Result<()> {
     let park = uuid7();
     let restaurant = uuid7();
     let shop = uuid7();
+    let event = uuid7();
     app.scope(async || -> laravel::Result<()> {
         db::query!(
             "INSERT INTO parks (id, name, country, created_at, updated_at)
              VALUES ({park}, 'Public Park', 'GB', now(), now())"
+        )
+        .statement()
+        .await?;
+        db::query!(
+            "INSERT INTO events (id, park_id, name, season, created_at, updated_at)
+             VALUES ({event}, {park}, 'Fright Nights', 'halloween', now(), now())"
+        )
+        .statement()
+        .await?;
+        db::query!(
+            "INSERT INTO event_names (event_id, position, name)
+             VALUES ({event}, 0, 'Fright Nights')"
         )
         .statement()
         .await?;
@@ -168,6 +181,9 @@ async fn check_role(app: Application) -> laravel::Result<()> {
         assert_eq!(record["name_history"][0]["name"], name);
         assert_eq!(record["status_history"][0]["status"], "operating");
     }
+    let record = read_record(&app, "events", "events", park, event).await;
+    assert_eq!(record["season"], "halloween");
+    assert_eq!(record["name_history"][0]["name"], "Fright Nights");
 
     // Real API GET runs on `read_only` (`padb_read`) and succeeds.
     app.get("/api/v1/parks").await.assert_ok();
@@ -265,6 +281,8 @@ async fn check_role(app: Application) -> laravel::Result<()> {
                 "shops",
                 "shop_names",
                 "shop_statuses",
+                "events",
+                "event_names",
             ] {
                 db::table(table).exists().await?;
             }

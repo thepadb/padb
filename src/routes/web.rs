@@ -1,3 +1,4 @@
+use crate::http::handlers::events;
 use crate::http::handlers::meet_and_greets;
 use crate::http::handlers::restaurants;
 use crate::http::handlers::shops;
@@ -29,6 +30,7 @@ pub fn routes(route: &mut Router, development: bool) {
     route.get("/browse/parks/{park}/walk-throughs", browse::walk_throughs);
     route.get("/browse/parks/{park}/restaurants", browse::restaurants);
     route.get("/browse/parks/{park}/shops", browse::shops);
+    route.get("/browse/parks/{park}/events", browse::events);
     route.middleware(require_onboarding).group(|route| {
         // See ADR 0025.
         route.get("/docs/api", laravel_openapi::docs_ui);
@@ -97,6 +99,9 @@ fn onboarded_routes(route: &mut Router) {
     route
         .get("/parks/{park}/shops/new", shops::new_shop)
         .middleware(shops::require_shop_contributor);
+    route
+        .get("/parks/{park}/events/new", events::new_event)
+        .middleware(events::require_event_contributor);
     route
         .post(
             "/parks/{park}/operator-history",
@@ -284,6 +289,23 @@ fn onboarded_routes(route: &mut Router) {
         .post("/shops/{shop}/status-history", shops::change_status_history)
         .middleware(shops::require_shop_contributor);
     route.get("/shops/{shop}", shops::show);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(events::require_event_contributor)
+        .group(|route| {
+            route.post("/events", events::store);
+            route.post("/events/{event}/name", events::change_name);
+        });
+    route
+        .middleware(events::require_event_contributor)
+        .group(|route| {
+            route.post("/events/{event}/details", events::change_details);
+            route.post("/events/{event}/name-history", events::change_name_history);
+        });
+    route.get("/events/{event}", events::show);
     route.get("/manufacturers", manufacturers::index);
     route
         .get("/manufacturers/new", manufacturers::new_manufacturer)

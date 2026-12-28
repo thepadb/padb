@@ -4,6 +4,7 @@
  */
 
 export * as contributors from './api/contributors'
+export * as events from './api/events'
 export * as health from './api/health'
 export * as manufacturers from './api/manufacturers'
 export * as meet_and_greets from './api/meet_and_greets'

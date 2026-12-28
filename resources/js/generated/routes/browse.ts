@@ -6,6 +6,19 @@
 import { buildUrl, type RouteDefinition, type RouteOptions, type RouteParameter } from '../runtime'
 
 /**
+ * `GET|HEAD /browse/parks/{park}/events`
+ * @see app::http::handlers::browse::events
+ */
+export const events = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: events.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/browse/parks/{park}/events' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(events.definition, args, options),
+    get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: events.url(args, options), method: 'get' }),
+  },
+)
+
+/**
  * `GET|HEAD /browse/parks/{park}/meet-and-greets`
  * @see app::http::handlers::browse::meet_and_greets
  */

@@ -1,4 +1,5 @@
 pub mod contributors;
+pub mod events;
 pub mod health;
 pub mod manufacturers;
 pub mod meet_and_greets;
