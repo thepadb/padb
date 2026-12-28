@@ -7,6 +7,20 @@ const wcag22aa = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22
 
 /** Fails on any WCAG 2.2 AA violation axe finds on the page as it stands, or only within `include`'s selector. */
 export async function expectAccessible(page: Page, include?: string) {
+    await page.evaluate(async () => {
+        const paint = () =>
+            new Promise<void>(resolve => {
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => resolve());
+                });
+            });
+        await paint();
+        const finiteAnimations = document
+            .getAnimations()
+            .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(finiteAnimations.map(animation => animation.finished));
+        await paint();
+    });
     const axe = new AxeBuilder({ page }).withTags(wcag22aa);
     const { violations } = await (include ? axe.include(include) : axe).analyze();
     expect(violations.map(({ id, help, nodes }) => ({ id, help, targets: nodes.map(node => node.target) }))).toEqual(
