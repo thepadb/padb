@@ -411,18 +411,36 @@ export function ParkStatusHistory({
     ...edit
 }: SectionEdit & { park: Pick<ParkResource, 'status_history'> }) {
     return (
+        <StatusHistory
+            {...edit}
+            entries={park.status_history}
+            action={change_status_history.url({ park: parkParam })}
+        />
+    );
+}
+
+export function StatusHistory({
+    entries,
+    ...edit
+}: Omit<SectionEdit, 'parkParam'> & {
+    entries: ReadonlyArray<StatusDraft>;
+    action: string;
+    className?: string;
+}) {
+    return (
         <ListSection<StatusDraft>
             {...edit}
-            action={change_status_history.url({ park: parkParam })}
             title="Status History"
-            entries={park.status_history}
+            entries={entries}
             view={
                 <HistoryTable
                     headings={['Status', 'From']}
-                    rows={park.status_history.map(entry => [
-                        <StatusName key="status" status={entry.status} />,
-                        entry.began,
-                    ])}
+                    rows={entries
+                        .filter(
+                            (entry): entry is { status: ParkStatus; began: PartialDate | null } =>
+                                entry.status !== null,
+                        )
+                        .map(entry => [<StatusName key="status" status={entry.status} />, entry.began])}
                     empty="No Status History yet."
                 />
             }

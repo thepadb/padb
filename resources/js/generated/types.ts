@@ -26,6 +26,9 @@ export type BrowseParkPage = {
   next: string | null
 }
 
+/** The broad kind of Ride. See ADR 0005 and ADR 0024. */
+export type Category = 'coaster' | 'flat' | 'dark' | 'water' | 'transport'
+
 export type CheckYourEmailProps = Record<string, unknown>
 
 export type ComponentsProps = Record<string, unknown>
@@ -139,6 +142,7 @@ export type ParkResource = {
 
 export type ParkShowProps = {
   park: ParkResource
+  rides: RideSummaryResource[]
   version: string
   revisions: RevisionPage
   pending_revisions: number
@@ -162,7 +166,7 @@ export type PasskeyView = {
   createdAt: string | null
 }
 
-export type RecordType = 'park' | 'manufacturer'
+export type RecordType = 'park' | 'manufacturer' | 'ride'
 
 export type ResetPasswordProps = {
   email: string
@@ -230,6 +234,69 @@ export type RevisionResource = {
 }
 
 export type RevisionState = 'pending' | 'accepted' | 'rejected'
+
+export type RideNewProps = {
+  park: RideParkResource
+  areas: AreaResource[]
+}
+
+/** A Park as referenced from a Ride. */
+export type RideParkResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name of the Park. */
+  name: string
+}
+
+export type RideRemovedProps = {
+  id: string
+  removed_at: string
+  revisions: RevisionPage
+}
+
+/** A Ride as exposed by the public API and Inertia pages. */
+export type RideResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name of the Ride. */
+  name: string
+  /** The Park this Ride belongs to. */
+  park: RideParkResource
+  /** Optional Area within the Park. */
+  area: AreaResource | null
+  /** Broad Category of the Ride. */
+  category: Category
+  /** Minimum rider height in centimetres, or null if none or unknown. */
+  min_height_cm: number | null
+  /** Maximum rider height in centimetres, or null if none or unknown. */
+  max_height_cm: number | null
+  /** Status History in saved order. */
+  status_history: StatusHistoryEntryResource[]
+  /** Name History in saved order; the last entry is the current name. */
+  name_history: NameHistoryEntryResource[]
+}
+
+export type RideShowProps = {
+  ride: RideResource
+  areas: AreaResource[]
+  version: string
+  revisions: RevisionPage
+  pending_revisions: number
+}
+
+/** A compact Ride summary for listing Rides on a Park sheet. */
+export type RideSummaryResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  /** Current name of the Ride. */
+  name: string
+  /** Category of the Ride. */
+  category: Category
+  /** Area identifier, or null if not tagged with an Area. */
+  area_id: string | null
+  /** Current Status, or null if unknown. */
+  status: ParkStatus | null
+}
 
 export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
 

@@ -1,0 +1,216 @@
+//! Public view structs and read queries for Rides. See ADR 0025.
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::str::Uuid;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::http::resources::{AreaResource, NameHistoryEntryResource, StatusHistoryEntryResource};
+use crate::models::ride::RideDetails;
+use crate::models::{Area, Category, Park, ParkStatus, Ride};
+
+/// A Park as referenced from a Ride.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RideParkResource {
+    /// UUIDv7 identifier.
+    pub id: String,
+    /// Current name of the Park.
+    pub name: String,
+}
+
+/// A compact Ride summary for listing Rides on a Park sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RideSummaryResource {
+    /// UUIDv7 identifier.
+    pub id: String,
+    /// Current name of the Ride.
+    pub name: String,
+    /// Category of the Ride.
+    pub category: Category,
+    /// Area identifier, or null if not tagged with an Area.
+    pub area_id: Option<String>,
+    /// Current Status, or null if unknown.
+    pub status: Option<ParkStatus>,
+}
+
+/// A Ride as exposed by the public API and Inertia pages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RideResource {
+    /// UUIDv7 identifier.
+    pub id: String,
+    /// Current name of the Ride.
+    pub name: String,
+    /// The Park this Ride belongs to.
+    pub park: RideParkResource,
+    /// Optional Area within the Park.
+    pub area: Option<AreaResource>,
+    /// Broad Category of the Ride.
+    pub category: Category,
+    /// Minimum rider height in centimetres, or null if none or unknown.
+    pub min_height_cm: Option<i32>,
+    /// Maximum rider height in centimetres, or null if none or unknown.
+    pub max_height_cm: Option<i32>,
+    /// Status History in saved order.
+    pub status_history: Vec<StatusHistoryEntryResource>,
+    /// Name History in saved order; the last entry is the current name.
+    pub name_history: Vec<NameHistoryEntryResource>,
+}
+
+/// One page of Rides from `/api/v1/rides`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RidePageResource {
+    /// Rides on this page, oldest first.
+    pub rides: Vec<RideResource>,
+    /// Cursor to pass as `after` for the next page, or null when the list ends.
+    pub next: Option<String>,
+}
+
+impl RideResource {
+    pub(crate) fn from_ride(
+        ride: &Ride,
+        park_name: &str,
+        area_name: Option<&str>,
+        details: &RideDetails,
+    ) -> Self {
+        Self {
+            id: ride.id.to_string(),
+            name: ride.name.clone(),
+            park: RideParkResource {
+                id: ride.park_id.to_string(),
+                name: park_name.to_owned(),
+            },
+            area: ride.area_id.zip(area_name).map(|(id, name)| AreaResource {
+                id: id.to_string(),
+                name: name.to_owned(),
+            }),
+            category: ride.category,
+            min_height_cm: ride.min_height_cm,
+            max_height_cm: ride.max_height_cm,
+            status_history: details
+                .statuses
+                .iter()
+                .map(|entry| StatusHistoryEntryResource {
+                    status: entry.status,
+                    began: entry.began,
+                })
+                .collect(),
+            name_history: details
+                .names
+                .iter()
+                .map(|entry| NameHistoryEntryResource {
+                    name: entry.name.clone(),
+                    first_used: entry.first_used,
+                })
+                .collect(),
+        }
+    }
+}
+
+pub async fn current_ride(id: Uuid) -> laravel::Result<Option<(RideResource, i64)>> {
+    let Some(ride) = Ride::find(id).await? else {
+        return Ok(None);
+    };
+    let version = ride.version;
+    let mut resources = load_ride_resources(vec![ride]).await?;
+    let Some(resource) = resources.pop() else {
+        return Ok(None);
+    };
+    Ok(Some((resource, version)))
+}
+
+pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideResource>> {
+    if rides.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ride_ids: Vec<_> = rides.iter().map(|ride| ride.id).collect();
+    let park_ids: HashSet<_> = rides.iter().map(|ride| ride.park_id).collect();
+    let area_ids: HashSet<_> = rides.iter().filter_map(|ride| ride.area_id).collect();
+    let details = RideDetails::load(ride_ids).await?;
+    let parks: HashMap<_, _> = Park::query()
+        .find_many(park_ids)
+        .await?
+        .into_iter()
+        .map(|park| (park.id, park.name))
+        .collect();
+    let areas: HashMap<_, _> = Area::query()
+        .find_many(area_ids)
+        .await?
+        .into_iter()
+        .map(|area| (area.id, area.name))
+        .collect();
+    let empty = RideDetails::default();
+    Ok(rides
+        .iter()
+        .filter_map(|ride| {
+            let park_name = parks.get(&ride.park_id)?;
+            let area_name = ride
+                .area_id
+                .and_then(|area_id| areas.get(&area_id).map(String::as_str));
+            let ride_details = details.get(&ride.id).unwrap_or(&empty);
+            Some(RideResource::from_ride(
+                ride,
+                park_name,
+                area_name,
+                ride_details,
+            ))
+        })
+        .collect())
+}
+
+pub async fn list_rides(
+    after: Option<Uuid>,
+    limit: u64,
+    park: Option<Uuid>,
+    category: Option<Category>,
+) -> laravel::Result<RidePageResource> {
+    let mut query = Ride::query().order_by(Ride::id);
+    if let Some(after) = after {
+        query = query.filter(Ride::id.gt(after));
+    }
+    if let Some(park) = park {
+        query = query.filter(Ride::park_id.eq(park));
+    }
+    if let Some(category) = category {
+        query = query.filter(Ride::category.eq(category));
+    }
+    let mut rows = query.limit(limit + 1).get().await?;
+    let has_more = rows.len() as u64 > limit;
+    rows.truncate(limit as usize);
+    let next = if has_more {
+        rows.last().map(|record| record.id.to_string())
+    } else {
+        None
+    };
+    let rides = load_ride_resources(rows).await?;
+    Ok(RidePageResource { rides, next })
+}
+
+pub async fn list_park_rides(park_id: Uuid) -> laravel::Result<Vec<RideSummaryResource>> {
+    let rows = Ride::query()
+        .filter(Ride::park_id.eq(park_id))
+        .order_by(Ride::name)
+        .order_by(Ride::id)
+        .get()
+        .await?;
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let details = RideDetails::load(rows.iter().map(|ride| ride.id).collect()).await?;
+    Ok(rows
+        .into_iter()
+        .map(|ride| {
+            let status = details
+                .get(&ride.id)
+                .and_then(|entry| entry.statuses.last())
+                .map(|entry| entry.status);
+            RideSummaryResource {
+                id: ride.id.to_string(),
+                name: ride.name,
+                category: ride.category,
+                area_id: ride.area_id.map(|id| id.to_string()),
+                status,
+            }
+        })
+        .collect())
+}
