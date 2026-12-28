@@ -7,6 +7,7 @@ mod manufacturers;
 mod migrate_isolated;
 mod moderation;
 mod parks;
+mod ride_models;
 mod rides;
 mod seed_parks;
 

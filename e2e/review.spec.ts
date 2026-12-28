@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { signInContributor } from './contributor-fixture';
 import { expect, test } from './browser-errors';
 import { expectAccessible } from './expectations';
-import { sheet } from './park-sheet';
+import { heading, section, sheet } from './park-sheet';
 import { addPark, deletePark, fixtureSql } from './seed';
 
 async function editCountry(page: Page, name: string) {
@@ -223,6 +223,51 @@ test('a Moderator compares and accepts a Pending creation, then removes it from 
     await guest.reload();
     await expect(sheet(guest).getByRole('list', { name: 'Your Revisions' })).toContainText('Duplicate');
     await guest.close();
+});
+
+test('a Moderator sees why a removed Ride Model prevents Accepting a Ride', async ({ page, browser, baseURL }) => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const maker = `Foundry ${suffix}`;
+    const model = `Model ${suffix}`;
+    const ride = `Ride ${suffix}`;
+    const park = await addPark({ name: `Park ${suffix}`, country: 'GB' });
+    const moderator = await signInContributor(page, 'moderator');
+    await page.goto('/manufacturers/new');
+    const makerForm = sheet(page).getByRole('form', { name: 'New Manufacturer' });
+    await makerForm.getByLabel('Name', { exact: true }).fill(maker);
+    await makerForm.getByRole('button', { name: 'Save' }).click();
+    await section(page, 'Ride Models').getByRole('link', { name: 'Add Ride Model' }).click();
+    const modelForm = sheet(page).getByRole('form', { name: 'New Ride Model' });
+    await modelForm.getByLabel('Name', { exact: true }).fill(model);
+    await modelForm.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(model);
+    const modelRevision = revisionFor(new URL(page.url()).pathname.split('/').pop() ?? '', moderator.username);
+
+    const guest = await browser.newPage({ baseURL });
+    try {
+        await signInContributor(guest);
+        await guest.goto(`/parks/${park.id}`);
+        await section(guest, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+        const rideForm = sheet(guest).getByRole('form', { name: 'New Ride' });
+        await rideForm.getByLabel('Name', { exact: true }).fill(ride);
+        await rideForm.getByRole('combobox', { name: 'Ride Model' }).click();
+        await guest.getByRole('option', { name: `${model} (${maker})`, exact: true }).click();
+        await rideForm.getByRole('combobox', { name: 'Category' }).click();
+        await guest.getByRole('option', { name: 'Roller Coaster', exact: true }).click();
+        await rideForm.getByRole('button', { name: 'Save' }).click();
+        await expect(guest).toHaveURL('/settings?created=ride#your-revisions');
+    } finally {
+        await guest.close();
+    }
+
+    const rejected = await submitReview(page, modelRevision, 'reject');
+    expect(rejected.headers().location).toBe('/review?tab=recent');
+    await page.goto('/review');
+    const card = sheet(page).getByRole('listitem', { name: ride, exact: true });
+    await card.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(card.getByRole('alert')).toHaveText(
+        'Choose an existing Ride Model belonging to this Ride’s Manufacturer.',
+    );
 });
 
 test('a Trusted Contributor can Reject, but not Accept, a Pending save', async ({ page, browser, baseURL }) => {

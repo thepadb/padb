@@ -14,6 +14,8 @@ use crate::http::resources::{
 use crate::models::ride::RideDetails;
 use crate::models::{Area, Category, Park, ParkStatus, Ride};
 
+use super::ride_model::{RideModelRefResource, ride_model_names};
+
 /// A Park as referenced from a Ride.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RideParkResource {
@@ -51,6 +53,8 @@ pub struct RideResource {
     pub area: Option<AreaResource>,
     /// The Manufacturer this Ride names, if known.
     pub manufacturer: Option<ManufacturerRefResource>,
+    /// The Ride Model, or null if not recorded.
+    pub ride_model: Option<RideModelRefResource>,
     /// Broad Category of the Ride.
     pub category: Category,
     /// Minimum rider height in centimetres, or null if none or unknown.
@@ -114,6 +118,7 @@ impl RideResource {
         park_name: &str,
         area_name: Option<&str>,
         manufacturer_name: Option<&str>,
+        ride_model_name: Option<&str>,
         details: &RideDetails,
     ) -> Self {
         Self {
@@ -134,6 +139,12 @@ impl RideResource {
                     id: id.to_string(),
                     name: name.to_owned(),
                 }),
+            ride_model: ride.ride_model_id.zip(ride_model_name).map(|(id, name)| {
+                RideModelRefResource {
+                    id: id.to_string(),
+                    name: name.to_owned(),
+                }
+            }),
             category: ride.category,
             min_height_cm: ride.min_height_cm,
             max_height_cm: ride.max_height_cm,
@@ -183,6 +194,8 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
             .collect(),
     )
     .await?;
+    let ride_models =
+        ride_model_names(rides.iter().filter_map(|ride| ride.ride_model_id).collect()).await?;
     let details = RideDetails::load(ride_ids).await?;
     let parks: HashMap<_, _> = Park::query()
         .find_many(park_ids)
@@ -211,6 +224,8 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
                 area_name,
                 ride.manufacturer_id
                     .and_then(|id| manufacturers.get(&id).map(String::as_str)),
+                ride.ride_model_id
+                    .and_then(|id| ride_models.get(&id).map(String::as_str)),
                 ride_details,
             ))
         })
@@ -223,6 +238,7 @@ pub async fn list_rides(
     park: Option<Uuid>,
     category: Option<Category>,
     manufacturer: Option<Uuid>,
+    ride_model: Option<Uuid>,
 ) -> laravel::Result<RidePageResource> {
     let mut query = Ride::query().order_by(Ride::id);
     if let Some(after) = after {
@@ -236,6 +252,9 @@ pub async fn list_rides(
     }
     if let Some(manufacturer) = manufacturer {
         query = query.filter(Ride::manufacturer_id.eq(manufacturer));
+    }
+    if let Some(ride_model) = ride_model {
+        query = query.filter(Ride::ride_model_id.eq(ride_model));
     }
     let mut rows = query.limit(limit + 1).get().await?;
     let has_more = rows.len() as u64 > limit;
@@ -279,8 +298,16 @@ pub async fn list_park_rides(park_id: Uuid) -> laravel::Result<Vec<RideSummaryRe
 }
 
 pub async fn list_manufacturer_rides(manufacturer_id: Uuid) -> laravel::Result<Vec<BrowseRide>> {
+    list_related_rides(Ride::manufacturer_id.eq(manufacturer_id)).await
+}
+
+pub async fn list_ride_model_rides(ride_model_id: Uuid) -> laravel::Result<Vec<BrowseRide>> {
+    list_related_rides(Ride::ride_model_id.eq(ride_model_id)).await
+}
+
+async fn list_related_rides(filter: laravel::db::Condition) -> laravel::Result<Vec<BrowseRide>> {
     Ok(Ride::query()
-        .filter(Ride::manufacturer_id.eq(manufacturer_id))
+        .filter(filter)
         .order_by(Ride::name)
         .order_by(Ride::id)
         .get()
