@@ -136,3 +136,88 @@ test('a Trusted Contributor adds two Occurrences to an Event, one with no end, a
     await expect(occurrences.getByRole('row').nth(1)).toContainText(String(thisYear));
     await expectAccessible(page);
 });
+
+test('a Ride, a Walk-through and a Shop listed as members are Seasonal until the Occurrence goes', async ({ page }) => {
+    await signInContributor(page, 'trusted_contributor');
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const park = await addPark({ name: `Member Park ${suffix}`, country: 'GB' });
+    const records = [
+        { path: 'rides', kind: 'Ride', group: 'Rides', name: `Ghost Train ${suffix}`, url: '' },
+        { path: 'walk-throughs', kind: 'Walk-through', group: 'Walk-throughs', name: `Crypt ${suffix}`, url: '' },
+        { path: 'shops', kind: 'Shop', group: 'Shops', name: `Pumpkin Patch ${suffix}`, url: '' },
+    ];
+    await records.reduce(async (previous, record) => {
+        await previous;
+        await page.goto(`${parkUrl(park)}/${record.path}/new`);
+        const form = sheet(page).getByRole('form', { name: `New ${record.kind}` });
+        await form.getByLabel('Name', { exact: true }).fill(record.name);
+        if (record.kind === 'Ride') {
+            await form.getByRole('combobox', { name: 'Category' }).click();
+            await page.getByRole('option', { name: 'Flat Ride', exact: true }).click();
+        }
+        await form.getByRole('button', { name: 'Save' }).click();
+        await expect(heading(page)).toHaveText(record.name);
+        await expect(sheet(page).getByText('Seasonal', { exact: true })).toBeHidden();
+        record.url = page.url();
+    }, Promise.resolve());
+    const event = `Fright Nights ${suffix}`;
+    const form = await newEvent(page, park);
+    await form.getByLabel('Name', { exact: true }).fill(event);
+    await form.getByRole('combobox', { name: 'Season' }).selectOption('halloween');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(heading(page)).toHaveText(event);
+    const eventUrl = page.url();
+
+    const occurrences = section(page, 'Occurrences');
+    const editor = occurrences.getByRole('form');
+    await occurrences.getByRole('button', { name: 'Edit Occurrences' }).click();
+    await editor.getByRole('button', { name: 'Add an Occurrence' }).click();
+    const occurrence = editor.getByRole('group', { name: 'Occurrence 1' });
+    await occurrence.getByRole('button', { name: 'Start Choose a date' }).click();
+    const picker = page.getByRole('dialog');
+    const thisYear = new Date().getFullYear();
+    await picker.getByRole('button', { name: String(thisYear), exact: true }).click();
+    await picker.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(picker).toBeHidden();
+    await records.reduce(async (previous, record) => {
+        await previous;
+        await occurrence
+            .getByRole('group', { name: record.group })
+            .getByRole('checkbox', { name: record.name })
+            .click();
+    }, Promise.resolve());
+    await expectAccessible(page);
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editor).toBeHidden();
+    await records.reduce(async (previous, record) => {
+        await previous;
+        await expect(occurrences.getByRole('link', { name: record.name })).toBeVisible();
+    }, Promise.resolve());
+    await expectAccessible(page);
+
+    await records.reduce(async (previous, record) => {
+        await previous;
+        await page.goto(record.url);
+        await expect(sheet(page).getByText('Seasonal', { exact: true })).toBeVisible();
+        const ran = section(page, 'Occurrences');
+        await expect(ran.getByRole('link', { name: event })).toBeVisible();
+        await expect(ran).toContainText(`From ${thisYear}, no end date`);
+        await expectAccessible(page);
+    }, Promise.resolve());
+
+    await page.goto(eventUrl);
+    await occurrences.getByRole('button', { name: 'Edit Occurrences' }).click();
+    await editor.getByRole('button', { name: 'Remove Occurrence 1' }).click();
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editor).toBeHidden();
+    await expect(occurrences).toContainText('No Occurrences yet.');
+
+    await records.reduce(async (previous, record) => {
+        await previous;
+        await page.goto(record.url);
+        await expect(heading(page)).toHaveText(record.name);
+        await expect(sheet(page).getByText('Seasonal', { exact: true })).toBeHidden();
+        await expect(section(page, 'Occurrences')).toHaveCount(0);
+        await expectAccessible(page);
+    }, Promise.resolve());
+});

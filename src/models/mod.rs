@@ -4,6 +4,7 @@ pub(crate) mod event;
 pub(crate) mod manufacturer;
 pub(crate) mod meet_and_greet;
 pub(crate) mod moderation;
+pub(crate) mod occurrence_member;
 pub(crate) mod operator;
 mod park;
 mod partial_date;
@@ -30,6 +31,7 @@ pub use manufacturer::{
 };
 pub use meet_and_greet::{MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory};
 pub(crate) use meet_and_greet::{MeetAndGreetSave, MeetAndGreetSaveResult};
+pub use occurrence_member::{MemberKind, MemberRef, OccurrenceMember, OccurrenceMemberEntry};
 pub use operator::{Operator, OperatorNameHistory, OperatorSave, OperatorSaveResult};
 pub(crate) use park::ParkDetails;
 pub use park::{

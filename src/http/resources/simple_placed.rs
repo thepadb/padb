@@ -9,7 +9,8 @@ macro_rules! simple_placed_resources {
         use schemars::JsonSchema;
         use serde::{Deserialize, Serialize};
 
-        use crate::http::resources::placed::{name_history, status_history};
+        use crate::http::resources::event::SeasonalOccurrenceResource;
+        use crate::http::resources::placed::{name_history, seasonal_occurrences, status_history};
         use crate::http::resources::ride::RideParkResource;
         use crate::http::resources::{
             AreaResource, DEFAULT_LIMIT, NameHistoryEntryResource, StatusHistoryEntryResource,
@@ -41,6 +42,10 @@ macro_rules! simple_placed_resources {
             pub status_history: Vec<StatusHistoryEntryResource>,
             /// Name History in saved order; the last entry is the current name.
             pub name_history: Vec<NameHistoryEntryResource>,
+            /// Whether it's Seasonal: an Occurrence lists it as a member.
+            pub seasonal: bool,
+            /// The Occurrences it ran in, by start.
+            pub occurrences: Vec<SeasonalOccurrenceResource>,
         }
 
         /// One page of records.
@@ -98,6 +103,7 @@ macro_rules! simple_placed_resources {
                 park_name: &str,
                 area_name: Option<&str>,
                 histories: &Histories,
+                occurrences: Vec<SeasonalOccurrenceResource>,
             ) -> Self {
                 Self {
                     id: show.id.to_string(),
@@ -112,6 +118,8 @@ macro_rules! simple_placed_resources {
                     }),
                     status_history: status_history(histories),
                     name_history: name_history(histories),
+                    seasonal: !occurrences.is_empty(),
+                    occurrences,
                 }
             }
         }
@@ -192,6 +200,7 @@ macro_rules! simple_placed_resources {
                 histories,
                 parks,
                 areas,
+                memberships,
             } = Placements::load(&$shows).await?;
             Ok($shows
                 .iter()
@@ -201,7 +210,8 @@ macro_rules! simple_placed_resources {
                         .area_id
                         .and_then(|area_id| areas.get(&area_id).map(String::as_str));
                     let history = histories.get(&show.id).cloned().unwrap_or_default();
-                    $ShowResource::$from_show(show, park_name, area_name, &history)
+                    let occurrences = seasonal_occurrences(memberships.get(&show.id));
+                    $ShowResource::$from_show(show, park_name, area_name, &history, occurrences)
                 })
                 .collect())
         }

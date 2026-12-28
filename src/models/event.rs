@@ -14,6 +14,9 @@ use serde_json::{Map, Value};
 use crate::http::resources::event::{EventResource, park_names};
 use crate::models::{DatePrecision, PartialDate, User};
 
+use super::occurrence_member::{
+    MemberRef, OccurrenceMemberEntry, check_members, load_members, write_members,
+};
 use super::placed::{NamedRef, check_park_exists, lock_park};
 use super::revision::{
     CurrentRecord, Direction, FieldChange, HistoryChange, LockedRecord, NameHistoryChange,
@@ -73,6 +76,9 @@ pub struct OccurrenceEntry {
     pub id: Uuid,
     pub start: PartialDate,
     pub end: Option<PartialDate>,
+    /// By kind then ID.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<OccurrenceMemberEntry>,
 }
 
 /// An Occurrence as sent to be saved: one of the Event's, with its ID, or a new one, without.
@@ -82,6 +88,8 @@ pub struct OccurrenceSave {
     pub id: Option<Uuid>,
     pub start: Option<PartialDate>,
     pub end: Option<PartialDate>,
+    #[serde(default)]
+    pub members: Vec<MemberRef>,
 }
 
 pub(crate) async fn load_occurrences(
@@ -89,12 +97,13 @@ pub(crate) async fn load_occurrences(
 ) -> laravel::Result<HashMap<Uuid, Vec<OccurrenceEntry>>> {
     let mut occurrences = HashMap::<_, Vec<_>>::new();
     if !ids.is_empty() {
-        for row in Occurrence::query()
+        let rows = Occurrence::query()
             .filter(Occurrence::event_id.is_in(ids))
             .order_by(Occurrence::position)
             .get()
-            .await?
-        {
+            .await?;
+        let mut members = load_members(rows.iter().map(|row| row.id).collect()).await?;
+        for row in rows {
             let start = PartialDate::from_stored(row.start_date, row.start_precision)
                 .ok_or_else(|| laravel::Error::msg("An Occurrence needs a start"))?;
             occurrences
@@ -104,6 +113,7 @@ pub(crate) async fn load_occurrences(
                     id: row.id,
                     start,
                     end: PartialDate::read_stored(row.end_date, row.end_precision),
+                    members: members.remove(&row.id).unwrap_or_default(),
                 });
         }
     }
@@ -118,34 +128,38 @@ async fn read_occurrences(id: Uuid) -> laravel::Result<Vec<OccurrenceEntry>> {
 }
 
 /// The entries `wanted` saves over `current`, giving new ones their IDs, or why they're refused.
-fn occurrence_entries(
+async fn occurrence_entries(
+    park: Uuid,
     current: &[OccurrenceEntry],
     wanted: Vec<OccurrenceSave>,
-) -> Result<Vec<OccurrenceEntry>, EventSaveResult> {
+) -> laravel::Result<Result<Vec<OccurrenceEntry>, EventSaveResult>> {
     let mut unused: HashSet<Uuid> = current.iter().map(|entry| entry.id).collect();
-    wanted
-        .into_iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let id = match entry.id {
-                Some(id) if unused.remove(&id) => id,
-                Some(_) => return Err(EventSaveResult::UnknownOccurrence(index)),
-                None => laravel::str::uuid7(),
-            };
-            let Some(start) = entry.start else {
-                return Err(EventSaveResult::MissingStart(index));
-            };
-            // See ADR 0010.
-            if entry.end.is_some_and(|end| end.is_before(start)) {
-                return Err(EventSaveResult::EndBeforeStart(index));
-            }
-            Ok(OccurrenceEntry {
-                id,
-                start,
-                end: entry.end,
-            })
-        })
-        .collect()
+    let mut entries = Vec::with_capacity(wanted.len());
+    for (index, entry) in wanted.into_iter().enumerate() {
+        let id = match entry.id {
+            Some(id) if unused.remove(&id) => id,
+            Some(_) => return Ok(Err(EventSaveResult::UnknownOccurrence(index))),
+            None => laravel::str::uuid7(),
+        };
+        let Some(start) = entry.start else {
+            return Ok(Err(EventSaveResult::MissingStart(index)));
+        };
+        // See ADR 0010.
+        if entry.end.is_some_and(|end| end.is_before(start)) {
+            return Ok(Err(EventSaveResult::EndBeforeStart(index)));
+        }
+        let members = match check_members(park, entry.members).await? {
+            Ok(members) => members,
+            Err(reason) => return Ok(Err(EventSaveResult::RefusedMember(index, reason))),
+        };
+        entries.push(OccurrenceEntry {
+            id,
+            start,
+            end: entry.end,
+            members,
+        });
+    }
+    Ok(Ok(entries))
 }
 
 // Updated by ID, so each keeps its own. See ADR 0012.
@@ -169,7 +183,9 @@ async fn write_occurrences(event_id: Uuid, entries: Vec<OccurrenceEntry>) -> lar
             .delete()
             .await?;
     }
+    let mut members = Vec::with_capacity(entries.len());
     for (position, entry) in entries.into_iter().enumerate() {
+        members.push((entry.id, entry.members));
         let position = position as i32;
         let (start_date, start_precision) = entry.start.to_stored();
         let (end_date, end_precision) = entry.end.map(PartialDate::to_stored).unzip();
@@ -195,7 +211,7 @@ async fn write_occurrences(event_id: Uuid, entries: Vec<OccurrenceEntry>) -> lar
             .await?;
         }
     }
-    Ok(())
+    write_members(members).await
 }
 
 pub(crate) async fn load_names(
@@ -301,6 +317,7 @@ pub enum EventSaveResult {
     UnknownOccurrence(usize),
     MissingStart(usize),
     EndBeforeStart(usize),
+    RefusedMember(usize, String),
 }
 
 impl Event {
@@ -416,12 +433,14 @@ impl Event {
                 return Ok(BlankName(index));
             }
             let name = last.name.clone();
-            let occurrences = match occurrences
-                .map(|wanted| occurrence_entries(&before_occurrences, wanted))
-                .transpose()
-            {
-                Ok(occurrences) => occurrences,
-                Err(refusal) => return Ok(refusal),
+            let occurrences = match occurrences {
+                Some(wanted) => {
+                    match occurrence_entries(park_id, &before_occurrences, wanted).await? {
+                        Ok(entries) => Some(entries),
+                        Err(refusal) => return Ok(refusal),
+                    }
+                }
+                None => None,
             };
             let park = if event.is_none() {
                 let Some(park) = lock_park(park_id).await? else {
@@ -682,7 +701,7 @@ impl LockedRecord for LockedEvent {
             } else {
                 Vec::new()
             };
-            let plan = plan_revision(
+            let mut plan = plan_revision(
                 revision,
                 self.0.as_ref(),
                 &names,
@@ -690,6 +709,36 @@ impl LockedRecord for LockedEvent {
                 since,
                 direction,
             )?;
+            let park_id = self
+                .0
+                .as_ref()
+                .map(|record| record.park_id)
+                .or(plan.park_id);
+            if let (Some(park_id), Some(entries)) = (park_id, plan.occurrences.as_ref()) {
+                let wanted = entries
+                    .iter()
+                    .map(|entry| {
+                        let members = entry.members.iter().map(|member| MemberRef {
+                            kind: member.kind,
+                            id: member.id,
+                        });
+                        members.collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>();
+                for (index, members) in wanted.into_iter().enumerate() {
+                    let Err(reason) = check_members(park_id, members).await? else {
+                        continue;
+                    };
+                    // A member since removed can't come back: undoing leaves the list, Accepting is refused
+                    if direction == Direction::Undo {
+                        plan.occurrences = None;
+                        plan.skipped.push("occurrences".to_owned());
+                        break;
+                    }
+                    let position = index + 1;
+                    laravel::validation::invalid!(revision => format!("Occurrence {position}: {reason}"));
+                }
+            }
             if plan.name.is_some()
                 || plan.season.is_some()
                 || plan.names.is_some()

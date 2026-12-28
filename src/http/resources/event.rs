@@ -2,13 +2,16 @@
 
 use std::collections::HashMap;
 
+use laravel::db::{self, col};
 use laravel::str::Uuid;
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::http::resources::{DEFAULT_LIMIT, NameHistoryEntryResource};
 use crate::models::event::{load_names, load_occurrences};
-use crate::models::{Event, NameHistoryEntry, OccurrenceEntry, Park, PartialDate, Season};
+use crate::models::{
+    Event, MemberKind, NameHistoryEntry, OccurrenceEntry, Park, PartialDate, Season,
+};
 
 use super::ride::RideParkResource;
 
@@ -34,6 +37,34 @@ pub struct OccurrenceResource {
     /// When it started, as a Partial Date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`).
     pub start: PartialDate,
     /// When it ended, as a Partial Date, or null while running or unknown.
+    pub end: Option<PartialDate>,
+    /// Everything that ran in it, by kind then ID.
+    pub members: Vec<OccurrenceMemberResource>,
+}
+
+/// Something placed at a Park that ran in an Occurrence, or that one could list.
+#[derive(Serialize, JsonSchema)]
+pub struct OccurrenceMemberResource {
+    /// UUIDv7 identifier.
+    pub id: String,
+    pub kind: MemberKind,
+    /// Current name.
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EventRefResource {
+    pub id: String,
+    pub name: String,
+}
+
+/// An Occurrence a record ran in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SeasonalOccurrenceResource {
+    /// The Occurrence's ID.
+    pub id: String,
+    pub event: EventRefResource,
+    pub start: PartialDate,
     pub end: Option<PartialDate>,
 }
 
@@ -96,6 +127,15 @@ impl EventResource {
                     id: entry.id.to_string(),
                     start: entry.start,
                     end: entry.end,
+                    members: entry
+                        .members
+                        .iter()
+                        .map(|member| OccurrenceMemberResource {
+                            id: member.id.to_string(),
+                            kind: member.kind,
+                            name: member.name.clone(),
+                        })
+                        .collect(),
                 })
                 .collect(),
         }
@@ -122,6 +162,26 @@ pub async fn list_events(
         events: resources(rows).await?,
         next,
     })
+}
+
+/// Everything at a Park an Occurrence could list, by kind then name.
+pub async fn park_members(park: Uuid) -> laravel::Result<Vec<OccurrenceMemberResource>> {
+    let mut members = Vec::new();
+    for kind in MemberKind::ALL {
+        let rows: Vec<(Uuid, String)> = db::table(kind.table())
+            .select(["id", "name"])
+            .filter(col("park_id").eq(park))
+            .order_by("name")
+            .order_by("id")
+            .get()
+            .await?;
+        members.extend(rows.into_iter().map(|(id, name)| OccurrenceMemberResource {
+            id: id.to_string(),
+            kind,
+            name,
+        }));
+    }
+    Ok(members)
 }
 
 pub async fn list_park_events(id: Uuid) -> laravel::Result<Vec<EventSummaryResource>> {

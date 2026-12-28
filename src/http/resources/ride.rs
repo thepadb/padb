@@ -7,6 +7,8 @@ use laravel::str::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::event::SeasonalOccurrenceResource;
+use super::placed::seasonal_occurrences;
 use crate::http::resources::manufacturer::{ManufacturerRefResource, manufacturer_names};
 use crate::http::resources::placed::{name_history, status_history};
 use crate::http::resources::{
@@ -164,6 +166,10 @@ pub struct RideResource {
     pub status_history: Vec<StatusHistoryEntryResource>,
     /// Name History in saved order; the last entry is the current name.
     pub name_history: Vec<NameHistoryEntryResource>,
+    /// Whether it's Seasonal: an Occurrence lists it as a member.
+    pub seasonal: bool,
+    /// The Occurrences it ran in, by start.
+    pub occurrences: Vec<SeasonalOccurrenceResource>,
 }
 
 /// One page of Rides from `/api/v1/rides`.
@@ -212,6 +218,7 @@ pub async fn browse_rides(park: Uuid, after: Option<Uuid>) -> laravel::Result<Br
 }
 
 impl RideResource {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_ride(
         ride: &Ride,
         park_name: &str,
@@ -220,6 +227,7 @@ impl RideResource {
         ride_model_name: Option<&str>,
         details: &RideDetails,
         relocations: &RideRelocations,
+        occurrences: Vec<SeasonalOccurrenceResource>,
     ) -> Self {
         Self {
             id: ride.id.to_string(),
@@ -253,6 +261,8 @@ impl RideResource {
             coaster: (ride.category == Category::Coaster).then(|| details.coaster.into()),
             status_history: status_history(&details.histories),
             name_history: name_history(&details.histories),
+            seasonal: !occurrences.is_empty(),
+            occurrences,
         }
     }
 }
@@ -287,6 +297,7 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
         histories,
         parks,
         areas,
+        memberships,
     } = Placements::load(&rides).await?;
     let details = RideDetails::with_coasters(histories, ride_ids).await?;
     let relocations = load_relocations(&rides).await?;
@@ -310,6 +321,7 @@ pub async fn load_ride_resources(rides: Vec<Ride>) -> laravel::Result<Vec<RideRe
                     .and_then(|id| ride_models.get(&id).map(String::as_str)),
                 ride_details,
                 relocations.get(&ride.id).unwrap_or(&no_relocation),
+                seasonal_occurrences(memberships.get(&ride.id)),
             ))
         })
         .collect())

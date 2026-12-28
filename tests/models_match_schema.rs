@@ -1,8 +1,9 @@
 use app::models::{
-    Area, Change, Event, EventName, Manufacturer, ManufacturerNameHistory, Occurrence, Operator,
-    OperatorNameHistory, Park, ParkNameHistory, ParkOperatorHistory, ParkStatusHistory, Revision,
-    Ride, RideCoaster, RideModel, RideModelCoaster, RideModelNameHistory, RideNameHistory,
-    RideStatusHistory, Show, ShowNameHistory, ShowStatusHistory, User,
+    Area, Change, Event, EventName, Manufacturer, ManufacturerNameHistory, Occurrence,
+    OccurrenceMember, Operator, OperatorNameHistory, Park, ParkNameHistory, ParkOperatorHistory,
+    ParkStatusHistory, Revision, Ride, RideCoaster, RideModel, RideModelCoaster,
+    RideModelNameHistory, RideNameHistory, RideStatusHistory, Show, ShowNameHistory,
+    ShowStatusHistory, User,
 };
 use app::models::{
     MeetAndGreet, MeetAndGreetNameHistory, MeetAndGreetStatusHistory, Restaurant, RestaurantName,
@@ -103,7 +104,7 @@ async fn models_match_the_schema(_app: Application) -> laravel::Result<()> {
     problems.extend(check::<ShopStatus>(&["id"]).await?);
     problems.extend(check::<Event>(&["id", "created_at", "updated_at", "version"]).await?);
     problems.extend(check::<Occurrence>(&["id"]).await?);
-    problems.extend(check::<Occurrence>(&["id"]).await?);
+    problems.extend(check::<OccurrenceMember>(&["id"]).await?);
     problems.extend(check::<EventName>(&["id"]).await?);
     problems.extend(
         check::<Revision>(&[

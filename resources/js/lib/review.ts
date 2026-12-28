@@ -14,7 +14,7 @@ import type {
     StatusHistoryEntryResource,
 } from '@/generated/types';
 import { countryName } from './country';
-import { eventUrl, seasonNames } from './event';
+import { eventUrl, occurrenceDates, seasonNames } from './event';
 import { manufacturerUrl } from './manufacturer';
 import { operatorUrl } from './operator';
 import { parkUrl } from './park';
@@ -123,8 +123,10 @@ function statusEntry({ status, began }: StatusHistoryEntryResource): string {
     return `${statusName(status)}, ${began ? partialDateName(began) : 'date unknown'}`;
 }
 
-function occurrenceEntry({ start, end }: OccurrenceResource): string {
-    return end ? `${partialDateName(start)} to ${partialDateName(end)}` : `From ${partialDateName(start)}, no end date`;
+// Revisions saved before members have none
+function occurrenceEntry({ start, end, members = [] }: OccurrenceResource): string {
+    const dates = occurrenceDates({ start, end });
+    return members.length === 0 ? dates : `${dates}: ${members.map(member => member.name).join(', ')}`;
 }
 
 function operatorEntry({ operator, took_over }: OperatorEntry): string {

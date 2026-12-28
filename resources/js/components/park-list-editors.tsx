@@ -6,12 +6,20 @@ import { cn } from 'cn';
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from 'lucide-react';
 import type * as React from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { type MemberDraft, MemberPicker } from '@/components/member-picker';
 import { Pencil } from '@/components/park-editors';
 import { PartialDatePicker } from '@/components/partial-date-picker';
 import { SaveButtons } from '@/components/save-buttons';
 import { OptionalRecordSelect } from '@/components/ride-editors';
 import { StatusSelect } from '@/components/status-select';
-import { EmptyNote, HistoryTable, PartialDate as PartialDateText, Section, StatusName } from '@/components/sheet';
+import {
+    dataTable,
+    EmptyNote,
+    HistoryTable,
+    PartialDate as PartialDateText,
+    Section,
+    StatusName,
+} from '@/components/sheet';
 import {
     draftText,
     useResumeTermsDraft,
@@ -34,17 +42,20 @@ import type {
     AreaResource,
     EventResource,
     NameHistoryEntryResource,
+    OccurrenceMemberResource,
     OperatorRefResource,
     ParkResource,
     ParkStatus,
 } from '@/generated/types';
 import { operatorUrl } from '@/lib/operator';
 import { type PartialDate, partialDateName } from '@/lib/partial-date';
+import { recordReviews } from '@/lib/review';
 import { statusName } from '@/lib/status';
 import { useHydrated } from '@/lib/use-hydrated';
 
 type List = 'areas' | 'name_history' | 'occurrences' | 'operator_history' | 'status_history';
 type ParkErrors = Record<string, string>;
+type OccurrenceDraft = { id?: string; start: PartialDate | null; end: PartialDate | null; members: Array<MemberDraft> };
 type OperatorDraft = { operator: string | null; took_over: PartialDate | null };
 type StatusDraft = { status: ParkStatus | null; began: PartialDate | null };
 
@@ -275,7 +286,7 @@ type SectionEdit = { parkParam: string; version: string; editable: boolean };
  * One of the Park's lists as its section; someone who may edit gets a pencil beside its title that puts its entries in
  * place of `view`, to add, change and remove them, and to reorder them when `reorderable`.
  */
-function ListSection<T extends Record<string, string | null>>({
+function ListSection<T extends Record<string, string | null | Array<MemberDraft>>>({
     action,
     version,
     title,
@@ -423,42 +434,42 @@ const dated = (words: string, date: PartialDate | null) => (date ? `${words}, ${
 const historyEntry = (position: number) => `entry ${position}`;
 
 /** An Occurrence being edited: one of the Event's, with its ID, or added since, without. */
-type OccurrenceDraft = { id?: string; start: PartialDate | null; end: PartialDate | null };
 
 /** An Event's Occurrences, with their dates; someone who may edit gets a pencil to add, change and remove them. */
 export function EventOccurrences({
     event,
+    parkMembers,
     ...edit
 }: Omit<SectionEdit, 'parkParam'> & {
     event: Pick<EventResource, 'id' | 'occurrences'>;
+    parkMembers: ReadonlyArray<OccurrenceMemberResource>;
     className?: string;
 }) {
+    const memberName = (id: string) => parkMembers.find(record => record.id === id)?.name ?? 'Unknown';
     return (
         <ListSection<OccurrenceDraft>
             {...edit}
             action={change_occurrences.url({ event: event.id })}
             title="Occurrences"
-            entries={event.occurrences}
-            view={
-                <HistoryTable
-                    headings={['Start', 'End']}
-                    rows={event.occurrences.map(({ start, end }) => [
-                        <PartialDateText key="start" value={start} />,
-                        end,
-                    ])}
-                    empty="No Occurrences yet."
-                />
-            }
+            entries={event.occurrences.map(({ id, start, end, members }) => ({
+                id,
+                start,
+                end,
+                members: members.map(({ kind, id }) => ({ kind, id })),
+            }))}
+            view={<OccurrenceTable occurrences={event.occurrences} />}
             list="occurrences"
             fact="occurrences"
             entryName={position => `Occurrence ${position}`}
             addLabel="Add an Occurrence"
             // Saved in the order shown, so it's theirs to set. See ADR 0012
             reorderable
-            blank={() => ({ start: null, end: null })}
-            summarise={({ start, end }) =>
-                [start, end].map(date => (date ? partialDateName(date) : 'no date')).join(' to ')
-            }
+            blank={() => ({ start: null, end: null, members: [] })}
+            summarise={({ start, end, members }) => {
+                const dates = [start, end].map(date => (date ? partialDateName(date) : 'no date')).join(' to ');
+                const names = members.map(member => memberName(member.id)).sort();
+                return names.length === 0 ? dates : `${dates}: ${names.join(', ')}`;
+            }}
             fields={(occurrence, set, name) => (
                 <>
                     <Field name={name('start')} className={entryField}>
@@ -474,6 +485,16 @@ export function EventOccurrences({
                         <PartialDatePicker value={occurrence.end} onValueChange={end => set({ ...occurrence, end })} />
                         <FieldError />
                     </Field>
+                    <div className="basis-full">
+                        <MemberPicker
+                            value={occurrence.members}
+                            options={parkMembers}
+                            onValueChange={members => set({ ...occurrence, members })}
+                        />
+                        <Field name={name('members')} className="empty:hidden">
+                            <FieldError />
+                        </Field>
+                    </div>
                     {/* A refusal of the Occurrence itself, e.g. one removed since */}
                     <Field name={name('id')} className="basis-full empty:hidden">
                         <FieldError />
@@ -481,6 +502,51 @@ export function EventOccurrences({
                 </>
             )}
         />
+    );
+}
+
+function OccurrenceTable({ occurrences }: { occurrences: EventResource['occurrences'] }) {
+    if (occurrences.length === 0) return <EmptyNote>No Occurrences yet.</EmptyNote>;
+    return (
+        <table className={dataTable}>
+            <thead>
+                <tr>
+                    <th>Start</th>
+                    <th>End</th>
+                    <th>Members</th>
+                </tr>
+            </thead>
+            <tbody>
+                {occurrences.map(occurrence => (
+                    <tr key={occurrence.id} className="align-top">
+                        <td>
+                            <PartialDateText value={occurrence.start} />
+                        </td>
+                        <td>
+                            <PartialDateText value={occurrence.end} />
+                        </td>
+                        <td>
+                            {occurrence.members.length === 0 ? (
+                                <span className="text-muted-foreground">None</span>
+                            ) : (
+                                <ul className="grid gap-2">
+                                    {occurrence.members.map(member => (
+                                        <li key={member.id}>
+                                            <Link
+                                                href={recordReviews[member.kind].recordUrl(member)}
+                                                className={cn(textLink, touchTarget)}
+                                            >
+                                                {member.name}
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
     );
 }
 

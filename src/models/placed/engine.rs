@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::models::User;
 
+use super::super::occurrence_member::check_not_member;
 use super::super::revision::{
     CurrentRecord, Direction, LockedRecord, RecordQuery, RecordType, Revision, RevisionDescription,
     RevisionRecord,
@@ -459,6 +460,7 @@ impl<K: Kind> RevisionRecord for Records<K> {
     fn remove(&self, id: Uuid) -> RecordQuery<'_, ()> {
         Box::pin(async move {
             K::check_remove(id).await?;
+            check_not_member(K::MEMBER, id).await?;
             K::delete(id).await
         })
     }

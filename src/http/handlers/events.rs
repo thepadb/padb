@@ -12,7 +12,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::http::resources::event::{BrowseEventPage, EventResource, browse_events, current_event};
+use crate::http::resources::event::{
+    BrowseEventPage, EventResource, OccurrenceMemberResource, browse_events, current_event,
+    park_members,
+};
 use crate::http::resources::park::{BrowsePark, browse_park};
 use crate::http::resources::ride::RideParkResource;
 use crate::http::resources::{
@@ -48,6 +51,8 @@ pub struct EventShowProps {
     pending_revisions: u64,
     browse_park: Option<BrowsePark>,
     browse_events: BrowseEventPage,
+    /// What the Occurrence editor picks members from.
+    park_members: Vec<OccurrenceMemberResource>,
 }
 
 #[derive(Serialize, JsonSchema, typegen::Page)]
@@ -158,6 +163,7 @@ pub async fn show(Params(path): Params<EventPath>, auth: Auth<User>) -> laravel:
         .map_err(laravel::report)
         .ok();
     let browse_events = browse_events(park_id, None).await?;
+    let park_members = park_members(park_id).await?;
     head::merge(Head::new().title(event.name.clone()));
     Ok(typegen::render(EventShowProps {
         event,
@@ -166,6 +172,7 @@ pub async fn show(Params(path): Params<EventPath>, auth: Auth<User>) -> laravel:
         pending_revisions,
         browse_park,
         browse_events,
+        park_members,
     }))
 }
 
@@ -404,6 +411,10 @@ fn saved(result: EventSaveResult) -> laravel::Result<Option<Event>> {
         EndBeforeStart(index) => {
             let message = "An Occurrence can’t end before it starts.";
             invalid!(occurrences => message, format!("occurrences[{index}].end") => message)
+        }
+        RefusedMember(index, reason) => {
+            let message = format!("Occurrence {}: {reason}", index + 1);
+            invalid!(occurrences => message.clone(), format!("occurrences[{index}].members") => message)
         }
     }
 }
