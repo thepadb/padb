@@ -48,7 +48,10 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /manufacturers/{manufacturer}/revisions",
             "GET /parks",
             "GET /parks/{park}",
-            "GET /parks/{park}/revisions"
+            "GET /parks/{park}/revisions",
+            "GET /rides",
+            "GET /rides/{ride}",
+            "GET /rides/{ride}/revisions"
         ]
     );
 
@@ -79,6 +82,11 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "ManufacturerRemoved",
         "ParkResource",
         "ParkPageResource",
+        "RideResource",
+        "RidePageResource",
+        "RideParkResource",
+        "RideRemoved",
+        "Category",
         "RevisionPage",
         "AreaResource",
         "StatusHistoryEntryResource",

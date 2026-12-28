@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::api::{contributors, health, manufacturers, parks};
+use crate::http::handlers::api::{contributors, health, manufacturers, parks, rides};
 
 pub fn routes(route: &mut Router) {
     route.prefix("/v1").group(|route| {
@@ -14,6 +14,9 @@ pub fn routes(route: &mut Router) {
             "/manufacturers/{manufacturer}/revisions",
             manufacturers::revisions,
         );
+        route.get("/rides", rides::index);
+        route.get("/rides/{ride}", rides::show);
+        route.get("/rides/{ride}/revisions", rides::revisions);
         route.get("/contributors/{username}", contributors::show);
         route.get(
             "/contributors/{username}/revisions",

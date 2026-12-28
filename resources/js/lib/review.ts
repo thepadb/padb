@@ -1,14 +1,17 @@
 import type {
+    Category,
     ManufacturerResource,
     NameHistoryEntryResource,
     ParkResource,
     RecordType,
+    RideResource,
     StatusHistoryEntryResource,
 } from '@/generated/types';
 import { countryName } from './country';
 import { manufacturerUrl } from './manufacturer';
 import { parkUrl } from './park';
 import { partialDateName } from './partial-date';
+import { categoryName, formatHeightCm, rideUrl } from './ride';
 import { statusName } from './status';
 
 /** The longest reason a Rejection may give; the server refuses longer (`MAX_REASON_LENGTH` in `src/models/review.rs`). */
@@ -34,6 +37,17 @@ type ParkPayload = ManufacturerPayload & {
     };
 };
 
+type RidePayload = {
+    name?: Change<string>;
+    park?: Change<{ id: string; name: string }>;
+    category?: Change<Category>;
+    area?: Change<{ id: string; name: string }>;
+    min_height_cm?: Change<number>;
+    max_height_cm?: Change<number>;
+    status_history?: History<StatusHistoryEntryResource>;
+    name_history?: History<NameHistoryEntryResource>;
+};
+
 const manufacturerFieldNames = {
     name: 'Name',
     country: 'Country',
@@ -43,6 +57,16 @@ const parkFieldNames = {
     ...manufacturerFieldNames,
     status_history: 'Status History',
     areas: 'Areas',
+};
+const rideFieldNames = {
+    name: 'Name',
+    park: 'Park',
+    category: 'Category',
+    area: 'Area',
+    min_height_cm: 'Minimum height',
+    max_height_cm: 'Maximum height',
+    status_history: 'Status History',
+    name_history: 'Name History',
 };
 
 type Row = { key: string; label?: string; before: string | null; proposed: string | null };
@@ -145,6 +169,85 @@ function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
     return fields;
 }
 
+function rideFields(payload: unknown, ride: RideResource | null): Array<Field> {
+    const changes = payload as RidePayload;
+    const fields: Array<Field> = [];
+    if (changes.name)
+        fields.push({
+            key: 'name',
+            rows: [{ key: 'name', before: changes.name.from, proposed: changes.name.to }],
+            current: ride?.name ?? null,
+        });
+    if (changes.park)
+        fields.push({
+            key: 'park',
+            rows: [
+                {
+                    key: 'park',
+                    before: changes.park.from?.name ?? null,
+                    proposed: changes.park.to?.name ?? null,
+                },
+            ],
+            current: ride?.park.name ?? null,
+        });
+    if (changes.category)
+        fields.push({
+            key: 'category',
+            rows: [
+                {
+                    key: 'category',
+                    before: changes.category.from ? categoryName(changes.category.from) : null,
+                    proposed: changes.category.to ? categoryName(changes.category.to) : null,
+                },
+            ],
+            current: ride ? categoryName(ride.category) : null,
+        });
+    if (changes.area)
+        fields.push({
+            key: 'area',
+            rows: [
+                {
+                    key: 'area',
+                    before: changes.area.from?.name ?? null,
+                    proposed: changes.area.to?.name ?? null,
+                },
+            ],
+            current: ride?.area?.name ?? null,
+        });
+    if (changes.min_height_cm)
+        fields.push({
+            key: 'min_height_cm',
+            rows: [
+                {
+                    key: 'min_height_cm',
+                    before: formatHeightCm(changes.min_height_cm.from),
+                    proposed: formatHeightCm(changes.min_height_cm.to),
+                },
+            ],
+            current: ride ? formatHeightCm(ride.min_height_cm) : null,
+        });
+    if (changes.max_height_cm)
+        fields.push({
+            key: 'max_height_cm',
+            rows: [
+                {
+                    key: 'max_height_cm',
+                    before: formatHeightCm(changes.max_height_cm.from),
+                    proposed: formatHeightCm(changes.max_height_cm.to),
+                },
+            ],
+            current: ride ? formatHeightCm(ride.max_height_cm) : null,
+        });
+    if (changes.status_history)
+        fields.push({
+            key: 'status_history',
+            rows: historyRows(changes.status_history, statusEntry),
+            current: ride?.status_history.map(statusEntry).join('; ') ?? null,
+        });
+    if (changes.name_history) fields.push(nameHistoryField(changes.name_history, ride?.name_history));
+    return fields;
+}
+
 type RecordReview = {
     label: string;
     fieldNames: Record<string, string>;
@@ -168,6 +271,13 @@ export const recordReviews: Record<RecordType, RecordReview> = {
         fields: (payload, current) => parkFields(payload, current as ParkResource | null),
         url: current => (current ? parkUrl(current as ParkResource) : null),
         recordUrl: ({ id, name }) => parkUrl({ id, name: name ?? '' }),
+    },
+    ride: {
+        label: 'Ride',
+        fieldNames: rideFieldNames,
+        fields: (payload, current) => rideFields(payload, current as RideResource | null),
+        url: current => (current ? rideUrl(current as RideResource) : null),
+        recordUrl: ({ id }) => rideUrl({ id }),
     },
 };
 
