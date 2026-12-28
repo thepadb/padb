@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::http::resources::manufacturer::manufacturer_names;
+use crate::http::resources::placed::seasonal_occurrences;
 use crate::http::resources::ride::{RideResource, load_relocations};
 use crate::http::resources::ride_model::ride_model_names;
 use crate::models::Manufacturer;
@@ -293,6 +294,7 @@ impl Kind for Ride {
             histories,
             parks,
             areas,
+            memberships,
         } = Placements::load(&rides).await?;
         let mut details = RideDetails::with_coasters(histories, ride_ids).await?;
         let mut relocations = load_relocations(&rides).await?;
@@ -314,6 +316,7 @@ impl Kind for Ride {
                         .and_then(|id| ride_models.get(&id).map(String::as_str)),
                     &details,
                     &relocations.remove(&ride.id).unwrap_or_default(),
+                    seasonal_occurrences(memberships.get(&ride.id)),
                 ))?;
                 Ok((ride, details, view))
             })

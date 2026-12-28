@@ -14,7 +14,13 @@ import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
 const firstColumn = 'xl:col-start-1';
 
-export default function EventShow({ event, version, revisions, pending_revisions: pending }: EventShowProps) {
+export default function EventShow({
+    event,
+    version,
+    revisions,
+    pending_revisions: pending,
+    park_members,
+}: EventShowProps) {
     const { props } = usePage<SharedProps>();
     const { whenAccepted } = useTermsGate();
     const route = { event: event.id };
@@ -100,7 +106,13 @@ export default function EventShow({ event, version, revisions, pending_revisions
                     ]}
                 />
             </Section>
-            <EventOccurrences event={event} editable={canEdit} version={version} className={firstColumn} />
+            <EventOccurrences
+                event={event}
+                parkMembers={park_members}
+                editable={canEdit}
+                version={version}
+                className={firstColumn}
+            />
             <NameHistory
                 entries={event.name_history}
                 recordType="Event"

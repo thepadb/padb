@@ -144,6 +144,11 @@ export type EventNewProps = {
   park: RideParkResource
 }
 
+export type EventRefResource = {
+  id: string
+  name: string
+}
+
 export type EventRemovedProps = {
   id: string
   removed_at: string
@@ -170,6 +175,8 @@ export type EventShowProps = {
   pending_revisions: number
   browse_park: BrowsePark | null
   browse_events: BrowseEventPage
+  /** What the Occurrence editor picks members from. */
+  park_members: OccurrenceMemberResource[]
 }
 
 export type EventSummaryResource = {
@@ -248,6 +255,10 @@ export type MeetAndGreetResource = {
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
+  /** Whether it's Seasonal: an Occurrence lists it as a member. */
+  seasonal: boolean
+  /** The Occurrences it ran in, by start. */
+  occurrences: SeasonalOccurrenceResource[]
 }
 
 export type MeetAndGreetShowProps = {
@@ -267,6 +278,9 @@ export type MeetAndGreetSummaryResource = {
   area_id: string | null
   status: ParkStatus | null
 }
+
+/** The kinds placed at a Park. */
+export type MemberKind = 'ride' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop'
 
 /** What only a Moderator or Admin sees of an account on its profile, and what they may do to it. See ADR 0013 */
 export type ModerationResource = {
@@ -292,6 +306,15 @@ export type NotFoundProps = {
   status: number
 }
 
+/** Something placed at a Park that ran in an Occurrence, or that one could list. */
+export type OccurrenceMemberResource = {
+  /** UUIDv7 identifier. */
+  id: string
+  kind: MemberKind
+  /** Current name. */
+  name: string
+}
+
 /** One dated running of an Event. */
 export type OccurrenceResource = {
   /** UUIDv7 identifier. */
@@ -300,6 +323,8 @@ export type OccurrenceResource = {
   start: PartialDate
   /** When it ended, as a Partial Date, or null while running or unknown. */
   end: PartialDate | null
+  /** Everything that ran in it, by kind then ID. */
+  members: OccurrenceMemberResource[]
 }
 
 /** One entry in a Park's Operator History. */
@@ -454,6 +479,10 @@ export type RestaurantResource = {
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
+  /** Whether it's Seasonal: an Occurrence lists it as a member. */
+  seasonal: boolean
+  /** The Occurrences it ran in, by start. */
+  occurrences: SeasonalOccurrenceResource[]
 }
 
 export type RestaurantShowProps = {
@@ -650,6 +679,10 @@ export type RideResource = {
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
+  /** Whether it's Seasonal: an Occurrence lists it as a member. */
+  seasonal: boolean
+  /** The Occurrences it ran in, by start. */
+  occurrences: SeasonalOccurrenceResource[]
 }
 
 export type RideShowProps = {
@@ -681,6 +714,15 @@ export type RideSummaryResource = {
 export type Role = 'contributor' | 'trusted_contributor' | 'moderator' | 'admin'
 
 export type Season = 'halloween' | 'christmas' | 'easter' | 'spring' | 'summer' | 'autumn' | 'winter'
+
+/** An Occurrence a record ran in. */
+export type SeasonalOccurrenceResource = {
+  /** The Occurrence's ID. */
+  id: string
+  event: EventRefResource
+  start: PartialDate
+  end: PartialDate | null
+}
 
 export type SettingsProps = {
   username: string | null
@@ -723,6 +765,10 @@ export type ShopResource = {
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
+  /** Whether it's Seasonal: an Occurrence lists it as a member. */
+  seasonal: boolean
+  /** The Occurrences it ran in, by start. */
+  occurrences: SeasonalOccurrenceResource[]
 }
 
 export type ShopShowProps = {
@@ -768,6 +814,10 @@ export type ShowResource = {
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
+  /** Whether it's Seasonal: an Occurrence lists it as a member. */
+  seasonal: boolean
+  /** The Occurrences it ran in, by start. */
+  occurrences: SeasonalOccurrenceResource[]
 }
 
 export type ShowShowProps = {
@@ -845,6 +895,10 @@ export type WalkThroughResource = {
   status_history: StatusHistoryEntryResource[]
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
+  /** Whether it's Seasonal: an Occurrence lists it as a member. */
+  seasonal: boolean
+  /** The Occurrences it ran in, by start. */
+  occurrences: SeasonalOccurrenceResource[]
 }
 
 export type WalkThroughShowProps = {

@@ -70,6 +70,8 @@ it('compares a Ride’s Relocation source by name in review', () => {
         max_height_cm: null,
         name_history: [],
         status_history: [],
+        seasonal: false,
+        occurrences: [],
     };
     const { fields, fieldNames } = recordReviews.ride;
     expect(fieldNames.relocated_from).toBe('Relocated from');
@@ -193,4 +195,21 @@ describe('withRejected', () => {
             'a',
         ]);
     });
+});
+
+it('names an Occurrence’s members in review', () => {
+    const added = {
+        position: 0,
+        id: 'new',
+        start: '2025-09',
+        end: '2025-10',
+        members: [
+            { kind: 'walk_through', id: 'maze', name: 'Crypt' },
+            { kind: 'shop', id: 'shop', name: 'Pumpkin Patch' },
+        ],
+    };
+
+    const [field] = recordReviews.event.fields({ occurrences: { added: [added] } }, null);
+
+    expect(field.rows[0].proposed).toBe('September 2025 to October 2025: Crypt, Pumpkin Patch');
 });
