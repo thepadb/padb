@@ -6,6 +6,7 @@ use serde::Deserialize;
 
 use crate::http::resources::park::{BrowseParkPage, browse_parks};
 use crate::http::resources::ride::{BrowseRidePage, browse_rides};
+use crate::http::resources::show::{BrowseShowPage, browse_shows};
 
 #[derive(Deserialize)]
 pub struct BrowseQuery {
@@ -26,4 +27,11 @@ pub async fn rides(
     Query(query): Query<BrowseQuery>,
 ) -> laravel::Result<Json<BrowseRidePage>> {
     Ok(Json(browse_rides(path.park, query.after).await?))
+}
+
+pub async fn shows(
+    Params(path): Params<BrowseParkPath>,
+    Query(query): Query<BrowseQuery>,
+) -> laravel::Result<Json<BrowseShowPage>> {
+    Ok(Json(browse_shows(path.park, query.after).await?))
 }

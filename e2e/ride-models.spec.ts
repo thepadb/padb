@@ -38,7 +38,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await expect(section(page, 'Rides')).toContainText('No Rides yet.');
 
             await page.goto(`/parks/${park.id}`);
-            await section(page, 'Rides').getByRole('link', { name: 'Add Ride' }).click();
+            await section(page, 'In this Park').getByRole('button', { name: 'Add', exact: true }).click();
+            await page.getByRole('menuitem', { name: 'Ride', exact: true }).click();
             const rideForm = sheet(page).getByRole('form', { name: 'New Ride' });
             await rideForm.getByLabel('Name', { exact: true }).fill(ride);
             await rideForm.getByRole('combobox', { name: 'Area' }).click();

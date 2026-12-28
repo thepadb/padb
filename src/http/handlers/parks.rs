@@ -18,6 +18,7 @@ use crate::http::handlers::operators::operator_choices;
 use crate::http::resources::operator::OperatorRefResource;
 use crate::http::resources::park::load_current_park_resource;
 use crate::http::resources::ride::{RideSummaryResource, list_park_rides};
+use crate::http::resources::show::{ShowSummaryResource, list_park_shows};
 use crate::http::resources::{
     DEFAULT_LIMIT, ParkResource, RevisionPage, RevisionScope, list_parks, list_revisions,
     record_removed_at,
@@ -57,6 +58,7 @@ pub struct ParkShowProps {
     /// The Operators an Operator History may name, for someone who may edit it.
     pub operators: Vec<OperatorRefResource>,
     pub rides: Vec<RideSummaryResource>,
+    pub shows: Vec<ShowSummaryResource>,
     pub version: String,
     pub revisions: RevisionPage,
     pub pending_revisions: u64,
@@ -223,11 +225,13 @@ pub async fn show(Params(path): Params<ParkSlugPath>, auth: Auth<User>) -> larav
         0
     };
     let rides = list_park_rides(id).await?;
+    let shows = list_park_shows(id).await?;
     head::merge(Head::new().title(park.name.clone()));
     Ok(typegen::render(ParkShowProps {
         park,
         operators,
         rides,
+        shows,
         version,
         revisions,
         pending_revisions,

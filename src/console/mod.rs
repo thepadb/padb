@@ -11,6 +11,7 @@ mod parks;
 mod ride_models;
 mod rides;
 mod seed_parks;
+mod shows;
 
 pub fn run(app: Application) -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().collect();

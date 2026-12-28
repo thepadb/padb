@@ -5,6 +5,7 @@ pub mod operators;
 pub mod parks;
 pub mod ride_models;
 pub mod rides;
+pub mod shows;
 
 use laravel::axum::extract::{Query as RawQuery, rejection::QueryRejection};
 use laravel::http::{Json, StatusCode};

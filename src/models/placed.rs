@@ -217,6 +217,12 @@ pub(crate) struct Histories {
     pub statuses: Vec<StatusHistoryEntry>,
 }
 
+impl AsRef<Histories> for Histories {
+    fn as_ref(&self) -> &Histories {
+        self
+    }
+}
+
 impl Histories {
     pub fn status(&self) -> Option<ParkStatus> {
         self.statuses.last().map(|entry| entry.status)
