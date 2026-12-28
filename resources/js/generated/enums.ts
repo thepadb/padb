@@ -24,7 +24,7 @@ export const ParkStatus = {
   Relocated: 'relocated',
 } as const satisfies Record<string, ParkStatus>
 
-export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through'
+export type RecordType = 'park' | 'manufacturer' | 'ride' | 'ride_model' | 'operator' | 'show' | 'meet_and_greet' | 'walk_through' | 'restaurant' | 'shop'
 export const RecordType = {
   Park: 'park',
   Manufacturer: 'manufacturer',
@@ -34,6 +34,8 @@ export const RecordType = {
   Show: 'show',
   MeetAndGreet: 'meet_and_greet',
   WalkThrough: 'walk_through',
+  Restaurant: 'restaurant',
+  Shop: 'shop',
 } as const satisfies Record<string, RecordType>
 
 export type ReviewTab = 'pending' | 'recent' | 'rejected'

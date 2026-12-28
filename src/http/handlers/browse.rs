@@ -6,7 +6,9 @@ use serde::Deserialize;
 
 use crate::http::resources::meet_and_greet::{BrowseMeetAndGreetPage, browse_meet_and_greets};
 use crate::http::resources::park::{BrowseParkPage, browse_parks};
+use crate::http::resources::restaurant::{BrowseRestaurantPage, browse_restaurants};
 use crate::http::resources::ride::{BrowseRidePage, browse_rides};
+use crate::http::resources::shop::{BrowseShopPage, browse_shops};
 use crate::http::resources::show::{BrowseShowPage, browse_shows};
 use crate::http::resources::walk_through::{BrowseWalkThroughPage, browse_walk_throughs};
 
@@ -43,6 +45,20 @@ pub async fn walk_throughs(
     Query(query): Query<BrowseQuery>,
 ) -> laravel::Result<Json<BrowseWalkThroughPage>> {
     Ok(Json(browse_walk_throughs(path.park, query.after).await?))
+}
+
+pub async fn restaurants(
+    Params(path): Params<BrowseParkPath>,
+    Query(query): Query<BrowseQuery>,
+) -> laravel::Result<Json<BrowseRestaurantPage>> {
+    Ok(Json(browse_restaurants(path.park, query.after).await?))
+}
+
+pub async fn shops(
+    Params(path): Params<BrowseParkPath>,
+    Query(query): Query<BrowseQuery>,
+) -> laravel::Result<Json<BrowseShopPage>> {
+    Ok(Json(browse_shops(path.park, query.after).await?))
 }
 
 pub async fn meet_and_greets(

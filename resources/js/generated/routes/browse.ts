@@ -32,6 +32,19 @@ export const parks = Object.assign(
 )
 
 /**
+ * `GET|HEAD /browse/parks/{park}/restaurants`
+ * @see app::http::handlers::browse::restaurants
+ */
+export const restaurants = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: restaurants.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/browse/parks/{park}/restaurants' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(restaurants.definition, args, options),
+    get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: restaurants.url(args, options), method: 'get' }),
+  },
+)
+
+/**
  * `GET|HEAD /browse/parks/{park}/rides`
  * @see app::http::handlers::browse::rides
  */
@@ -41,6 +54,19 @@ export const rides = Object.assign(
     definition: { methods: ['get', 'head'], url: '/browse/parks/{park}/rides' } as const,
     url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(rides.definition, args, options),
     get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: rides.url(args, options), method: 'get' }),
+  },
+)
+
+/**
+ * `GET|HEAD /browse/parks/{park}/shops`
+ * @see app::http::handlers::browse::shops
+ */
+export const shops = Object.assign(
+  (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: shops.url(args, options), method: 'get' }),
+  {
+    definition: { methods: ['get', 'head'], url: '/browse/parks/{park}/shops' } as const,
+    url: (args: { park: RouteParameter }, options?: RouteOptions): string => buildUrl(shops.definition, args, options),
+    get: (args: { park: RouteParameter }, options?: RouteOptions): RouteDefinition<'get'> => ({ url: shops.url(args, options), method: 'get' }),
   },
 )
 

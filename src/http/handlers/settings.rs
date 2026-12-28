@@ -195,6 +195,8 @@ pub async fn show(
             Some("show") => Some(RecordType::Show),
             Some("meet_and_greet") => Some(RecordType::MeetAndGreet),
             Some("walk_through") => Some(RecordType::WalkThrough),
+            Some("restaurant") => Some(RecordType::Restaurant),
+            Some("shop") => Some(RecordType::Shop),
             _ => None,
         },
         revision_record: filters.record.map(|record| record.to_string()),

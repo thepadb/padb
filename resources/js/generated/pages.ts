@@ -3,7 +3,7 @@
  * Do not edit manually.
  */
 
-import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, MeetAndGreetNewProps, MeetAndGreetRemovedProps, MeetAndGreetShowProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WalkThroughNewProps, WalkThroughRemovedProps, WalkThroughShowProps, WelcomeProps } from './types'
+import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, MeetAndGreetNewProps, MeetAndGreetRemovedProps, MeetAndGreetShowProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, RestaurantNewProps, RestaurantRemovedProps, RestaurantShowProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShopNewProps, ShopRemovedProps, ShopShowProps, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WalkThroughNewProps, WalkThroughRemovedProps, WalkThroughShowProps, WelcomeProps } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
@@ -37,6 +37,9 @@ export type Pages = {
   'Parks/New': ParkNewProps
   'Parks/Removed': ParkRemovedProps
   'Parks/Show': ParkShowProps
+  'Restaurants/New': RestaurantNewProps
+  'Restaurants/Removed': RestaurantRemovedProps
+  'Restaurants/Show': RestaurantShowProps
   Review: ReviewProps
   'RideModels/Index': RideModelsIndexProps
   'RideModels/New': RideModelNewProps
@@ -45,6 +48,9 @@ export type Pages = {
   'Rides/New': RideNewProps
   'Rides/Removed': RideRemovedProps
   'Rides/Show': RideShowProps
+  'Shops/New': ShopNewProps
+  'Shops/Removed': ShopRemovedProps
+  'Shops/Show': ShopShowProps
   'Shows/New': ShowNewProps
   'Shows/Removed': ShowRemovedProps
   'Shows/Show': ShowShowProps

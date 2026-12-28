@@ -24,11 +24,13 @@ import { change_country, change_name, change_status, index as parksIndex } from 
 import { new_ride } from '@/generated/routes/rides';
 import { new_meet_and_greet } from '@/generated/routes/meet_and_greets';
 import { new_walk_through } from '@/generated/routes/walk_throughs';
+import { new_restaurant } from '@/generated/routes/restaurants';
+import { new_shop } from '@/generated/routes/shops';
 import { new_show } from '@/generated/routes/shows';
 import type { ParkShowProps, SharedProps, ShowSummaryResource } from '@/generated/types';
 import { groupByArea } from '@/lib/placed';
 import { categoryName, rideUrl } from '@/lib/ride';
-import { meet_and_greetUrl, showUrl, walk_throughUrl } from '@/lib/simple-placed';
+import { meet_and_greetUrl, restaurantUrl, shopUrl, showUrl, walk_throughUrl } from '@/lib/simple-placed';
 import { statusLine } from '@/lib/status';
 import { canEdit as viewerCanEdit } from '@/lib/viewer';
 
@@ -42,6 +44,8 @@ export default function ParkShow({
     shows,
     meet_and_greets,
     walk_throughs,
+    restaurants,
+    shops,
     version,
     revisions,
     pending_revisions: pending,
@@ -100,7 +104,11 @@ export default function ParkShow({
             url: walk_throughUrl,
         },
     ];
-    const hasContents = rideGroups.length > 0 || simpleKinds.some(kind => kind.groups.length > 0);
+    const diningAndShopping = [
+        { id: 'restaurants', label: 'Restaurants', groups: groupByArea(park.areas, restaurants), url: restaurantUrl },
+        { id: 'shops', label: 'Shops', groups: groupByArea(park.areas, shops), url: shopUrl },
+    ].filter(kind => kind.groups.length > 0);
+    const hasAttractions = rideGroups.length > 0 || simpleKinds.some(kind => kind.groups.length > 0);
     return (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_15rem] xl:gap-x-10">
             <Breadcrumbs className={firstColumn}>
@@ -182,12 +190,18 @@ export default function ParkShow({
                                 <DropdownMenuItem render={<Link href={new_walk_through.url({ park: parkParam })} />}>
                                     Walk-through
                                 </DropdownMenuItem>
+                                <DropdownMenuItem render={<Link href={new_restaurant.url({ park: parkParam })} />}>
+                                    Restaurant
+                                </DropdownMenuItem>
+                                <DropdownMenuItem render={<Link href={new_shop.url({ park: parkParam })} />}>
+                                    Shop
+                                </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )
                 }
             >
-                {hasContents ? (
+                {hasAttractions ? (
                     <div className="space-y-8">
                         {rideGroups.length > 0 && (
                             <section aria-labelledby="park-kind-rides">
@@ -230,11 +244,22 @@ export default function ParkShow({
                             </section>
                         )}
                         {simpleKinds.map(
-                            kind => kind.groups.length > 0 && <SimpleAttractionList key={kind.id} {...kind} />,
+                            kind => kind.groups.length > 0 && <SimplePlacedList key={kind.id} {...kind} />,
                         )}
                     </div>
                 ) : (
                     <EmptyNote>Nothing added yet.</EmptyNote>
+                )}
+            </Section>
+            <Section title="Restaurants and Shops" className={firstColumn}>
+                {diningAndShopping.length > 0 ? (
+                    <div className="space-y-8">
+                        {diningAndShopping.map(kind => (
+                            <SimplePlacedList key={kind.id} {...kind} />
+                        ))}
+                    </div>
+                ) : (
+                    <EmptyNote>No Restaurants or Shops yet.</EmptyNote>
                 )}
             </Section>
             <ParkOperatorHistory {...sections} operators={operators} className={firstColumn} />
@@ -249,7 +274,7 @@ export default function ParkShow({
     );
 }
 
-function SimpleAttractionList({
+function SimplePlacedList({
     id,
     label,
     groups,
