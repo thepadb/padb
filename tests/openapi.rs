@@ -57,7 +57,10 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             "GET /ride-models/{ride_model}/revisions",
             "GET /rides",
             "GET /rides/{ride}",
-            "GET /rides/{ride}/revisions"
+            "GET /rides/{ride}/revisions",
+            "GET /shows",
+            "GET /shows/{show}",
+            "GET /shows/{show}/revisions"
         ]
     );
 
@@ -93,6 +96,14 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
             .iter()
             .any(|param| param["name"] == "manufacturer" && param["in"] == "query")
     );
+    let show_params = doc["paths"]["/shows"]["get"]["parameters"]
+        .as_array()
+        .expect("list shows parameters");
+    assert!(
+        show_params
+            .iter()
+            .any(|param| param["name"] == "park" && param["in"] == "query")
+    );
     assert_eq!(
         doc["paths"]["/parks/{park}"]["get"]["responses"]["410"]["description"],
         "The Park was removed"
@@ -105,6 +116,7 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "/operators/{operator}/revisions",
         "/ride-models/{ride_model}/revisions",
         "/rides/{ride}/revisions",
+        "/shows/{show}/revisions",
     ] {
         assert_eq!(
             &paths[path]["get"]["responses"]["200"]["content"]["application/json"]["schema"],
@@ -138,6 +150,9 @@ async fn openapi_document_lists_every_public_v1_operation_and_schemas(
         "RideModelPageResource",
         "RideModelRefResource",
         "RideModelRemoved",
+        "ShowResource",
+        "ShowPageResource",
+        "ShowRemoved",
         "Category",
         "CoasterStatsResource",
         "RevisionPage",

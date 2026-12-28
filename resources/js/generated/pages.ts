@@ -3,7 +3,7 @@
  * Do not edit manually.
  */
 
-import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
+import type { AcceptTermsProps, CheckYourEmailProps, ComponentsProps, ConfirmAccountSwitchProps, ContributorShowProps, ForgotPasswordProps, HomeProps, ManufacturerNewProps, ManufacturerRemovedProps, ManufacturerShowProps, ManufacturersIndexProps, NotFoundProps, OperatorNewProps, OperatorRemovedProps, OperatorShowProps, OperatorsIndexProps, ParkNewProps, ParkRemovedProps, ParkShowProps, ParksIndexProps, ResetPasswordProps, ReviewProps, RideModelNewProps, RideModelRemovedProps, RideModelShowProps, RideModelsIndexProps, RideNewProps, RideRemovedProps, RideShowProps, SettingsProps, SharedProps as SharedPropsSchema, ShowNewProps, ShowRemovedProps, ShowShowProps, SignInLinkProps, SignInProps, SignUpProps, TermsProps, WelcomeProps } from './types'
 
 /** Every Inertia page component mapped to its props. */
 export type Pages = {
@@ -42,6 +42,9 @@ export type Pages = {
   'Rides/New': RideNewProps
   'Rides/Removed': RideRemovedProps
   'Rides/Show': RideShowProps
+  'Shows/New': ShowNewProps
+  'Shows/Removed': ShowRemovedProps
+  'Shows/Show': ShowShowProps
 }
 
 export type PageName = keyof Pages
