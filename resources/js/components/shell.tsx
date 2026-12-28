@@ -28,6 +28,7 @@ import {
 import { show as contributor } from '@/generated/routes/contributors';
 import { show as home } from '@/generated/routes/home';
 import { index as manufacturersIndex } from '@/generated/routes/manufacturers';
+import { index as operatorsIndex } from '@/generated/routes/operators';
 import { index as parksIndex, new_park as newPark } from '@/generated/routes/parks';
 import { show as review } from '@/generated/routes/review';
 import { index as rideModelsIndex } from '@/generated/routes/ride_models';
@@ -80,6 +81,13 @@ export function Shell({ children }: { children: ReactNode }) {
                                     aria-current={current(manufacturersIndex.url())}
                                 >
                                     Manufacturers
+                                </Link>
+                                <Link
+                                    href={operatorsIndex.url()}
+                                    className={headerLink}
+                                    aria-current={current(operatorsIndex.url())}
+                                >
+                                    Operators
                                 </Link>
                                 <Link
                                     href={rideModelsIndex.url()}
@@ -263,6 +271,13 @@ function BottomNav({
                                 onClick={() => setBrowsing(false)}
                             >
                                 Manufacturers
+                            </Link>
+                            <Link
+                                href={operatorsIndex.url()}
+                                className={cn(touchTarget, 'flex border-b px-4 text-sm font-medium text-primary')}
+                                onClick={() => setBrowsing(false)}
+                            >
+                                Operators
                             </Link>
                             <Link
                                 href={rideModelsIndex.url()}

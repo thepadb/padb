@@ -6,7 +6,7 @@ use laravel::time::ToSpan;
 
 use crate::http::handlers::{
     accounts, api::health, browse, contributors, dev_components, home, manufacturers, moderation,
-    not_found, onboarding, parks, passkeys, review, ride_models, rides, settings,
+    not_found, onboarding, operators, parks, passkeys, review, ride_models, rides, settings,
 };
 use crate::http::middleware::require_onboarding;
 use crate::models::User;
@@ -64,6 +64,12 @@ fn onboarded_routes(route: &mut Router) {
     route
         .get("/parks/{park}/rides/new", rides::new_ride)
         .middleware(rides::require_ride_contributor);
+    route
+        .post(
+            "/parks/{park}/operator-history",
+            parks::change_operator_history,
+        )
+        .middleware(parks::require_park_contributor);
     route.get("/parks/{park}", parks::show);
     route
         .without_middleware::<TrimStrings>()
@@ -118,6 +124,30 @@ fn onboarded_routes(route: &mut Router) {
         )
         .middleware(manufacturers::require_manufacturer_contributor);
     route.get("/manufacturers/{manufacturer}", manufacturers::show);
+    route.get("/operators", operators::index);
+    route
+        .get("/operators/new", operators::new_operator)
+        .middleware(operators::require_operator_contributor);
+    route
+        .without_middleware::<TrimStrings>()
+        .without_middleware::<ConvertEmptyStringsToNull>()
+        .middleware(TrimStrings::except(["name"]))
+        .middleware(ConvertEmptyStringsToNull::default())
+        .middleware(operators::require_operator_contributor)
+        .group(|route| {
+            route.post("/operators", operators::store);
+            route.post("/operators/{operator}/name", operators::change_name);
+        });
+    route
+        .post("/operators/{operator}/country", operators::change_country)
+        .middleware(operators::require_operator_contributor);
+    route
+        .post(
+            "/operators/{operator}/name-history",
+            operators::change_name_history,
+        )
+        .middleware(operators::require_operator_contributor);
+    route.get("/operators/{operator}", operators::show);
     route.get("/ride-models", ride_models::index);
     route
         .get("/ride-models/new", ride_models::new_ride_model)

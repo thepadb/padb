@@ -8,6 +8,7 @@ pub mod manufacturers;
 pub mod moderation;
 pub mod not_found;
 pub mod onboarding;
+pub mod operators;
 pub mod parks;
 pub mod passkeys;
 pub mod review;
