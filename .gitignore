@@ -9,7 +9,8 @@
 .env
 .env.*
 !.env.example
-!.env.deploy.example
+!.env.example.production
+!.env.example.staging
 
 # Node
 node_modules/
