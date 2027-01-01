@@ -143,10 +143,10 @@ async fn verification_is_required_and_signup_cannot_set_a_password(
         .await
         .assert_unprocessable()
         .assert_json_path("errors.email.0", "The email or password is wrong.");
-    app.get("/parks?country=GB")
+    app.get("/parks?country=GB-ENG")
         .with_cookies_from(&verified)
         .await
-        .assert_redirect_to("/welcome?redirect=%2Fparks%3Fcountry%3DGB");
+        .assert_redirect_to("/welcome?redirect=%2Fparks%3Fcountry%3DGB-ENG");
     app.post("/welcome")
         .json(
             serde_json::json!({"onboarding_account": account, "username":"EmailOwner","terms":"on","terms_version":"2026-12-01"}),
@@ -258,17 +258,17 @@ async fn a_magic_link_returns_to_the_requested_page_and_works_once(app: Applicat
         .assert_redirect_to("/");
 
     app.post("/sign-in-link")
-        .form([("email", email), ("redirect", "/parks?country=GB")])
+        .form([("email", email), ("redirect", "/parks?country=GB-ENG")])
         .await
         .assert_redirect_to("/check-your-email");
     let messages = mail.sent::<Message>();
     let link = link_in_email(messages[1].text().unwrap());
     let signed_in = app.get(link).await;
-    signed_in.assert_redirect_to("/parks?country=GB");
-    app.get("/parks?country=GB")
+    signed_in.assert_redirect_to("/parks?country=GB-ENG");
+    app.get("/parks?country=GB-ENG")
         .with_cookies_from(&signed_in)
         .await
-        .assert_redirect_to("/welcome?redirect=%2Fparks%3Fcountry%3DGB");
+        .assert_redirect_to("/welcome?redirect=%2Fparks%3Fcountry%3DGB-ENG");
     app.get(link)
         .await
         .assert_redirect_to("/sign-in-link?expired=true");
@@ -359,7 +359,10 @@ async fn emailed_links_require_consent_before_switching_accounts(
         .get(link_in_email(current_links[2].text().unwrap()))
         .await;
     app.post("/sign-in-link")
-        .form([("email", target_email), ("redirect", "/parks?country=GB")])
+        .form([
+            ("email", target_email),
+            ("redirect", "/parks?country=GB-ENG"),
+        ])
         .await
         .assert_redirect_to("/check-your-email");
     let messages = mail.sent::<Message>();
@@ -388,7 +391,7 @@ async fn emailed_links_require_consent_before_switching_accounts(
         .with_cookies_from(&current_session)
         .form([("confirmed_account", confirmed.as_str())])
         .await;
-    switched.assert_redirect_to("/parks?country=GB");
+    switched.assert_redirect_to("/parks?country=GB-ENG");
     app.get("/welcome")
         .with_cookies_from(&switched)
         .await
@@ -645,7 +648,7 @@ async fn onboarding_returns_to_the_page_and_cannot_be_repeated(
         .public_id
         .to_string();
     let gate = app
-        .get("/parks?country=GB")
+        .get("/parks?country=GB-ENG")
         .with_cookies_from(&signed_in)
         .await;
     gate.assert_redirect_contains("/welcome");
@@ -659,14 +662,14 @@ async fn onboarding_returns_to_the_page_and_cannot_be_repeated(
         .component("Accounts/Welcome")
         .equals("onboardingAccount", account.as_str())
         .equals("viewer.username", serde_json::Value::Null)
-        .equals("redirect", "/parks?country=GB");
+        .equals("redirect", "/parks?country=GB-ENG");
     let form = [
         ("onboarding_account", account.as_str()),
         ("username", "ParksFan"),
         ("password", "the welcome password"),
         ("terms", "on"),
         ("terms_version", "2026-12-01"),
-        ("redirect", "/parks?country=GB"),
+        ("redirect", "/parks?country=GB-ENG"),
     ];
     app.post("/welcome")
         .json(serde_json::json!({"onboarding_account":account,"username":"ParksFan","password":"the welcome password","terms":"on","terms_version":"1900-01-01"}))
@@ -682,7 +685,7 @@ async fn onboarding_returns_to_the_page_and_cannot_be_repeated(
         .form(form)
         .with_cookies_from(&welcome)
         .await;
-    onboarded.assert_redirect_to("/parks?country=GB");
+    onboarded.assert_redirect_to("/parks?country=GB-ENG");
     let contributor = User::query()
         .filter(User::username.eq("ParksFan"))
         .first()
@@ -690,7 +693,7 @@ async fn onboarding_returns_to_the_page_and_cannot_be_repeated(
         .unwrap();
     assert!(contributor.joined_at.is_some());
     assert_eq!(contributor.joined_at, contributor.terms_accepted_at);
-    app.get("/parks?country=GB")
+    app.get("/parks?country=GB-ENG")
         .with_cookies_from(&onboarded)
         .await
         .assert_ok()

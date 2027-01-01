@@ -43,7 +43,7 @@ pub struct ManufacturerResource {
     pub id: String,
     /// Current name.
     pub name: String,
-    /// ISO 3166-1 alpha-2 country code, or null if unknown.
+    /// Country code: ISO 3166-1 alpha-2, or ISO 3166-2 for the countries of the UK (`GB-ENG`, `GB-NIR`, `GB-SCT`, `GB-WLS`), or null if unknown.
     pub country: Option<String>,
     /// Name History in saved order; the last entry is the current name.
     pub name_history: Vec<NameHistoryEntryResource>,

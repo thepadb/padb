@@ -26,7 +26,7 @@ async fn attempt_write() -> (StatusCode, String) {
     let id = Uuid::new_v4();
     match db::query!(
         "INSERT INTO parks (id, name, country, created_at, updated_at) \
-         VALUES ({id}, 'Sneaky Park', 'GB', now(), now())"
+         VALUES ({id}, 'Sneaky Park', 'GB-ENG', now(), now())"
     )
     .statement()
     .await
@@ -242,7 +242,7 @@ async fn check_role(app: Application) -> laravel::Result<()> {
     app.scope(async || -> laravel::Result<()> {
         db::query!(
             "INSERT INTO parks (id, name, country, created_at, updated_at)
-             VALUES ({park}, 'Public Park', 'GB', now(), now())"
+             VALUES ({park}, 'Public Park', 'GB-ENG', now(), now())"
         )
         .statement()
         .await?;

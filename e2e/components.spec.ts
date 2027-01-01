@@ -203,8 +203,16 @@ test('a field is described by its description', async ({ page }) => {
 test('the country combobox filters as you type', async ({ page }) => {
     await goHydrated(page);
     await country(page).fill('united k');
+    await expect(page.getByRole('group', { name: 'United Kingdom' }).getByRole('option')).toHaveText([
+        /England$/,
+        /Northern Ireland$/,
+        /Scotland$/,
+        /Wales$/,
+    ]);
+    await expect(countryOptions(page)).toHaveCount(4);
+    await country(page).fill('scot');
     await expect(countryOptions(page)).toHaveCount(1);
-    await expect(countryOptions(page)).toHaveAccessibleName('United Kingdom');
+    await expect(countryOptions(page)).toHaveAccessibleName('Scotland');
     await country(page).fill('zzz');
     await expect(page.getByText('No country found.')).toBeVisible();
 });

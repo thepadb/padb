@@ -19,12 +19,12 @@ async fn browse_shares_country_codes_and_can_be_omitted_on_partial_reload(
 ) -> laravel::Result<()> {
     create!(Park {
         name: "Browse Park",
-        country: "GB"
+        country: "GB-ENG"
     })
     .await?;
     let response = app.get("/").await;
     let page = response.assert_ok().assert_inertia();
-    page.has_count("tree", 1).equals("tree.0", "GB");
+    page.has_count("tree", 1).equals("tree.0", "GB-ENG");
     page.reload_only(&["viewer"])
         .await
         .has("viewer")
@@ -36,12 +36,12 @@ async fn browse_shares_country_codes_and_can_be_omitted_on_partial_reload(
 async fn browse_endpoints_scope_ride_pages_to_their_park(app: Application) -> laravel::Result<()> {
     let first = create!(Park {
         name: "First Park",
-        country: "GB"
+        country: "GB-ENG"
     })
     .await?;
     let second = create!(Park {
         name: "Second Park",
-        country: "GB"
+        country: "GB-ENG"
     })
     .await?;
     let ride = create!(Ride {
@@ -55,13 +55,13 @@ async fn browse_endpoints_scope_ride_pages_to_their_park(app: Application) -> la
         country: "IE"
     })
     .await?;
-    app.get(format!("/browse/destinations?country=GB&after={}", first.id))
+    app.get(format!("/browse/destinations?country=GB-ENG&after={}", first.id))
         .await
         .assert_ok()
         .assert_json_count_at("destinations", 1)
         .assert_json_path(
             "destinations.0",
-            serde_json::json!({ "type": "park", "id": second.id, "name": "Second Park", "country": "GB", "has_rides": true, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false, "has_restaurants": false, "has_shops": false, "has_events": false }),
+            serde_json::json!({ "type": "park", "id": second.id, "name": "Second Park", "country": "GB-ENG", "has_rides": true, "has_shows": false, "has_meet_and_greets": false, "has_walk_throughs": false, "has_restaurants": false, "has_shops": false, "has_events": false }),
         );
     app.get("/browse/destinations?country=AQ")
         .await

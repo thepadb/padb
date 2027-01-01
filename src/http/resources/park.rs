@@ -76,7 +76,7 @@ pub struct ParkResource {
     pub id: String,
     /// Current name of the Park.
     pub name: String,
-    /// Officially assigned ISO 3166-1 alpha-2 country code.
+    /// Country code: ISO 3166-1 alpha-2, or ISO 3166-2 for the countries of the UK (`GB-ENG`, `GB-NIR`, `GB-SCT`, `GB-WLS`).
     pub country: String,
     /// The Resort this Park belongs to, or null for a standalone Park.
     pub resort: Option<ResortRefResource>,

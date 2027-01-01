@@ -12,6 +12,10 @@ _Avoid_: Destination (which also covers standalone Parks).
 A top-level place a visitor travels to: a Resort, or a Park with no Resort. Not stored; a view over Resorts and Parks.
 _Avoid_: Resort (when standalone Parks are included), Location.
 
+**Country**:
+Where a Resort, Park, Manufacturer or Operator is. The UK is recorded as England, Northern Ireland, Scotland or Wales, never as a whole.
+_Avoid_: Region, Nation, United Kingdom (as a Country).
+
 **Park**:
 A single fixed site with attractions: theme park, amusement park, water park, zoo with rides, pier. May stand alone or belong to one Resort.
 _Avoid_: ThemePark, Theme park (as a type name; it is one kind of Park).

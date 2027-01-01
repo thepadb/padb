@@ -28,7 +28,7 @@ async fn create_park(app: &Application, author: &User, name: &str) -> String {
     let response = app
         .post("/parks")
         .acting_as(author)
-        .form([("name", name), ("country", "GB")])
+        .form([("name", name), ("country", "GB-ENG")])
         .await;
     response.assert_status(302);
     response.header("location").unwrap()[7..43].to_owned()

@@ -173,7 +173,7 @@ async fn website_reads_and_forms_do_not_use_the_public_api_allowance(app: Applic
             .assert_ok()
             .assert_header_missing("X-RateLimit-Limit");
     }
-    app.get("/browse/pages/parks?country=GB&limit=1")
+    app.get("/browse/pages/parks?country=GB-ENG&limit=1")
         .await
         .assert_ok()
         .assert_header_missing("X-RateLimit-Limit")

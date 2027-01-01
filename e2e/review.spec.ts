@@ -35,7 +35,7 @@ function revisionFor(record: string, username: string) {
 test('concurrent decisions apply or revert a Revision only once', async ({ page, browser, baseURL }) => {
     const guest = await browser.newPage({ baseURL });
     const { username } = await signInContributor(guest);
-    const park = await addPark({ name: 'Concurrent Review Park', country: 'GB' });
+    const park = await addPark({ name: 'Concurrent Review Park', country: 'GB-ENG' });
     await guest.goto(`/parks/${park.id}`);
     await editCountry(guest, 'France');
     const revision = revisionFor(park.id, username);
@@ -46,7 +46,7 @@ test('concurrent decisions apply or revert a Revision only once', async ({ page,
     expect((await statuses(['accept', 'accept'])).sort()).toEqual([302, 409]);
     expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'FR' });
     expect((await statuses(['reject', 'reject'])).sort()).toEqual([302, 409]);
-    expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'GB' });
+    expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'GB-ENG' });
 
     await guest.reload();
     await editCountry(guest, 'Ireland');
@@ -57,7 +57,7 @@ test('concurrent decisions apply or revert a Revision only once', async ({ page,
     ]);
     expect([302, 409]).toContain(accepted.status());
     expect(rejected.status()).toBe(302);
-    expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'GB' });
+    expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({ country: 'GB-ENG' });
     await guest.goto('/settings#your-revisions');
     await expect(
         sheet(guest)
@@ -95,7 +95,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(colorScheme, () => {
         test.use({ colorScheme });
         test('a new Contributor sees Pending saves and can withdraw them', async ({ page }) => {
-            const park = await addPark({ name: 'Park awaiting review', country: 'GB' });
+            const park = await addPark({ name: 'Park awaiting review', country: 'GB-ENG' });
             const { username } = await signInContributor(page);
             await expect(
                 page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Review' }),
@@ -103,7 +103,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await page.goto(`/parks/${park.id}`);
             await editCountry(page, 'Ireland');
             await expect(sheet(page).getByRole('status').filter({ hasText: 'Your edit to this Park' })).toBeVisible();
-            await expect(sheet(page).getByRole('definition')).toHaveText('United Kingdom');
+            await expect(sheet(page).getByRole('definition')).toHaveText('England');
             await editCountry(page, 'France');
             await expect(sheet(page).getByRole('status').filter({ hasText: 'Your 2 edits' })).toBeVisible();
             await expectAccessible(page);
@@ -140,7 +140,7 @@ test('Your Revisions retries a failed page and appends the next page with focus 
     const { username } = await signInContributor(page);
     await page.goto('/settings');
     await expect(sheet(page).getByText('You haven’t made any edits yet.')).toBeVisible();
-    const park = await addPark({ name: 'Revision Pages Park', country: 'GB' });
+    const park = await addPark({ name: 'Revision Pages Park', country: 'GB-ENG' });
     fixtureSql(
         `INSERT INTO revisions (id, record_type, record_id, contributor_id, changes, schema_version, created_at, accepted_at)
          SELECT gen_random_uuid(), 'park', :'record', id, '{}', 1, now() - interval '5 years', now() - interval '5 years'
@@ -230,7 +230,7 @@ test('a Moderator sees why a removed Ride Model prevents Accepting a Ride', asyn
     const maker = `Foundry ${suffix}`;
     const model = `Model ${suffix}`;
     const ride = `Ride ${suffix}`;
-    const park = await addPark({ name: `Park ${suffix}`, country: 'GB' });
+    const park = await addPark({ name: `Park ${suffix}`, country: 'GB-ENG' });
     const moderator = await signInContributor(page, 'moderator');
     await page.goto('/manufacturers/new');
     const makerForm = sheet(page).getByRole('form', { name: 'New Manufacturer' });
@@ -274,7 +274,7 @@ test('a Moderator sees why a removed Ride Model prevents Accepting a Ride', asyn
 test('a Trusted Contributor can Reject, but not Accept, a Pending save', async ({ page, browser, baseURL }) => {
     const guest = await browser.newPage({ baseURL });
     await signInContributor(guest);
-    const park = await addPark({ name: 'Unchanged Park', country: 'GB' });
+    const park = await addPark({ name: 'Unchanged Park', country: 'GB-ENG' });
     await guest.goto(`/parks/${park.id}`);
     await editCountry(guest, 'France');
     const { username } = await signInContributor(page, 'trusted_contributor');

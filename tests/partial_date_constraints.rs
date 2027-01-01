@@ -14,7 +14,7 @@ async fn database_refuses_partial_dates_that_are_not_canonical(
 ) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Hollowmere".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
 
@@ -150,7 +150,7 @@ async fn database_refuses_partial_dates_that_are_not_canonical(
 async fn negative_positions_are_refused(_app: Application) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Hollowmere".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
 
@@ -191,7 +191,7 @@ async fn database_refuses_occurrence_dates_that_are_not_canonical(
 ) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Hollowmere".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
     let event = create!(Event {

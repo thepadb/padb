@@ -109,7 +109,7 @@ test('opening /parks/new on old terms asks for the new ones, then returns to it'
 });
 
 test('a pencil on old terms asks in place, then opens its editor', async ({ page }) => {
-    const park = await addPark({ name: 'Terms Park', country: 'GB' });
+    const park = await addPark({ name: 'Terms Park', country: 'GB-ENG' });
     await onboard(page, true);
     const path = `/parks/${parkParam(park)}`;
     await page.goto(path);
@@ -123,7 +123,7 @@ test('a pencil on old terms asks in place, then opens its editor', async ({ page
 });
 
 test('an acceptance already submitted cannot be dismissed before it resumes the edit', async ({ page }) => {
-    const park = await addPark({ name: 'Pending Terms Park', country: 'GB' });
+    const park = await addPark({ name: 'Pending Terms Park', country: 'GB-ENG' });
     await onboard(page, true);
     await page.goto(`/parks/${parkParam(park)}`);
     await pencil(page).click();
@@ -146,7 +146,7 @@ test('an acceptance already submitted cannot be dismissed before it resumes the 
 });
 
 test('cancelling leaves the sheet unchanged and asks again next time', async ({ page }) => {
-    const park = await addPark({ name: 'Cancelled Terms Park', country: 'GB' });
+    const park = await addPark({ name: 'Cancelled Terms Park', country: 'GB-ENG' });
     await onboard(page, true);
     await page.goto(`/parks/${parkParam(park)}`);
     await pencil(page).click();
@@ -159,7 +159,7 @@ test('cancelling leaves the sheet unchanged and asks again next time', async ({ 
 });
 
 test('a save refused after terms changed resumes with the original draft', async ({ page }) => {
-    const park = await addPark({ name: 'Changed Terms Park', country: 'GB' });
+    const park = await addPark({ name: 'Changed Terms Park', country: 'GB-ENG' });
     const name = await onboard(page);
     await page.goto(`/parks/${parkParam(park)}`);
     await pencil(page).click();
@@ -167,12 +167,12 @@ test('a save refused after terms changed resumes with the original draft', async
     await expect(form).toBeVisible();
     putOnOldTerms(name);
     await form.getByRole('combobox', { name: 'New country' }).fill('irel');
-    await page.getByRole('option', { name: 'Ireland' }).click();
+    await page.getByRole('option', { name: 'Ireland', exact: true }).click();
     const save = form.getByRole('button', { name: 'Save' });
     await save.click();
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(form).toBeVisible();
-    await expect(form.getByText('Currently United Kingdom')).toBeVisible();
+    await expect(form.getByText('Currently England')).toBeVisible();
     await expect(form.getByRole('combobox', { name: 'New country' })).toHaveValue('Ireland');
     await save.click();
     await expect(dialog(page)).toBeVisible();
@@ -189,7 +189,7 @@ test('a New Park draft also survives terms changing before save', async ({ page 
     const form = sheet(page).getByRole('form', { name: 'New Park' });
     await form.getByLabel('Name').fill('New Terms Park');
     await form.getByRole('combobox', { name: 'Country' }).fill('Ireland');
-    await page.getByRole('option', { name: 'Ireland' }).click();
+    await page.getByRole('option', { name: 'Ireland', exact: true }).click();
     putOnOldTerms(name);
     await form.getByRole('button', { name: 'Save' }).click();
     await expect(dialog(page)).toBeVisible();
@@ -198,14 +198,14 @@ test('a New Park draft also survives terms changing before save', async ({ page 
 });
 
 test('a Park draft survives a terms release that reloads the page', async ({ page }) => {
-    const park = await addPark({ name: 'Park Before Terms Release', country: 'GB' });
+    const park = await addPark({ name: 'Park Before Terms Release', country: 'GB-ENG' });
     const name = await onboard(page);
     await openBeforeAssetUpdate(page, `/parks/${parkParam(park)}`);
     await pencil(page).click();
     const form = sheet(page).getByRole('form', { name: 'Change the country' });
     const country = form.getByRole('combobox', { name: 'New country' });
     await country.fill('Ireland');
-    await page.getByRole('option', { name: 'Ireland' }).click();
+    await page.getByRole('option', { name: 'Ireland', exact: true }).click();
     putOnOldTerms(name);
 
     const reloaded = assetReload(page);
@@ -227,7 +227,7 @@ test('a New Park draft survives a terms release that reloads the page', async ({
     const form = sheet(page).getByRole('form', { name: 'New Park' });
     await form.getByLabel('Name').fill('Park Draft Before Release');
     await form.getByRole('combobox', { name: 'Country' }).fill('Ireland');
-    await page.getByRole('option', { name: 'Ireland' }).click();
+    await page.getByRole('option', { name: 'Ireland', exact: true }).click();
     putOnOldTerms(name);
 
     const reloaded = assetReload(page);
@@ -239,7 +239,7 @@ test('a New Park draft survives a terms release that reloads the page', async ({
 });
 
 test('a list draft survives a terms release that reloads the page', async ({ page }) => {
-    const park = await addPark({ name: 'Areas Before Terms Release', country: 'GB' });
+    const park = await addPark({ name: 'Areas Before Terms Release', country: 'GB-ENG' });
     const name = await onboard(page);
     await openBeforeAssetUpdate(page, `/parks/${parkParam(park)}`);
     await sheet(page).getByRole('button', { name: 'Edit Areas' }).click();

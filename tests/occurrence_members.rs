@@ -86,7 +86,7 @@ async fn latest(author: &User, kind: RecordType) -> laravel::Result<Revision> {
 async fn park(app: &Application, author: &User, name: &str) -> laravel::Result<Uuid> {
     app.post("/parks")
         .acting_as(author)
-        .json(json!({"name": name, "country": "GB"}))
+        .json(json!({"name": name, "country": "GB-ENG"}))
         .await
         .assert_status(302);
     Ok(latest(author, RecordType::Park).await?.record_id)

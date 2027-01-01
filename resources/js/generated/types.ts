@@ -215,7 +215,7 @@ export type DestinationResource = {
   id: string
   /** Current name of the Park. */
   name: string
-  /** Officially assigned ISO 3166-1 alpha-2 country code. */
+  /** Country code: ISO 3166-1 alpha-2, or ISO 3166-2 for the countries of the UK (`GB-ENG`, `GB-NIR`, `GB-SCT`, `GB-WLS`). */
   country: string
   /** The Resort this Park belongs to, or null for a standalone Park. */
   resort: ResortRefResource | null
@@ -373,7 +373,7 @@ export type ManufacturerResource = {
   id: string
   /** Current name. */
   name: string
-  /** ISO 3166-1 alpha-2 country code, or null if unknown. */
+  /** Country code: ISO 3166-1 alpha-2, or ISO 3166-2 for the countries of the UK (`GB-ENG`, `GB-NIR`, `GB-SCT`, `GB-WLS`), or null if unknown. */
   country: string | null
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
@@ -541,7 +541,7 @@ export type OperatorResource = {
   id: string
   /** Current name. */
   name: string
-  /** ISO 3166-1 alpha-2 country code, or null if unknown. */
+  /** Country code: ISO 3166-1 alpha-2, or ISO 3166-2 for the countries of the UK (`GB-ENG`, `GB-NIR`, `GB-SCT`, `GB-WLS`), or null if unknown. */
   country: string | null
   /** Name History in saved order; the last entry is the current name. */
   name_history: NameHistoryEntryResource[]
@@ -595,7 +595,7 @@ export type ParkResource = {
   id: string
   /** Current name of the Park. */
   name: string
-  /** Officially assigned ISO 3166-1 alpha-2 country code. */
+  /** Country code: ISO 3166-1 alpha-2, or ISO 3166-2 for the countries of the UK (`GB-ENG`, `GB-NIR`, `GB-SCT`, `GB-WLS`). */
   country: string
   /** The Resort this Park belongs to, or null for a standalone Park. */
   resort: ResortRefResource | null

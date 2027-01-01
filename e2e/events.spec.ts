@@ -16,7 +16,7 @@ async function newEvent(page: Page, park: { id: string; name: string }) {
 test('a Trusted Contributor adds an Event, edits its Season and finds it in the browse tree', async ({ page }) => {
     await signInContributor(page, 'trusted_contributor');
     const suffix = crypto.randomUUID().slice(0, 8);
-    const park = await addPark({ name: `Festival Park ${suffix}`, country: 'GB' });
+    const park = await addPark({ name: `Festival Park ${suffix}`, country: 'GB-ENG' });
     const name = `Fright Nights ${suffix}`;
     const form = await newEvent(page, park);
     await expectAccessible(page);
@@ -56,7 +56,7 @@ test('a Pending Event appears in Your Revisions and can be Accepted from the que
     try {
         await signInContributor(author);
         const suffix = crypto.randomUUID().slice(0, 8);
-        const park = await addPark({ name: `Review Park ${suffix}`, country: 'GB' });
+        const park = await addPark({ name: `Review Park ${suffix}`, country: 'GB-ENG' });
         const name = `Winter Lights ${suffix}`;
         const form = await newEvent(author, park);
         await form.getByLabel('Name', { exact: true }).fill(name);
@@ -90,7 +90,7 @@ test('a Pending Event appears in Your Revisions and can be Accepted from the que
 test('a Trusted Contributor adds two Occurrences to an Event, one with no end, and removes one', async ({ page }) => {
     await signInContributor(page, 'trusted_contributor');
     const suffix = crypto.randomUUID().slice(0, 8);
-    const park = await addPark({ name: `Dated Park ${suffix}`, country: 'GB' });
+    const park = await addPark({ name: `Dated Park ${suffix}`, country: 'GB-ENG' });
     const form = await newEvent(page, park);
     await form.getByLabel('Name', { exact: true }).fill(`Scare Season ${suffix}`);
     await form.getByRole('combobox', { name: 'Season' }).selectOption('halloween');
@@ -140,7 +140,7 @@ test('a Trusted Contributor adds two Occurrences to an Event, one with no end, a
 test('a Ride, a Walk-through and a Shop listed as members are Seasonal until the Occurrence goes', async ({ page }) => {
     await signInContributor(page, 'trusted_contributor');
     const suffix = crypto.randomUUID().slice(0, 8);
-    const park = await addPark({ name: `Member Park ${suffix}`, country: 'GB' });
+    const park = await addPark({ name: `Member Park ${suffix}`, country: 'GB-ENG' });
     const records = [
         { path: 'rides', kind: 'Ride', group: 'Rides', name: `Ghost Train ${suffix}`, url: '' },
         { path: 'walk-throughs', kind: 'Walk-through', group: 'Walk-throughs', name: `Crypt ${suffix}`, url: '' },

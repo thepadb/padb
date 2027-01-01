@@ -134,7 +134,7 @@ test('a Pending Operator appears in Your Revisions and can be accepted and remov
 
 test('an Operator added to a Park’s Operator History lists that Park on its sheet', async ({ page }) => {
     const suffix = crypto.randomUUID().slice(0, 8);
-    const park = await addPark({ name: `Operated Gardens ${suffix}`, country: 'GB' });
+    const park = await addPark({ name: `Operated Gardens ${suffix}`, country: 'GB-ENG' });
     await signInContributor(page, 'trusted_contributor');
     const name = `Leisure ${suffix}`;
     const form = await newOperator(page);

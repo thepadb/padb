@@ -143,11 +143,11 @@ async fn create_park(
     areas: &[&str],
 ) -> laravel::Result<(Revision, Vec<Area>)> {
     let payload = if areas.is_empty() {
-        json!({ "name": name, "country": "GB" })
+        json!({ "name": name, "country": "GB-ENG" })
     } else {
         json!({
             "name": name,
-            "country": "GB",
+            "country": "GB-ENG",
             "areas": areas.iter().map(|area| json!({ "name": area })).collect::<Vec<_>>(),
         })
     };
@@ -414,7 +414,7 @@ async fn business_owners(
 ) -> laravel::Result<(Revision, Revision)> {
     app.post("/resorts")
         .acting_as(moderator)
-        .form([("name", "Resort"), ("country", "GB")])
+        .form([("name", "Resort"), ("country", "GB-ENG")])
         .await
         .assert_redirect();
     let resort = latest_revision(RecordType::Resort, moderator)

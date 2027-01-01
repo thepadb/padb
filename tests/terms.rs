@@ -71,7 +71,7 @@ async fn accepting_current_terms_updates_both_fields_and_allows_saving(
         .equals("termsVersion", CURRENT);
     app.post("/parks")
         .acting_as(&contributor)
-        .json(serde_json::json!({ "name": "Terms Park", "country": "GB" }))
+        .json(serde_json::json!({ "name": "Terms Park", "country": "GB-ENG" }))
         .await
         .assert_unprocessable()
         .assert_json_path(
@@ -115,7 +115,7 @@ async fn accepting_current_terms_updates_both_fields_and_allows_saving(
         .equals("viewer.needsTerms", false);
     app.post("/parks")
         .acting_as(&current)
-        .form([("name", "Terms Park"), ("country", "GB")])
+        .form([("name", "Terms Park"), ("country", "GB-ENG")])
         .await
         .assert_redirect_contains("-terms-park");
     Ok(())

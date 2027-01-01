@@ -74,7 +74,7 @@ async fn set_role(app: &Application, actor: &User, username: &str, role: &str) -
 async fn create_park(app: &Application, author: &User) -> TestResponse {
     app.post("/parks")
         .acting_as(&fresh(author).await)
-        .form([("name", "Banned Park"), ("country", "GB")])
+        .form([("name", "Banned Park"), ("country", "GB-ENG")])
         .await
 }
 
@@ -126,7 +126,7 @@ async fn a_banned_save_says_why(app: Application) -> laravel::Result<()> {
     moderate(&app, &cast.moderator, "ban", "Newcomer").await;
     app.post("/parks")
         .acting_as(&fresh(&cast.contributor).await)
-        .json(json!({ "name": "Banned Park", "country": "GB" }))
+        .json(json!({ "name": "Banned Park", "country": "GB-ENG" }))
         .await
         .assert_unprocessable()
         .assert_json_path("errors.save.0", BANNED);
@@ -637,7 +637,7 @@ async fn a_moderator_or_admin_promotes_a_contributor_whose_pending_revisions_sta
         .equals("revisions.0.author_in_review", false);
     app.post("/parks")
         .acting_as(&fresh(&cast.contributor).await)
-        .form([("name", "Live Park"), ("country", "GB")])
+        .form([("name", "Live Park"), ("country", "GB-ENG")])
         .await
         .assert_redirect();
     let live = latest(&cast.contributor).await?.unwrap();

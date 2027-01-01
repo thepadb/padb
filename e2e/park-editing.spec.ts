@@ -24,7 +24,7 @@ function newParkLink(page: Page) {
 
 async function chooseCountry(page: Page, label: string, country: string) {
     await page.getByRole('combobox', { name: label }).fill(country);
-    await page.getByRole('option', { name: country }).click();
+    await page.getByRole('option', { name: country, exact: true }).click();
 }
 
 test('a Contributor creates a Park after correcting errors beside the fields', async ({ page }) => {
@@ -84,7 +84,7 @@ test('a Contributor creates a Park with its first Status and Partial Date', asyn
 
 test('renaming adds to Name History and fixing a mistake corrects its last entry', async ({ page }) => {
     await onboard(page);
-    const park = await addPark({ name: 'Original Park', country: 'GB' });
+    const park = await addPark({ name: 'Original Park', country: 'GB-ENG' });
     const suffix = park.name.slice(-8);
     const typo = `New Prak ${suffix}`;
     const corrected = `New Park ${suffix}`;
@@ -126,12 +126,12 @@ test('renaming adds to Name History and fixing a mistake corrects its last entry
 
 test('changing Country updates the same sheet and puts the newest Revision first', async ({ page }) => {
     const { username } = await onboard(page);
-    const park = await addPark({ name: 'Country Park', country: 'GB' });
+    const park = await addPark({ name: 'Country Park', country: 'GB-ENG' });
     await page.goto(`/parks/${park.id}`);
     const pencil = page.getByRole('button', { name: 'Edit country' });
     await pencil.click();
     const form = page.getByRole('form', { name: 'Change the country' });
-    await expect(form.getByRole('deletion')).toHaveText('Currently United Kingdom');
+    await expect(form.getByRole('deletion')).toHaveText('Currently England');
     await expect(form.getByRole('combobox', { name: 'New country' })).toBeFocused();
     await expectAccessible(page);
     await chooseCountry(page, 'New country', 'Ireland');
@@ -154,7 +154,7 @@ test('visitors cannot edit and sign in returns a Contributor to New Park', async
     const { email } = await onboard(page);
     const context = await browser.newContext({ baseURL });
     const guest = await context.newPage();
-    const park = await addPark({ name: 'Read Only Park', country: 'GB' });
+    const park = await addPark({ name: 'Read Only Park', country: 'GB-ENG' });
     await guest.goto(`/parks/${park.id}`);
     await expect(guest.getByRole('heading', { name: park.name })).toBeVisible();
     await expect(guest.getByRole('button', { name: /^Edit/ })).toHaveCount(0);
@@ -170,7 +170,7 @@ test('visitors cannot edit and sign in returns a Contributor to New Park', async
 
 test('New Park sends an un-onboarded user to Welcome', async ({ page }) => {
     await verifyEmail(page, await register(page, `editor-${crypto.randomUUID()}@example.test`));
-    const park = await addPark({ name: 'Read Only Park', country: 'GB' });
+    const park = await addPark({ name: 'Read Only Park', country: 'GB-ENG' });
     await page.goto(`/parks/${park.id}`);
     await expect(page).toHaveURL(`/welcome?redirect=%2Fparks%2F${park.id}`);
     await expect(newParkLink(page)).toHaveCount(0);

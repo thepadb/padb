@@ -329,7 +329,7 @@ async fn review_keeps_superseded_name_history_and_can_undo_setting_and_clearing_
     let moderator = contributor("Moderator", Role::Moderator, true).await?;
     let id = create_operator(&app, &trusted, "Original").await?.record_id;
     let pending_name = rename(&app, &author, id, "0", "Pending Name").await?;
-    let pending_country = change_country(&app, &author, id, "0", "GB").await?;
+    let pending_country = change_country(&app, &author, id, "0", "GB-ENG").await?;
     rename(&app, &trusted, id, "0", "Live Name").await?;
     app.post(format!("/revisions/{}/accept", pending_name.id))
         .acting_as(&moderator)
@@ -345,7 +345,7 @@ async fn review_keeps_superseded_name_history_and_can_undo_setting_and_clearing_
     app.get(&api)
         .await
         .assert_ok()
-        .assert_json_path("country", "GB")
+        .assert_json_path("country", "GB-ENG")
         .assert_json_path("name_history.1.name", "Live Name");
     app.post(format!("/revisions/{}/reject", pending_country.id))
         .acting_as(&moderator)
@@ -431,7 +431,7 @@ async fn only_an_admin_can_delete_an_operator_and_erase_its_revisions(
 async fn create_park(app: &Application, author: &User, name: &str) -> laravel::Result<Uuid> {
     app.post("/parks")
         .acting_as(author)
-        .json(json!({"name": name, "country": "GB", "status": "operating"}))
+        .json(json!({"name": name, "country": "GB-ENG", "status": "operating"}))
         .await
         .assert_status(302);
     Ok(Revision::query()

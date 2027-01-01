@@ -9,8 +9,8 @@ import { addPark, fixtureSql } from './seed';
 const pageSize = 50;
 
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Browse' });
-const country = (scope: Locator) => scope.getByRole('button', { name: 'United Kingdom' });
-const parkList = (scope: Locator) => scope.getByRole('list', { name: 'Destinations in United Kingdom' });
+const country = (scope: Locator) => scope.getByRole('button', { name: 'England' });
+const parkList = (scope: Locator) => scope.getByRole('list', { name: 'Destinations in England' });
 const parkLinks = (page: Page) => parkList(tree(page)).getByRole('link');
 const highlighted = (page: Page) => tree(page).locator('[aria-current="page"]');
 const destinationsApi = (url: URL) => url.pathname === '/browse/destinations';
@@ -21,10 +21,10 @@ let irishPark: ParkResource;
 test.beforeAll(async () => {
     irishPark = await addPark({ name: 'Tree Park in Ireland', country: 'IE' });
     await Promise.all(
-        Array.from({ length: pageSize + 1 }, (_, n) => addPark({ name: `Tree Park ${n}`, country: 'GB' })),
+        Array.from({ length: pageSize + 1 }, (_, n) => addPark({ name: `Tree Park ${n}`, country: 'GB-ENG' })),
     );
     // Added after a full page of others, so it is never on the first page
-    beyond = await addPark({ name: 'Far Tree Park', country: 'GB' });
+    beyond = await addPark({ name: 'Far Tree Park', country: 'GB-ENG' });
 });
 
 for (const path of ['/', '/parks', '/no-such-page']) {
@@ -35,7 +35,7 @@ for (const path of ['/', '/parks', '/no-such-page']) {
         await page.goto(path);
         const countries = tree(page).getByRole('list', { name: 'Countries' });
         await expect(countries.getByText('Ireland', { exact: true })).toBeVisible();
-        await expect(countries.getByText('United Kingdom', { exact: true })).toBeVisible();
+        await expect(countries.getByText('England', { exact: true })).toBeVisible();
         await expect(parkLinks(page)).toHaveCount(0);
         await context.close();
     });
@@ -47,8 +47,8 @@ test('opens Countries by full name and lists only their Parks', async ({ page })
     await expect(
         tree(page)
             .getByRole('list', { name: 'Countries' })
-            .getByRole('button', { name: /^(Ireland|United Kingdom)$/ }),
-    ).toHaveText(['Ireland', 'United Kingdom']);
+            .getByRole('button', { name: /^(England|Ireland)$/ }),
+    ).toHaveText(['England', 'Ireland']);
     await expect(ireland).toHaveAttribute('aria-expanded', 'false');
     await ireland.click();
     const irishLinks = tree(page).getByRole('list', { name: 'Destinations in Ireland' }).getByRole('link');
@@ -227,7 +227,7 @@ test.describe('Rides in the browse tree', () => {
     let ride: string;
 
     test.beforeAll(async () => {
-        park = await addPark({ name: 'Park with Rides', country: 'GB' });
+        park = await addPark({ name: 'Park with Rides', country: 'GB-ENG' });
         ride = fixtureSql(
             `WITH created AS (
                 INSERT INTO rides (id, park_id, name, category, created_at, updated_at)
@@ -319,7 +319,7 @@ test.describe('Rides in the browse tree', () => {
     });
 
     test('does not offer expansion for a Park with no Rides', async ({ page }) => {
-        const empty = await addPark({ name: 'Park without Rides', country: 'GB' });
+        const empty = await addPark({ name: 'Park without Rides', country: 'GB-ENG' });
         await page.goto(`/parks/${empty.id}`);
         await expect(tree(page).getByRole('link', { name: empty.name })).toBeVisible();
         await expect(tree(page).getByRole('button', { name: `Rides at ${empty.name}` })).toHaveCount(0);
@@ -343,7 +343,7 @@ test.describe('Browse tree Shows', () => {
     let show: string;
 
     test.beforeAll(async () => {
-        park = await addPark({ name: 'Park with Shows', country: 'GB' });
+        park = await addPark({ name: 'Park with Shows', country: 'GB-ENG' });
         show = fixtureSql(
             `WITH created AS (
                 INSERT INTO shows (id, park_id, name, created_at, updated_at)

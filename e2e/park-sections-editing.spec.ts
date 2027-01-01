@@ -9,7 +9,7 @@ import { expect } from './browser-errors';
 // docs/agents/design.md, "Editing in place"
 
 async function newPark(park: Partial<SeedPark> = {}): Promise<Park> {
-    return addPark({ name: 'Sectioned Park', country: 'GB', ...park });
+    return addPark({ name: 'Sectioned Park', country: 'GB-ENG', ...park });
 }
 
 /** The Park as the public API has it now, saved and not only shown. */

@@ -23,7 +23,7 @@ let park: ParkResource;
 test.beforeAll(async () => {
     park = await addPark({
         name: 'Phone Park with a long name that has to wrap on a narrow screen',
-        country: 'GB',
+        country: 'GB-ENG',
         status_history: [{ status: 'operating', began: '1980' }],
         areas: [{ name: 'Adventureland' }],
     });
@@ -76,10 +76,7 @@ test('Browse closes when the screen widens past the tree breakpoint', async ({ p
 test('choosing a Park in Browse opens it and closes Browse', async ({ page }) => {
     await page.goto(`/parks/${park.id}`);
     await openBrowse(page);
-    const first = browseDialog(page)
-        .getByRole('list', { name: 'Destinations in United Kingdom' })
-        .getByRole('link')
-        .first();
+    const first = browseDialog(page).getByRole('list', { name: 'Destinations in England' }).getByRole('link').first();
     const name = (await first.textContent()) ?? '';
     await first.tap();
     await expect(browseDialog(page)).toBeHidden();

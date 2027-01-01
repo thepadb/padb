@@ -345,7 +345,7 @@ async fn removing_a_referenced_ride_model_or_manufacturer_names_the_blocking_rec
     let model = latest(RecordType::RideModel).await?;
     app.post("/parks")
         .acting_as(&author)
-        .json(json!({"name": "Park", "country": "GB"}))
+        .json(json!({"name": "Park", "country": "GB-ENG"}))
         .await
         .assert_status(302);
     let park = latest(RecordType::Park).await?;
@@ -400,7 +400,7 @@ async fn rejecting_a_ride_edit_restores_the_manufacturer_without_the_removed_mod
     let model = latest(RecordType::RideModel).await?;
     app.post("/parks")
         .acting_as(&author)
-        .json(json!({ "name": "Park", "country": "GB" }))
+        .json(json!({ "name": "Park", "country": "GB-ENG" }))
         .await
         .assert_status(302);
     let park = latest(RecordType::Park).await?;

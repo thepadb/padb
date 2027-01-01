@@ -9,7 +9,7 @@ describe('Manufacturer review', () => {
     const manufacturer: ManufacturerResource = {
         id: 'manufacturer-id',
         name: 'Foundry',
-        country: 'GB',
+        country: 'GB-ENG',
         name_history: [{ name: 'Foundry', first_used: '1980' }],
     };
 
@@ -18,7 +18,7 @@ describe('Manufacturer review', () => {
             record.fields(
                 {
                     name: { from: 'Foundry', to: 'Works' },
-                    country: { from: 'GB', to: null },
+                    country: { from: 'GB-ENG', to: null },
                     name_history: { added: [{ position: 1, name: 'Works', first_used: '2000-05' }] },
                 },
                 manufacturer,
@@ -27,8 +27,8 @@ describe('Manufacturer review', () => {
             { key: 'name', rows: [{ key: 'name', before: 'Foundry', proposed: 'Works' }], current: 'Foundry' },
             {
                 key: 'country',
-                rows: [{ key: 'country', before: 'United Kingdom', proposed: null }],
-                current: 'United Kingdom',
+                rows: [{ key: 'country', before: 'England', proposed: null }],
+                current: 'England',
             },
             {
                 key: 'name_history',
@@ -87,7 +87,7 @@ it('compares a Ride’s Relocation source by name in review', () => {
 const park: ParkResource = {
     id: 'park',
     name: 'Park',
-    country: 'GB',
+    country: 'GB-ENG',
     resort: null,
     name_history: [{ name: 'Park', first_used: '1994' }],
     status_history: [],
@@ -122,7 +122,7 @@ it('shows a proposed Resort Operator History entry alongside the current one', (
             {
                 id: 'resort',
                 name: 'Resort',
-                country: 'GB',
+                country: 'GB-ENG',
                 name_history: [],
                 status_history: [],
                 operator_history: [previous],
@@ -188,7 +188,7 @@ describe('reviewFields', () => {
         expect(field).toEqual({
             key: 'country',
             rows: [{ key: 'country', before: 'Ireland', proposed: 'France' }],
-            current: 'United Kingdom',
+            current: 'England',
         });
     });
 
@@ -226,7 +226,7 @@ describe('reviewFields', () => {
                         },
                     ],
                 },
-                country: { from: 'IE', to: 'GB' },
+                country: { from: 'IE', to: 'GB-ENG' },
                 name: { from: 'Old Park', to: 'Park' },
             },
             { ...park, status_history: [{ status: 'operating', began: '1994' }] },

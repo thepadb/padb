@@ -9,7 +9,7 @@ async fn database_refuses_whitespace_only_park_names(_app: Application) -> larav
     for blank in ["", "   ", "\t\n"] {
         let err = create!(Park {
             name: blank.to_owned(),
-            country: "GB".to_owned(),
+            country: "GB-ENG".to_owned(),
         })
         .await
         .expect_err("whitespace-only park name should be refused by the database");
@@ -27,7 +27,7 @@ async fn database_refuses_whitespace_only_park_name_history_names(
 ) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Hollowmere".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
 
@@ -52,7 +52,7 @@ async fn database_refuses_whitespace_only_park_name_history_names(
 async fn database_refuses_whitespace_only_area_names(_app: Application) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Hollowmere".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
 
