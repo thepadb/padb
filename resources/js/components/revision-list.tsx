@@ -10,7 +10,7 @@ import { quietNote, textLink, touchTarget } from '@/components/text';
 import { Button } from '@/components/ui/button';
 import { withdraw } from '@/generated/routes/review';
 import type { RevisionPage, RevisionResource } from '@/generated/types';
-import { recordReviews } from '@/lib/review';
+import { recordReviews, skippedFieldNames } from '@/lib/review';
 import { dayOf, savedOn } from '@/lib/revisions';
 import { useHydrated } from '@/lib/use-hydrated';
 import { usePages } from '@/lib/use-pages';
@@ -112,7 +112,7 @@ function OwnRevisionItem({ revision, hydrated }: { revision: RevisionResource; h
             {revision.superseded_fields.length > 0 && (
                 <p className={quietNote}>
                     Not applied, as it changed since:{' '}
-                    {revision.superseded_fields.map(field => record.fieldNames[field] ?? field).join(', ')}.
+                    {skippedFieldNames(revision.record.type, revision.superseded_fields)}.
                 </p>
             )}
             <p role="status">{withdrawn ? 'Withdrawn.' : ''}</p>

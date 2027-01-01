@@ -119,7 +119,14 @@ const rideFieldNames = {
 };
 const businessFieldNames = { ...rideFieldNames, owner: 'Owner' };
 
-type Row = { key: string; label?: string; before: string | null; proposed: string | null };
+type Row = {
+    key: string;
+    label?: string;
+    before: string | null;
+    proposed: string | null;
+    /** The entry's own current value, where entries are judged one by one */
+    current?: string | null;
+};
 type Field = { key: string; rows: Array<Row>; current: string | null };
 
 function historyRows<T>(history: History<T>, format: (entry: T) => string): Array<Row> {
@@ -259,18 +266,22 @@ function parkFields(payload: unknown, park: ParkResource | null): Array<Field> {
     if (changes.operator_history) fields.push(operatorHistoryField(changes.operator_history, park?.operator_history));
     if (changes.areas) {
         const { added = [], removed = [], changed = [] } = changes.areas;
+        const rows = [
+            ...removed.map(area => ({ key: area.id, label: 'Removed', before: area.name, proposed: null })),
+            ...changed.map(area => ({
+                key: area.id,
+                label: 'Changed',
+                before: area.name.from,
+                proposed: area.name.to,
+            })),
+            ...added.map(area => ({ key: area.id, label: 'Added', before: null, proposed: area.name })),
+        ];
         fields.push({
             key: 'areas',
-            rows: [
-                ...removed.map(area => ({ key: area.id, label: 'Removed', before: area.name, proposed: null })),
-                ...changed.map(area => ({
-                    key: area.id,
-                    label: 'Changed',
-                    before: area.name.from,
-                    proposed: area.name.to,
-                })),
-                ...added.map(area => ({ key: area.id, label: 'Added', before: null, proposed: area.name })),
-            ],
+            rows: rows.map(row => ({
+                ...row,
+                current: park?.areas.find(area => area.id === row.key)?.name ?? null,
+            })),
             current: park?.areas.map(area => area.name).join('; ') ?? null,
         });
     }
@@ -557,6 +568,16 @@ export const recordReviews: Record<RecordType, RecordReview> = {
         recordUrl: eventUrl,
     },
 };
+
+/** Names a Revision's skipped fields in words. Areas are skipped one by one, as `areas.<id>`. See ADR 0012. */
+export function skippedFieldNames(type: RecordType, fields: ReadonlyArray<string>): string {
+    const areas = fields.filter(field => field.startsWith('areas.')).length;
+    const names = fields
+        .filter(field => !field.startsWith('areas.'))
+        .map(field => recordReviews[type].fieldNames[field] ?? field);
+    if (areas > 0) names.push(areas === 1 ? '1 Area' : `${areas} Areas`);
+    return names.join(', ');
+}
 
 type Recent = { id: string; accepted_at: string | null };
 

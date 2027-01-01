@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ManufacturerResource, ParkResource, RideResource } from '@/generated/types';
-import { recordReviews, withRejected } from './review';
+import { recordReviews, skippedFieldNames, withRejected } from './review';
 
 const { fields: reviewFields, fieldNames: reviewFieldNames } = recordReviews.park;
 
@@ -206,6 +206,24 @@ describe('reviewFields', () => {
         expect(areas.rows[0]).toMatchObject({ label: 'Removed', before: 'Valley', proposed: null });
     });
 
+    it('gives each Area its own current value, as Areas are judged one by one', () => {
+        const [areas] = reviewFields(
+            {
+                areas: {
+                    removed: [{ id: 'gone', name: 'Pier' }],
+                    changed: [{ id: 'area', name: { from: 'Old Valley', to: 'New Valley' } }],
+                    added: [{ id: 'new', name: 'Woodland' }],
+                },
+            },
+            park,
+        );
+        expect(areas.rows.map(row => [row.key, row.current])).toEqual([
+            ['gone', null],
+            ['area', 'Valley'],
+            ['new', null],
+        ]);
+    });
+
     it('shows no current or before values for a creation', () => {
         const [field] = reviewFields({ name: { from: null, to: 'New Park' } }, null);
         expect(field.current).toBeNull();
@@ -285,4 +303,15 @@ it('names an Occurrence’s members in review', () => {
     const [field] = recordReviews.event.fields({ occurrences: { added: [added] } }, null);
 
     expect(field.rows[0].proposed).toBe('September 2025 to October 2025: Crypt, Pumpkin Patch');
+});
+
+describe('skippedFieldNames', () => {
+    it('counts the Areas skipped one by one', () => {
+        expect(skippedFieldNames('park', ['areas.a'])).toBe('1 Area');
+        expect(skippedFieldNames('park', ['country', 'areas.a', 'areas.b'])).toBe('Country, 2 Areas');
+    });
+
+    it('names the whole field for Revisions Accepted before Areas were judged one by one', () => {
+        expect(skippedFieldNames('park', ['areas', 'name_history'])).toBe('Areas, Name History');
+    });
 });
