@@ -1,5 +1,5 @@
 use app::models::{
-    Area, CURRENT_TERMS_VERSION, MeetAndGreet, Park, RecordType, Restaurant, Revision,
+    Area, CURRENT_TERMS_VERSION, Change, MeetAndGreet, Park, RecordType, Restaurant, Revision,
     RevisionState, Ride, Role, Shop, Show, User, WalkThrough,
 };
 use laravel::db;
@@ -843,6 +843,8 @@ async fn each_kind_blocks_removing_its_area_or_park(app: Application) -> laravel
 
         // Removing the Area tagged by a Show is refused, naming both Area and Show, and writes nothing.
         let park = Park::find(park_id).await?.unwrap();
+        let revisions = Revision::query().count().await?;
+        let changes = Change::query().count().await?;
         let area_resp = app
             .post(format!("/parks/{park_id}/areas"))
             .acting_as(&mod_user)
@@ -863,6 +865,18 @@ async fn each_kind_blocks_removing_its_area_or_park(app: Application) -> laravel
         let still_theatre = Area::find(theatre.id).await?;
         assert!(still_theatre.is_some());
         assert_eq!(Area::find(plazas.id).await?.unwrap().name, "Plazas");
+        assert_eq!(
+            Revision::query().count().await?,
+            revisions,
+            "the refused save added a Revision ({})",
+            kind.label
+        );
+        assert_eq!(
+            Change::query().count().await?,
+            changes,
+            "the refused save added a Change Feed entry ({})",
+            kind.label
+        );
 
         // The database itself refuses deleting the areas row (no cascade).
         let theatre_id = theatre.id;
