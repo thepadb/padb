@@ -3,7 +3,8 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use app::models::{Park, Revision, RevisionState, Role, User};
+use app::models::{Change, Park, Revision, RevisionState, Role, User};
+use laravel::db::Json;
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::str::{Uuid, uuid7};
@@ -1178,34 +1179,135 @@ async fn an_accepted_change_that_was_changed_again_is_kept_on_rejection(
     Ok(())
 }
 
+async fn change_areas(
+    app: &Application,
+    author: &User,
+    park: Uuid,
+    version: &str,
+    areas: Value,
+) -> laravel::Result<Revision> {
+    app.post(format!("/parks/{park}/areas"))
+        .acting_as(author)
+        .json(json!({ "version": version, "areas": areas }))
+        .await
+        .assert_redirect_to(format!("/parks/{park}"));
+    latest(author).await
+}
+
+async fn decide(app: &Application, actor: &User, revision: &Revision, action: &str) {
+    app.post(format!("/revisions/{}/{action}", revision.id))
+        .acting_as(actor)
+        .await
+        .assert_redirect_to(if revision.state == RevisionState::Accepted {
+            "/review?tab=recent"
+        } else {
+            "/review"
+        });
+}
+
+/// The Park's Areas on the public API, by name.
+async fn areas_of(app: &Application, park: Uuid) -> Vec<(String, String)> {
+    let park = app.get(format!("/api/v1/parks/{park}")).await.json();
+    park["areas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|area| {
+            (
+                area["name"].as_str().unwrap().to_owned(),
+                area["id"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+async fn area_names(app: &Application, park: Uuid) -> Vec<String> {
+    areas_of(app, park)
+        .await
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
 #[laravel::test]
-async fn the_queue_shows_area_changes_and_skips_the_whole_list(
+async fn two_pending_revisions_adding_different_areas_both_apply(
+    app: Application,
+) -> laravel::Result<()> {
+    let first_author = contributor("First", Role::Contributor).await?;
+    let second_author = contributor("Second", Role::Contributor).await?;
+    let editor = passed("Editor", Role::Contributor).await?;
+    let reviewer = passed("Reviewer", Role::Moderator).await?;
+    let park = create_park(&app, &editor, "Park").await?.record_id;
+    let valley = json!([{ "name": "Forbidden Valley" }]);
+    let forest = json!([{ "name": "Dark Forest" }]);
+    let first = change_areas(&app, &first_author, park, "0", valley).await?;
+    let second = change_areas(&app, &second_author, park, "0", forest).await?;
+
+    decide(&app, &reviewer, &first, "accept").await;
+    app.get("/review")
+        .acting_as(&reviewer)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("revisions.0.id", second.id.to_string())
+        .equals("revisions.0.current.areas.0.name", "Forbidden Valley")
+        .has_count("revisions.0.skipped_now", 0);
+    decide(&app, &reviewer, &second, "accept").await;
+
+    assert_eq!(
+        area_names(&app, park).await,
+        ["Dark Forest", "Forbidden Valley"]
+    );
+    let second = Revision::find(second.id).await?.unwrap();
+    assert!(second.superseded_fields.0.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn accepting_skips_only_the_areas_a_later_revision_changed(
     app: Application,
 ) -> laravel::Result<()> {
     let author = contributor("Author", Role::Contributor).await?;
     let editor = passed("Editor", Role::Contributor).await?;
     let reviewer = passed("Reviewer", Role::Moderator).await?;
     let park = create_park(&app, &editor, "Park").await?.record_id;
-    let path = format!("/parks/{park}");
-    app.post(format!("{path}/areas"))
-        .acting_as(&editor)
-        .json(json!({"version":"0", "areas":[{"name":"Pier"},{"name":"Woodland"}]}))
+    let areas = json!([{ "name": "Castle" }, { "name": "Pier" }, { "name": "Woodland" }]);
+    change_areas(&app, &editor, park, "0", areas).await?;
+    let ids: Vec<_> = areas_of(&app, park)
         .await
-        .assert_redirect_to(&path);
-    let read = app.get(format!("/api/v1/parks/{park}")).await.json();
-    let pier = &read["areas"][0]["id"];
-    let wood = &read["areas"][1]["id"];
-    app.post(format!("{path}/areas"))
-        .acting_as(&author)
-        .json(json!({"version":"1", "areas":[{"id":pier,"name":"New Pier"},{"id":wood,"name":"Woodland"}]}))
-        .await
-        .assert_redirect_to(&path);
-    let pending = latest(&author).await?;
-    app.post(format!("{path}/areas"))
-        .acting_as(&editor)
-        .json(json!({"version":"1", "areas":[{"id":pier,"name":"Pier"},{"id":wood,"name":"New Woodland"}]}))
-        .await
-        .assert_redirect_to(&path);
+        .into_iter()
+        .map(|(_, id)| id)
+        .collect();
+    let [castle, pier, wood] = ids.as_slice() else {
+        panic!("expected three Areas")
+    };
+    // Removes the Castle, renames the other two and adds one
+    let pending = change_areas(
+        &app,
+        &author,
+        park,
+        "1",
+        json!([
+            { "id": pier, "name": "New Pier" },
+            { "id": wood, "name": "Old Woodland" },
+            { "name": "Dark Forest" }
+        ]),
+    )
+    .await?;
+    change_areas(
+        &app,
+        &editor,
+        park,
+        "1",
+        json!([
+            { "id": castle, "name": "Fort" },
+            { "id": pier, "name": "Harbour" },
+            { "id": wood, "name": "Woodland" }
+        ]),
+    )
+    .await?;
+
+    let skipped = [format!("areas.{castle}"), format!("areas.{pier}")];
     app.get("/review")
         .acting_as(&reviewer)
         .await
@@ -1214,17 +1316,230 @@ async fn the_queue_shows_area_changes_and_skips_the_whole_list(
         .equals("revisions.0.changes.areas.changed.0.id", pier)
         .equals("revisions.0.changes.areas.changed.0.name.from", "Pier")
         .equals("revisions.0.changes.areas.changed.0.name.to", "New Pier")
-        .equals("revisions.0.current.areas.0.name", "New Woodland")
-        .equals("revisions.0.skipped_now.0", "areas");
-    app.post(format!("/revisions/{}/accept", pending.id))
-        .acting_as(&reviewer)
-        .await
-        .assert_redirect_to("/review");
-    app.get(format!("/api/v1/parks/{park}"))
+        .equals("revisions.0.current.areas.0.name", "Fort")
+        .equals("revisions.0.skipped_now", json!(skipped));
+    decide(&app, &reviewer, &pending, "accept").await;
+    assert_eq!(
+        area_names(&app, park).await,
+        ["Dark Forest", "Fort", "Harbour", "Old Woodland"]
+    );
+    app.get("/settings")
+        .acting_as(&author)
         .await
         .assert_ok()
-        .assert_json_path("areas.0.name", "New Woodland")
-        .assert_json_path("areas.1.name", "Pier");
+        .assert_inertia()
+        .equals("revisions.revisions.0.superseded_fields", json!(skipped));
+
+    // Rejecting it undoes only the Areas it changed
+    let accepted = Revision::find(pending.id).await?.unwrap();
+    decide(&app, &reviewer, &accepted, "reject").await;
+    assert_eq!(
+        area_names(&app, park).await,
+        ["Fort", "Harbour", "Woodland"]
+    );
+    let rejected = Revision::find(pending.id).await?.unwrap();
+    assert!(rejected.kept_fields.0.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_area_renamed_and_renamed_back_counts_as_changed_since(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("Author", Role::Contributor).await?;
+    let editor = passed("Editor", Role::Contributor).await?;
+    let reviewer = passed("Reviewer", Role::Moderator).await?;
+    let park = create_park(&app, &editor, "Park").await?.record_id;
+    change_areas(&app, &editor, park, "0", json!([{ "name": "Pier" }])).await?;
+    let pier = areas_of(&app, park).await.remove(0).1;
+    let renamed = |name: &str| json!([{ "id": pier, "name": name }]);
+    let pending = change_areas(&app, &author, park, "1", renamed("New Pier")).await?;
+    change_areas(&app, &editor, park, "1", renamed("Harbour")).await?;
+    change_areas(&app, &editor, park, "2", renamed("Pier")).await?;
+    app.assert_database_count("changes", 4).await;
+
+    decide(&app, &reviewer, &pending, "accept").await;
+
+    assert_eq!(area_names(&app, park).await, ["Pier"]);
+    let pending = Revision::find(pending.id).await?.unwrap();
+    assert_eq!(pending.superseded_fields.0, [format!("areas.{pier}")]);
+    // Every Area was skipped, so the Park didn't change
+    app.assert_database_count("changes", 4).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejecting_an_added_area_removes_it_though_another_was_added_later(
+    app: Application,
+) -> laravel::Result<()> {
+    let editor = passed("Editor", Role::Contributor).await?;
+    let reviewer = passed("Reviewer", Role::Moderator).await?;
+    let park = create_park(&app, &editor, "Park").await?.record_id;
+    let added = change_areas(&app, &editor, park, "0", json!([{ "name": "Spam" }])).await?;
+    let spam = areas_of(&app, park).await.remove(0).1;
+    let both = json!([{ "id": spam, "name": "Spam" }, { "name": "Woodland" }]);
+    change_areas(&app, &editor, park, "1", both).await?;
+
+    app.get("/review?tab=recent")
+        .acting_as(&reviewer)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("revisions.1.id", added.id.to_string())
+        .has_count("revisions.1.skipped_now", 0);
+    decide(&app, &reviewer, &added, "reject").await;
+
+    assert_eq!(area_names(&app, park).await, ["Woodland"]);
+    let added = Revision::find(added.id).await?.unwrap();
+    assert!(added.kept_fields.0.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejecting_keeps_only_the_areas_a_later_revision_changed(
+    app: Application,
+) -> laravel::Result<()> {
+    let editor = passed("Editor", Role::Contributor).await?;
+    let reviewer = passed("Reviewer", Role::Moderator).await?;
+    let park = create_park(&app, &editor, "Park").await?.record_id;
+    let areas = json!([{ "name": "Pier" }, { "name": "Woodland" }]);
+    let added = change_areas(&app, &editor, park, "0", areas).await?;
+    let areas = areas_of(&app, park).await;
+    let (pier, wood) = (&areas[0].1, &areas[1].1);
+    let renamed = json!([{ "id": pier, "name": "Harbour" }, { "id": wood, "name": "Woodland" }]);
+    change_areas(&app, &editor, park, "1", renamed).await?;
+
+    let kept = json!([format!("areas.{pier}")]);
+    app.get("/review?tab=recent")
+        .acting_as(&reviewer)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("revisions.1.id", added.id.to_string())
+        .equals("revisions.1.skipped_now", &kept);
+    decide(&app, &reviewer, &added, "reject").await;
+
+    assert_eq!(area_names(&app, park).await, ["Harbour"]);
+    app.get("/review?tab=rejected")
+        .acting_as(&reviewer)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("revisions.0.kept_fields", &kept);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_skipped_area_does_not_count_as_changed_by_the_revision_that_skipped_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("Author", Role::Contributor).await?;
+    let editor = passed("Editor", Role::Contributor).await?;
+    let reviewer = passed("Reviewer", Role::Moderator).await?;
+    // Revisions Accepted before Areas were judged one by one name the whole field
+    for whole_field in [false, true] {
+        let park = create_park(&app, &editor, "Park").await?.record_id;
+        change_areas(&app, &editor, park, "0", json!([{ "name": "Pier" }])).await?;
+        let pier = areas_of(&app, park).await.remove(0).1;
+        let renamed = |name: &str| json!([{ "id": pier, "name": name }]);
+        let skipped = change_areas(&app, &author, park, "1", renamed("New Pier")).await?;
+        let harbour = change_areas(&app, &editor, park, "1", renamed("Harbour")).await?;
+        decide(&app, &reviewer, &skipped, "accept").await;
+        if whole_field {
+            Revision::query()
+                .filter(Revision::id.eq(skipped.id))
+                .update()
+                .superseded_fields(Json(vec!["areas".to_owned()]))
+                .await?;
+        }
+
+        decide(&app, &reviewer, &harbour, "reject").await;
+        assert_eq!(area_names(&app, park).await, ["Pier"]);
+
+        let skipped = Revision::find(skipped.id).await?.unwrap();
+        decide(&app, &reviewer, &skipped, "reject").await;
+        assert_eq!(area_names(&app, park).await, ["Pier"]);
+        let skipped = Revision::find(skipped.id).await?.unwrap();
+        assert!(skipped.kept_fields.0.is_empty());
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn accepting_the_removal_of_an_area_tagged_since_is_refused_whole(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("Author", Role::Contributor).await?;
+    let editor = passed("Editor", Role::Contributor).await?;
+    let reviewer = passed("Reviewer", Role::Moderator).await?;
+    let park = create_park(&app, &editor, "Park").await?.record_id;
+    change_areas(&app, &editor, park, "0", json!([{ "name": "Pier" }])).await?;
+    let pier = areas_of(&app, park).await.remove(0).1;
+    let replaced = json!([{ "name": "Dark Forest" }]);
+    let pending = change_areas(&app, &author, park, "1", replaced).await?;
+    app.post("/rides")
+        .acting_as(&editor)
+        .json(json!({
+            "park": park.to_string(), "area": pier, "name": "Wave Swinger", "category": "coaster"
+        }))
+        .await
+        .assert_status(302);
+
+    app.post(format!("/revisions/{}/accept", pending.id))
+        .acting_as(&reviewer)
+        .json(json!({}))
+        .await
+        .assert_unprocessable()
+        .assert_json_path(
+            "errors.areas.0",
+            "Move or remove these records before removing their Area: Pier (Wave Swinger).",
+        );
+
+    assert_eq!(area_names(&app, park).await, ["Pier"]);
+    let pending = Revision::find(pending.id).await?.unwrap();
+    assert_eq!(pending.state, RevisionState::Pending);
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejecting_the_addition_of_an_area_tagged_since_is_refused_whole(
+    app: Application,
+) -> laravel::Result<()> {
+    let editor = passed("Editor", Role::Contributor).await?;
+    let reviewer = passed("Reviewer", Role::Moderator).await?;
+    let park = create_park(&app, &editor, "Park").await?.record_id;
+    let areas = json!([{ "name": "Pier" }, { "name": "Woodland" }]);
+    let added = change_areas(&app, &editor, park, "0", areas).await?;
+    let before = areas_of(&app, park).await;
+    app.post("/rides")
+        .acting_as(&editor)
+        .json(json!({
+            "park": park.to_string(), "area": before[0].1, "name": "Wave Swinger", "category": "coaster"
+        }))
+        .await
+        .assert_status(302);
+    let version = Park::find(park).await?.unwrap().version;
+    let revisions = Revision::query().count().await?;
+    let changes = Change::query().count().await?;
+
+    app.post(format!("/revisions/{}/reject", added.id))
+        .acting_as(&reviewer)
+        .json(json!({}))
+        .await
+        .assert_unprocessable()
+        .assert_json_path(
+            "errors.areas.0",
+            "Move or remove these records before removing their Area: Pier (Wave Swinger).",
+        );
+
+    assert_eq!(areas_of(&app, park).await, before);
+    assert_eq!(Park::find(park).await?.unwrap().version, version);
+    assert_eq!(Revision::query().count().await?, revisions);
+    assert_eq!(Change::query().count().await?, changes);
+    let added = Revision::find(added.id).await?.unwrap();
+    assert_eq!(added.state, RevisionState::Accepted);
+    assert!(added.rejected_at.is_none());
+    assert!(added.kept_fields.0.is_empty());
     Ok(())
 }
 

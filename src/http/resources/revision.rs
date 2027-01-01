@@ -28,6 +28,8 @@ pub struct RevisionResource {
     state: RevisionState,
     withdrawn: bool,
     rejected_reason: Option<String>,
+    /// Fields not applied, as a later Revision had already changed them. Each of a Park's Areas is a field of its own,
+    /// `areas.<id>`; Revisions Accepted before they were judged one by one name them all as `areas`.
     superseded_fields: Vec<String>,
     erased_at: Option<String>,
     erased_by: Option<String>,

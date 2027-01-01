@@ -803,6 +803,10 @@ export type RevisionResource = {
   state: RevisionState
   withdrawn: boolean
   rejected_reason: string | null
+  /**
+   * Fields not applied, as a later Revision had already changed them. Each of a Park's Areas is a field of its own,
+   * `areas.<id>`; Revisions Accepted before they were judged one by one name them all as `areas`.
+   */
   superseded_fields: string[]
   erased_at: string | null
   erased_by: string | null

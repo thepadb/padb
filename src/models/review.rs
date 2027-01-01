@@ -200,6 +200,8 @@ pub async fn delete_record(
     }).await
 }
 
+/// The fields later Revisions have changed, by the ID of the Revision asked about. Each Area is a field of its own,
+/// `areas.<id>`.
 pub async fn fields_changed_since(ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<String>>> {
     #[derive(db::FromRow)]
     struct Changed {
@@ -213,14 +215,18 @@ pub async fn fields_changed_since(ids: Vec<Uuid>) -> laravel::Result<HashMap<Uui
     let ids = Json(ids);
     // See ADR 0012 and ADR 0024.
     let fields: Vec<Changed> = db::query!("SELECT DISTINCT made.id, field
-                FROM revisions made, revisions later, jsonb_object_keys(later.changes) AS field
+                FROM revisions made, revisions later, LATERAL (
+                    SELECT jsonb_object_keys(later.changes)
+                    UNION ALL
+                    SELECT 'areas.' || (area ->> 'id') FROM jsonb_path_query(later.changes, '$.areas.*[*]') AS area
+                ) AS changed (field)
                 WHERE made.id IN (SELECT value::uuid FROM jsonb_array_elements_text({ids}::jsonb))
                     AND later.record_type = made.record_type AND later.record_id = made.record_id
                     AND later.id <> made.id AND later.accepted_at IS NOT NULL
-                    AND NOT jsonb_exists(later.superseded_fields, field)
+                    AND NOT jsonb_exists_any(later.superseded_fields, ARRAY[field, split_part(field, '.', 1)])
                     AND ((later.accepted_by IS NULL AND later.id > made.id)
                         OR (later.accepted_by IS NOT NULL AND later.accepted_at >= made.created_at)
-                        OR (later.rejected_at >= made.created_at AND NOT jsonb_exists(later.kept_fields, field)))")
+                        OR (later.rejected_at >= made.created_at AND NOT jsonb_exists_any(later.kept_fields, ARRAY[field, split_part(field, '.', 1)])))")
         .select_as().await?;
     for row in fields {
         changed.entry(row.id).or_default().push(row.field);
