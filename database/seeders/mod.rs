@@ -1,7 +1,9 @@
+mod official_parks;
 mod parks;
 
 use laravel::db::seeder;
 
+pub use official_parks::official_parks;
 pub use parks::parks;
 
 /// Seed the application's database with demo Parks.

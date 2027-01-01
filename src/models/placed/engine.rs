@@ -234,29 +234,53 @@ pub(crate) async fn save<K: Kind>(
     contributor_id: i64,
     save: Save<K::New, K::Change>,
 ) -> laravel::Result<SaveResult<K, K::Refusal>> {
+    save_revision(
+        target.map(|(id, version)| (id, Some(version))),
+        Some(contributor_id),
+        save,
+    )
+    .await
+}
+
+pub(crate) async fn save_as_system<K: Kind>(
+    target: Option<Uuid>,
+    save: Save<K::New, K::Change>,
+) -> laravel::Result<SaveResult<K, K::Refusal>> {
+    save_revision(target.map(|id| (id, None)), None, save).await
+}
+
+async fn save_revision<K: Kind>(
+    target: Option<(Uuid, Option<i64>)>,
+    contributor_id: Option<i64>,
+    save: Save<K::New, K::Change>,
+) -> laravel::Result<SaveResult<K, K::Refusal>> {
     db::transaction(async move |_| {
-        let author = User::query()
-            .filter(User::id.eq(contributor_id))
-            .filter(User::email.is_not_null() & User::terms_accepted_at.is_not_null())
-            .shared_lock()
-            .first()
-            .await?;
-        let Some(author) = author.filter(User::has_completed_onboarding) else {
-            return Ok(SaveResult::NotOnboarded);
+        let pending = if let Some(contributor_id) = contributor_id {
+            let author = User::query()
+                .filter(User::id.eq(contributor_id))
+                .filter(User::email.is_not_null() & User::terms_accepted_at.is_not_null())
+                .shared_lock()
+                .first()
+                .await?;
+            let Some(author) = author.filter(User::has_completed_onboarding) else {
+                return Ok(SaveResult::NotOnboarded);
+            };
+            // See ADR 0013.
+            if author.banned_at.is_some() {
+                return Ok(SaveResult::Banned);
+            }
+            if author.needs_terms() {
+                return Ok(SaveResult::TermsOutdated);
+            }
+            author.review_passed_at.is_none()
+        } else {
+            false
         };
-        // See ADR 0013.
-        if author.banned_at.is_some() {
-            return Ok(SaveResult::Banned);
-        }
-        if author.needs_terms() {
-            return Ok(SaveResult::TermsOutdated);
-        }
-        let pending = author.review_passed_at.is_none();
         let record = if let Some((id, version)) = target {
             let Some(record) = K::lock_row(id).await? else {
                 return Ok(SaveResult::NotFound);
             };
-            if record.version() != version {
+            if version.is_some_and(|version| record.version() != version) {
                 return Ok(SaveResult::Stale);
             }
             Some(record)
@@ -342,6 +366,10 @@ pub(crate) async fn save<K: Kind>(
             return Ok(SaveResult::Unchanged);
         }
         let (names, statuses) = changes.placed().histories_to_write(placement);
+        let contributor_id = match contributor_id {
+            Some(id) => id,
+            None => User::system().await?.id,
+        };
         create!(Revision {
             id: laravel::str::uuid7(),
             record_type: K::RECORD_TYPE,

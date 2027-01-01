@@ -1,0 +1,2229 @@
+[
+    {
+        "name": "Adventure Island",
+        "country": "GB-ENG",
+        "sources": ["https://adventureisland.co.uk/rides-and-attractions/"],
+        "terms": ["https://www.adventureisland.co.uk/website-tcs/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Tornado",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Time Machine",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Devil's Dance",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "The Screature",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 130
+            },
+            {
+                "name": "City Wheel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Axis",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Archelon",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Rage",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Skydrop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Ramba Zamba",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Tidal Wave Blue",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Tidal Wave Green",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Pharaoh's Fury",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Green Scream",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Mighty Mini Mega",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Barnstormer",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Sea Dragon",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Smiles per Galleon",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Cow Jump",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Drop 'n' Smile",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Fireball",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Big Wheel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Kiddi-Koasta",
+                "kind": "ride",
+                "category": "coaster"
+            },
+            {
+                "name": "Flying Jumbos",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Dune Buggies",
+                "kind": "ride",
+                "category": "flat"
+            }
+        ]
+    },
+    {
+        "name": "Alton Towers",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.altontowers.com/explore/theme-park/rides-attractions/",
+            "https://www.altontowers.com/plan-your-visit/resort-information/height-restrictions/",
+            "https://www.altontowers.com/explore/cbeebies-land/rides-attractions/",
+            "https://www.altontowers.com/explore/theme-park/shows/"
+        ],
+        "terms": ["https://www.altontowers.com/terms-and-conditions/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Rita",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140,
+                "max_height_cm": 195
+            },
+            {
+                "name": "Galactica",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140
+            },
+            {
+                "name": "The Smiler",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140
+            },
+            {
+                "name": "Oblivion",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140
+            },
+            {
+                "name": "Nemesis Reborn",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140
+            },
+            {
+                "name": "TH13TEEN",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 120,
+                "max_height_cm": 196
+            },
+            {
+                "name": "Wicker Man",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Octonauts Rollercoaster Adventure",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Bluey the Ride: Here Come the Grannies!",
+                "kind": "ride",
+                "category": "coaster"
+            },
+            {
+                "name": "The Curse at Alton Manor",
+                "kind": "ride",
+                "category": "dark",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Congo River Rapids",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 110
+            },
+            {
+                "name": "In the Night Garden Magical Boat Ride",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Peter Rabbit Hippity Hop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Go Jetters Vroomster Zoom Ride",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Bluey Live",
+                "kind": "show"
+            },
+            {
+                "name": "The Furchester Hotel Live",
+                "kind": "show"
+            },
+            {
+                "name": "Teletubbies Big Band Show",
+                "kind": "show"
+            },
+            {
+                "name": "Bing Live",
+                "kind": "show"
+            },
+            {
+                "name": "Hey Duggee Live",
+                "kind": "show"
+            },
+            {
+                "name": "Andy's Adventures Dinosaur Dig",
+                "kind": "show"
+            }
+        ]
+    },
+    {
+        "name": "Blackpool Pleasure Beach",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.blackpoolpleasurebeach.com/rides/",
+            "https://www.blackpoolpleasurebeach.com/height-restrictions/",
+            "https://www.blackpoolpleasurebeach.com/families/",
+            "https://www.blackpoolpleasurebeach.com/aviktas/",
+            "https://www.blackpoolpleasurebeach.com/launch-pad/"
+        ],
+        "terms": [
+            "https://www.blackpoolpleasurebeach.com/privacy-policy/",
+            "https://www.blackpoolpleasurebeach.com/copyright/"
+        ],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Avalanche",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 112
+            },
+            {
+                "name": "Big Dipper",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 117
+            },
+            {
+                "name": "Big One",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 132
+            },
+            {
+                "name": "Blue Flyer",
+                "kind": "ride",
+                "category": "coaster"
+            },
+            {
+                "name": "Grand National",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140
+            },
+            {
+                "name": "ICON",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Infusion",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 132,
+                "max_height_cm": 200
+            },
+            {
+                "name": "Nickelodeon Streak",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 117
+            },
+            {
+                "name": "Revolution",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 127
+            },
+            {
+                "name": "Steeplechase",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 127
+            },
+            {
+                "name": "Alice in Wonderland",
+                "kind": "ride",
+                "category": "dark"
+            },
+            {
+                "name": "Ghost Train",
+                "kind": "ride",
+                "category": "dark"
+            },
+            {
+                "name": "Wallace & Gromit's Thrill-O-Matic",
+                "kind": "ride",
+                "category": "dark",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Dora's World Voyage",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Rugrats Lost River",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "SpongeBob's Splash Bash",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 95
+            },
+            {
+                "name": "Valhalla",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Aviktas",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 130,
+                "max_height_cm": 200
+            },
+            {
+                "name": "Backyardigans Pirate Treasure",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Bikini Bottom Bus Tour",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Derby Racer",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Diego's Rainforest Rescue",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Fairy World Taxi Spin",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Krusty Krab Order Up",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 92
+            },
+            {
+                "name": "Launch Pad",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 132
+            },
+            {
+                "name": "Wonder Pets Big Circus Bounce",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Pleasure Beach Express",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Spectacular Dancing Water Show",
+                "kind": "show"
+            },
+            {
+                "name": "Chinese Puzzle Maze",
+                "kind": "walk_through"
+            }
+        ]
+    },
+    {
+        "name": "Chessington World of Adventures",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/chases-mountain-mission/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/dragons-fury/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/mandrill-mayhem/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/rattlesnake/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/vampire/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/tomb-blaster/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/river-rafts/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/the-gruffalo-river-ride-adventure/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/tiger-rock/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/adventure-tree-carousel/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/blue-barnacle/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/croc-drop/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/elmers-flying-jumbos/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/griffins-galleon/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/sea-dragons/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/seastorm/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/trawler-trouble/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/treetop-hoppers/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/zumas-hovercraft-adventure/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/amazu/",
+            "https://www.chessington.com/explore/theme-park-zoo/rides-attractions/room-on-the-broom-a-magical-journey/"
+        ],
+        "terms": ["https://www.chessington.com/legal/terms-conditions/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Chase's Mountain Mission",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Dragon's Fury",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 120,
+                "max_height_cm": 195
+            },
+            {
+                "name": "Mandrill Mayhem",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 120,
+                "max_height_cm": 195
+            },
+            {
+                "name": "Rattlesnake",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140,
+                "max_height_cm": 196
+            },
+            {
+                "name": "Vampire",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Tomb Blaster",
+                "kind": "ride",
+                "category": "dark"
+            },
+            {
+                "name": "River Rafts",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "The Gruffalo River Ride Adventure",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Tiger Rock",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Adventure Tree Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Blue Barnacle",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Croc Drop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Elmer's Flying Jumbos",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Griffin's Galleon",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Sea Dragons",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Seastorm",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Trawler Trouble",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Treetop Hoppers",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Zuma's Hovercraft Adventure",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90,
+                "max_height_cm": 195
+            },
+            {
+                "name": "AMAZU Treetop Adventure",
+                "kind": "walk_through"
+            },
+            {
+                "name": "Room on the Broom - A Magical Journey",
+                "kind": "walk_through"
+            }
+        ]
+    },
+    {
+        "name": "Crealy Theme Park & Resort",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.crealy.co.uk/theme-park/rides-attractions/",
+            "https://www.crealy.co.uk/info-support/accessibility/ride-accessibility-guides/"
+        ],
+        "terms": ["https://www.crealy.co.uk/terms-and-conditions/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Dolphin Drop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Neptune's Sea Cups",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Victorian Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Sooty Show",
+                "kind": "show"
+            },
+            {
+                "name": "Sooty Meet & Greet",
+                "kind": "meet_and_greet"
+            }
+        ]
+    },
+    {
+        "name": "Drayton Manor Resort",
+        "country": "GB-ENG",
+        "sources": ["https://www.draytonmanor.co.uk/explore/rides"],
+        "terms": ["https://www.draytonmanor.co.uk/terms-conditions"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Troublesome Trucks Runaway Coaster",
+                "kind": "ride",
+                "category": "coaster"
+            },
+            {
+                "name": "River Rapids",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Lady's Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Cranky's Drop Tower",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Wave Swinger",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Dodgems Ahoy",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "The Bounty Pirate Ship",
+                "kind": "ride",
+                "category": "flat"
+            }
+        ]
+    },
+    {
+        "name": "Fantasy Island",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.fantasyislandresort.co.uk/rides-attractions/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/jellikins/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/millennium/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/odyssey/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/log-flume/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/wild-river-rapids/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/bizzy-dizzy-beez/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/bouncing-bugs/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/carousel/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/chair-o-planes/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/dodgems/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/elephants/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/firebowl/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/glowworm/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/mantis/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/sea-storm/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/techno-jump/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/volcano/",
+            "https://www.fantasyislandresort.co.uk/rides-and-attractions/mystical-mountain/"
+        ],
+        "terms": [
+            "https://www.fantasyislandresort.co.uk/wp-content/uploads/2019/09/FILegal.pdf",
+            "https://www.fantasyislandresort.co.uk/park-info/privacy/"
+        ],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Jellikins",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100,
+                "max_height_cm": 160
+            },
+            {
+                "name": "Millennium",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Odyssey",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Log Flume",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Wild River Rapids",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Bizzy Dizzy Beez",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Bouncing Bugs",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Chair-o-Planes",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Dodgems",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Elephants",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 80
+            },
+            {
+                "name": "Firebowl",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 80
+            },
+            {
+                "name": "Glowworm",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Mantis",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Sea Storm",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Techno Jump",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Volcano",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 140
+            },
+            {
+                "name": "Mystical Mountain",
+                "kind": "show"
+            }
+        ]
+    },
+    {
+        "name": "Flamingo Land",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.flamingoland.co.uk/plan-your-visit/ride-restrictions/",
+            "https://www.flamingoland.co.uk/theme-park/thrill-rides/",
+            "https://www.flamingoland.co.uk/theme-park/family-rides/",
+            "https://www.flamingoland.co.uk/theme-park/kids-rides/",
+            "https://www.flamingoland.co.uk/theme-park/thrill-rides/hero/",
+            "https://www.flamingoland.co.uk/theme-park/kids-rides/runaway-train/",
+            "https://www.flamingoland.co.uk/theme-park/family-rides/mischief-mansion/",
+            "https://www.flamingoland.co.uk/theme-park/family-rides/splash-battle/",
+            "https://www.flamingoland.co.uk/theme-park/family-rides/balloon-race/",
+            "https://www.flamingoland.co.uk/theme-park/thrill-rides/cliff-hanger/",
+            "https://www.flamingoland.co.uk/theme-park/family-rides/cyclosoar/",
+            "https://www.flamingoland.co.uk/theme-park/kids-rides/helitoys/",
+            "https://www.flamingoland.co.uk/theme-park/thrill-rides/pterodactyl/",
+            "https://www.flamingoland.co.uk/theme-park/family-rides/voodoo/",
+            "https://www.flamingoland.co.uk/theme-park/kids-rides/rocking-tug/",
+            "https://www.flamingoland.co.uk/theme-park/getting-around/people-moover/",
+            "https://www.flamingoland.co.uk/theme-park/getting-around/zoo-monorail/"
+        ],
+        "terms": [
+            "https://www.flamingoland.co.uk/website-terms/",
+            "https://www.flamingoland.co.uk/terms-and-conditions/"
+        ],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Hero",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 127
+            },
+            {
+                "name": "Kumali",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Mumbo Jumbo",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 122
+            },
+            {
+                "name": "Runaway Train",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 104
+            },
+            {
+                "name": "Sik",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140,
+                "max_height_cm": 195
+            },
+            {
+                "name": "Twistosaurus",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 105
+            },
+            {
+                "name": "Velocity",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140,
+                "max_height_cm": 198
+            },
+            {
+                "name": "Zooom",
+                "kind": "ride",
+                "category": "coaster"
+            },
+            {
+                "name": "Mischief Mansion",
+                "kind": "ride",
+                "category": "dark"
+            },
+            {
+                "name": "Splash Battle",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 91
+            },
+            {
+                "name": "Balloon Race",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Cliff Hanger",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 132
+            },
+            {
+                "name": "Cyclosoar",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 91
+            },
+            {
+                "name": "Frog Hopper",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Gallopers",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Helitoys",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Jungle Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Navigator",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 122
+            },
+            {
+                "name": "Pterodactyl",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 122
+            },
+            {
+                "name": "Voodoo",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Vortex",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "People Mover",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Zoo Monorail",
+                "kind": "ride",
+                "category": "transport"
+            }
+        ]
+    },
+    {
+        "name": "Gulliver's Kingdom",
+        "country": "GB-ENG",
+        "sources": ["https://www.gulliverskingdomresort.co.uk/explore/rides/"],
+        "terms": [
+            "https://www.gulliverskingdomresort.co.uk/plan-your-visit/terms-and-conditions/",
+            "https://www.gulliversfun.co.uk/privacy-policy/"
+        ],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Log Roller Coaster",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Log Flume",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Dino Falls",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Buddy's Pirate Adventure",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Chair Lift",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Ladybird Ride",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Laser Dodgems",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Tree Top Drop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Crazy Barrel Ride",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Double Decker Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Pirate Ship",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            }
+        ]
+    },
+    {
+        "name": "Gulliver's Land",
+        "country": "GB-ENG",
+        "sources": ["https://www.gulliverslandresort.co.uk/explore/rides/"],
+        "terms": [
+            "https://www.gulliverslandresort.co.uk/contact-us/terms-and-conditions/",
+            "https://www.gulliversfun.co.uk/privacy-policy/"
+        ],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "The Wriggler",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90,
+                "max_height_cm": 195
+            },
+            {
+                "name": "Grand Prix Racers",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Runaway Train",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Jungle Falls",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Jungle River Ride",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Log Flume",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Tree Top Swings",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "The Buccaneer",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Dragon Siege",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Gulliver's Giant Tea Cups",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Crazy Barrel Ride",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "The Crazy Crane",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Dodgems",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Horses Carousel",
+                "kind": "ride",
+                "category": "flat"
+            }
+        ]
+    },
+    {
+        "name": "Gulliver's Valley",
+        "country": "GB-ENG",
+        "sources": ["https://www.gulliversvalleyresort.co.uk/explore/rides/"],
+        "terms": [
+            "https://www.gulliversvalleyresort.co.uk/contact-us/terms-and-conditions/",
+            "https://www.gulliversfun.co.uk/privacy-policy/"
+        ],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "The Wriggler",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90,
+                "max_height_cm": 195
+            },
+            {
+                "name": "Grand Prix Racers",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100,
+                "max_height_cm": 195
+            },
+            {
+                "name": "T-Rex Tower",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Lost World River Tour",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Apache Falls",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Gully Town Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Gyrosaur",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120,
+                "max_height_cm": 190
+            },
+            {
+                "name": "Blackbeard's Barrels",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Lilliput Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Frantic Fire Trucks",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Turbo Tower",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Dodge City Dodgems",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Crazy Planes",
+                "kind": "ride",
+                "category": "flat"
+            }
+        ]
+    },
+    {
+        "name": "Gulliver's World",
+        "country": "GB-ENG",
+        "sources": ["https://www.gulliversworldresort.co.uk/explore/rides/"],
+        "terms": [
+            "https://www.gulliversworldresort.co.uk/contact-us/terms-and-conditions/",
+            "https://www.gulliversfun.co.uk/privacy-policy/"
+        ],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "The Wriggler",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90,
+                "max_height_cm": 195
+            },
+            {
+                "name": "The Antelope Wooden Coaster",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Grand Prix Racers",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100,
+                "max_height_cm": 195
+            },
+            {
+                "name": "Log Flume",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Togo Tower",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Adventure Canyon",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Apache Falls",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Ellie's Animal Merry Go Round",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Pirates Cove",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 105
+            },
+            {
+                "name": "Pirate Ship",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Dodgems",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Horses Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Tree Top Swings",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Ladybird Ride",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Hatchery",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Winged Monkeys Ride",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120,
+                "max_height_cm": 190
+            },
+            {
+                "name": "The Mad Hatter's Tea Party",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Desperado Drop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Overdrive",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120,
+                "max_height_cm": 190
+            }
+        ]
+    },
+    {
+        "name": "LEGOLAND Windsor",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.legoland.co.uk/explore/theme-park/rides-attractions/",
+            "https://www.legoland.co.uk/plan-your-day/useful-guides/height-restrictions/"
+        ],
+        "terms": ["https://www.legoland.co.uk/security-privacy-legal/legal-notice/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Minifigure Speedway",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 105
+            },
+            {
+                "name": "The Dragon",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Dragon's Apprentice",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "DUPLO Dino Coaster",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Hydra's Challenge",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Pirate Falls: Treasure Quest",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Fairy Tale Brook",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Coastguard HQ",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "The Hill Train",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "LEGOLAND Express",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Fire & Ice Freefall",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "DUPLO Airport",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Jolly Rocker",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Autumn's Riding Adventure",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Destiny's Bounty",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Desert Chase",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Spinning Spider",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Merlin's Challenge",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Scarab Bouncers",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "The Magical Forest",
+                "kind": "walk_through"
+            }
+        ]
+    },
+    {
+        "name": "Lightwater Valley",
+        "country": "GB-ENG",
+        "sources": ["https://lightwatervalley.co.uk/rides"],
+        "terms": ["https://lightwatervalley.co.uk/terms"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "The Caterpillar",
+                "kind": "ride",
+                "category": "coaster"
+            },
+            {
+                "name": "Splash Falls",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Swan Boats",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Lightwater Express Train",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "The Lightwater Wheel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Powder Kegs",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Spin Bug",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Monkey Drop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Dragon Drop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Kangaroo Jump",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Hot Air Balloons",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Clownaround",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Skull Rock",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Pirate Swinger",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Wave Rider",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Ebor & Friends",
+                "kind": "meet_and_greet"
+            }
+        ]
+    },
+    {
+        "name": "M&D's Scotland's Theme Park",
+        "country": "GB-SCT",
+        "sources": ["https://scotlandsthemepark.com/rides/"],
+        "terms": ["https://scotlandsthemepark.com/terms-conditions/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Wild Mouse",
+                "kind": "ride",
+                "category": "coaster"
+            },
+            {
+                "name": "Freak Out",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Fantasy Land Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Wave Swinger",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Flying Jumbos",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Dodgems",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Musik Express",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Fun House",
+                "kind": "walk_through"
+            }
+        ]
+    },
+    {
+        "name": "Thorpe Park",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.thorpepark.com/explore/theme-park/rides/",
+            "https://www.thorpepark.com/explore/theme-park/rides/colossus/",
+            "https://www.thorpepark.com/explore/theme-park/rides/flying-fish/",
+            "https://www.thorpepark.com/explore/theme-park/rides/hyperia/",
+            "https://www.thorpepark.com/explore/theme-park/rides/nemesis-inferno/",
+            "https://www.thorpepark.com/explore/theme-park/rides/saw-the-ride/",
+            "https://www.thorpepark.com/explore/theme-park/rides/stealth/",
+            "https://www.thorpepark.com/explore/theme-park/rides/the-swarm/",
+            "https://www.thorpepark.com/explore/theme-park/rides/the-walking-dead-the-ride/",
+            "https://www.thorpepark.com/explore/theme-park/rides/depth-charge/",
+            "https://www.thorpepark.com/explore/theme-park/rides/storm-surge/",
+            "https://www.thorpepark.com/explore/theme-park/rides/tidal-wave/",
+            "https://www.thorpepark.com/explore/theme-park/rides/big-easy-bumpers/",
+            "https://www.thorpepark.com/explore/theme-park/rides/detonator/",
+            "https://www.thorpepark.com/explore/theme-park/rides/dobble-tea-party/",
+            "https://www.thorpepark.com/explore/theme-park/rides/mr-monkeys-banana-ride/",
+            "https://www.thorpepark.com/explore/theme-park/rides/quantum/",
+            "https://www.thorpepark.com/explore/theme-park/rides/rush/",
+            "https://www.thorpepark.com/explore/theme-park/rides/samurai/",
+            "https://www.thorpepark.com/explore/theme-park/rides/vortex/",
+            "https://www.thorpepark.com/explore/theme-park/rides/zodiac/"
+        ],
+        "terms": ["https://www.thorpepark.com/terms-conditions/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Colossus",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140,
+                "max_height_cm": 196
+            },
+            {
+                "name": "Flying Fish",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Hyperia",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Nemesis Inferno",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140
+            },
+            {
+                "name": "SAW - The Ride",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140
+            },
+            {
+                "name": "Stealth",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140,
+                "max_height_cm": 196
+            },
+            {
+                "name": "The Swarm",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140,
+                "max_height_cm": 196
+            },
+            {
+                "name": "The Walking Dead: The Ride",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 140
+            },
+            {
+                "name": "Depth Charge",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Storm Surge",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Tidal Wave",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Big Easy Bumpers",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Detonator",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Dobble Tea Party",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            },
+            {
+                "name": "Mr Monkey's Banana Ride",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Quantum",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Rush",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 130
+            },
+            {
+                "name": "Samurai",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 140
+            },
+            {
+                "name": "Vortex",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 140
+            },
+            {
+                "name": "Zodiac",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 110
+            }
+        ]
+    },
+    {
+        "name": "West Midlands Safari Park",
+        "country": "GB-ENG",
+        "sources": [
+            "https://www.wmsp.co.uk/explore/attractions-theme-park-rides",
+            "https://www.wmsp.co.uk/attraction-details/african-big-apple-coaster",
+            "https://www.wmsp.co.uk/attraction-details/rhino-rollercoaster",
+            "https://www.wmsp.co.uk/attraction-details/zambezi-water-splash",
+            "https://www.wmsp.co.uk/attraction-details/black-fly",
+            "https://www.wmsp.co.uk/attraction-details/congo-carousel",
+            "https://www.wmsp.co.uk/attraction-details/hurtling-hippos",
+            "https://www.wmsp.co.uk/attraction-details/jungle-cat-dodgems",
+            "https://www.wmsp.co.uk/attraction-details/jungle-swings",
+            "https://www.wmsp.co.uk/attraction-details/pirate-ship",
+            "https://www.wmsp.co.uk/attraction-details/serengeti-gallopers",
+            "https://www.wmsp.co.uk/attraction-details/venom"
+        ],
+        "terms": ["https://www.wmsp.co.uk/about/terms-conditions"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "African Big Apple Coaster",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Rhino Rollercoaster",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Zambezi Water Splash",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Black Fly",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 140
+            },
+            {
+                "name": "Congo Carousel",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 80
+            },
+            {
+                "name": "Hurtling Hippos",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Jungle Cat Dodgems",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Jungle Swings",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Pirate Ship",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 100
+            },
+            {
+                "name": "Serengeti Gallopers",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 80
+            },
+            {
+                "name": "Venom",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 140
+            }
+        ]
+    },
+    {
+        "name": "Disneyland Park",
+        "country": "FR",
+        "sources": [
+            "https://www.disneylandparis.com/en-gb/attractions/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/disneyland-railroad-main-street-station/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/dumbo-the-flying-elephant/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/le-carrousel-de-lancelot/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/le-pays-des-contes-de-fees/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/mad-hatters-tea-cups/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/main-street-vehicles/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/orbitron/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/thunder-mesa-riverboat-landing/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/alices-curious-labyrinth/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/la-cabane-des-robinson/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/la-taniere-du-dragon/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/le-passage-enchante-daladdin/",
+            "https://www.disneylandparis.com/en-gb/attractions/disneyland-park/les-mysteres-du-nautilus/"
+        ],
+        "terms": ["https://www.disneylandparis.com/en-gb/legal/legal-information-and-website-conditions/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Disneyland Railroad",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Dumbo the Flying Elephant",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Le Carrousel de Lancelot",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Le Pays des Contes de Fées",
+                "kind": "ride",
+                "category": "water"
+            },
+            {
+                "name": "Mad Hatter's Tea Cups",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Main Street Vehicles",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Orbitron",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Thunder Mesa Riverboat Landing",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Alice's Curious Labyrinth",
+                "kind": "walk_through"
+            },
+            {
+                "name": "La Cabane des Robinson",
+                "kind": "walk_through"
+            },
+            {
+                "name": "La Tanière du Dragon",
+                "kind": "walk_through"
+            },
+            {
+                "name": "Le Passage Enchanté d'Aladdin",
+                "kind": "walk_through"
+            },
+            {
+                "name": "Les Mystères du Nautilus",
+                "kind": "walk_through"
+            }
+        ]
+    },
+    {
+        "name": "Disney Adventure World",
+        "country": "FR",
+        "sources": [
+            "https://www.disneylandparis.com/en-gb/attractions/",
+            "https://www.disneylandparis.com/en-gb/attractions/disney-adventure-world/crushs-coaster/",
+            "https://www.disneylandparis.com/en-gb/attractions/disney-adventure-world/rc-racer/",
+            "https://www.disneylandparis.com/en-gb/attractions/disney-adventure-world/flying-carpets-over-agrabah/",
+            "https://www.disneylandparis.com/en-gb/attractions/disney-adventure-world/raiponce-tangled-spin-ref/",
+            "https://www.disneylandparis.com/en-gb/attractions/disney-adventure-world/slinky-dog-zigzag-spin/",
+            "https://www.disneylandparis.com/en-gb/attractions/disney-adventure-world/toy-soldiers-parachute-drop/"
+        ],
+        "terms": ["https://www.disneylandparis.com/en-gb/legal/legal-information-and-website-conditions/"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Crush's Coaster",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 107
+            },
+            {
+                "name": "RC Racer",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 120
+            },
+            {
+                "name": "Les Tapis Volants - Flying Carpets Over Agrabah",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Raiponce Tangled Spin",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Slinky Dog Zigzag Spin",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Toy Soldiers Parachute Drop",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 81
+            }
+        ]
+    },
+    {
+        "name": "Tokyo Disneyland",
+        "country": "JP",
+        "sources": [
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction.html",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/179/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/162/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/165/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/173/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/170/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/169/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/196/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/159/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/151/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/161/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/154/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/158/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/167/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/195/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/156/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/178/",
+            "https://www.tokyodisneyresort.jp/en/tdl/attraction/detail/176/"
+        ],
+        "terms": ["https://www.tokyodisneyresort.jp/en/legal.html"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Gadget's Go Coaster",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Splash Mountain",
+                "kind": "ride",
+                "category": "water",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Snow White's Adventures",
+                "kind": "ride",
+                "category": "dark"
+            },
+            {
+                "name": "Alice's Tea Party",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Castle Carrousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Dumbo The Flying Elephant",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "The Happy Ride with Baymax",
+                "kind": "ride",
+                "category": "flat",
+                "min_height_cm": 81
+            },
+            {
+                "name": "Mark Twain Riverboat",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Omnibus",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Tom Sawyer Island Rafts",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Western River Railroad",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Country Bear Theater",
+                "kind": "show"
+            },
+            {
+                "name": "Mickey's PhilharMagic",
+                "kind": "show"
+            },
+            {
+                "name": "Stitch Encounter",
+                "kind": "show"
+            },
+            {
+                "name": "The Enchanted Tiki Room: Stitch Presents \"Aloha E Komo Mai!\"",
+                "kind": "show"
+            },
+            {
+                "name": "Chip 'n Dale's Treehouse",
+                "kind": "walk_through"
+            },
+            {
+                "name": "Minnie's House",
+                "kind": "walk_through"
+            }
+        ]
+    },
+    {
+        "name": "Tokyo DisneySea",
+        "country": "JP",
+        "sources": [
+            "https://www.tokyodisneyresort.jp/en/tds/attraction.html",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/237/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/242/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/240/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/236/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/220/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/239/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/238/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/241/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/233/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/232/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/227/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/230/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/226/",
+            "https://www.tokyodisneyresort.jp/en/tds/attraction/detail/246/"
+        ],
+        "terms": ["https://www.tokyodisneyresort.jp/en/legal.html"],
+        "terms_read_on": "2027-01-01",
+        "attractions": [
+            {
+                "name": "Flounder's Flying Fish Coaster",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 90
+            },
+            {
+                "name": "Raging Spirits",
+                "kind": "ride",
+                "category": "coaster",
+                "min_height_cm": 117,
+                "max_height_cm": 195
+            },
+            {
+                "name": "Blowfish Balloon Race",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Caravan Carousel",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Jasmine's Flying Carpets",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Jumpin' Jellyfish",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Scuttle's Scooters",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "The Whirlpool",
+                "kind": "ride",
+                "category": "flat"
+            },
+            {
+                "name": "Big City Vehicles",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "DisneySea Electric Railway",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "DisneySea Transit Steamer Line",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "Venetian Gondolas",
+                "kind": "ride",
+                "category": "transport"
+            },
+            {
+                "name": "The Magic Lamp Theater",
+                "kind": "show"
+            },
+            {
+                "name": "Turtle Talk",
+                "kind": "show"
+            }
+        ]
+    }
+]

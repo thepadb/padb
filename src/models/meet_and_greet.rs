@@ -14,3 +14,12 @@ simple_placed!(
     "Meet & Greet",
     "meet_and_greet"
 );
+
+impl MeetAndGreet {
+    pub(crate) async fn save_as_system(
+        target: Option<laravel::str::Uuid>,
+        edit: MeetAndGreetSave,
+    ) -> laravel::Result<MeetAndGreetSaveResult> {
+        super::placed::save_as_system(target, edit).await
+    }
+}

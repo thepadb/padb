@@ -67,7 +67,7 @@ laravel key:generate
 just dev
 ```
 
-Copy `.env.example` and generate the app key only on first setup. Keep the key private. `just install` installs the JavaScript dependencies and Chromium. `just dev` starts Postgres and Mailpit, applies migrations, then runs the app, queue worker and Vite. Run `laravel db:seed` to load demo Parks, and `laravel list` for every other console command. Open [PADB](http://localhost:8000), the [API docs](http://localhost:8000/docs/api), [Mailpit](http://localhost:8025) or the [component playground](http://localhost:8000/dev/components).
+Copy `.env.example` and generate the app key only on first setup. Keep the key private. `just install` installs the JavaScript dependencies and Chromium. `just dev` starts Postgres and Mailpit, applies migrations, then runs the app, queue worker and Vite. Run `laravel db:seed` to load demo Parks, `laravel db:seed official_parks` to add UK Parks with their Attractions, and `laravel list` for every other console command. Open [PADB](http://localhost:8000), the [API docs](http://localhost:8000/docs/api), [Mailpit](http://localhost:8025) or the [component playground](http://localhost:8000/dev/components).
 
 Keep both database URLs in `.env`: the app uses `DATABASE_URL`, while the public API uses the separate `DB_READ_ONLY_URL`. If you change the Postgres port, set `DB_PORT` and update both URLs.
 
