@@ -1,6 +1,6 @@
 # 153
 
-PR: to follow
+PR: https://github.com/thepadb/padb/pull/259
 
 * `pending-second-area`: Pending tab, a second Contributor's added Area after the first's was Accepted. Before, it was marked "changed since"; after, it isn't.
 * `pending-partial-skip`: Pending tab, two renames and an addition, with one Area changed since. Before, the whole list was marked; after, only that Area is.
