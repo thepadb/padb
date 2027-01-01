@@ -133,7 +133,7 @@ A Revision awaiting review. It changes nothing anyone else sees until Accepted, 
 _Avoid_: Draft, Queued.
 
 **Superseded**:
-A field in an Accepted Revision that was not applied because a later Revision had already changed it. The Revision still counts as Accepted for its Contributor.
+A field in an Accepted Revision that was not applied because a later Revision had already changed it. Each of a Park's Areas counts as a field of its own. The Revision still counts as Accepted for its Contributor.
 _Avoid_: Overridden, Stale.
 
 **Reject**:

@@ -174,6 +174,13 @@ function ReviewCard({
                                     <dd className="break-words">{row.before ?? 'None'}</dd>
                                     <dt className={quietNote}>{tab === 'pending' ? 'Proposed' : 'After'}</dt>
                                     <dd className="break-words">{row.proposed ?? 'None'}</dd>
+                                    {/* Areas are judged one by one. See ADR 0012 */}
+                                    {skipped.includes(`${field.key}.${row.key}`) && (
+                                        <>
+                                            <dt className={quietNote}>Now</dt>
+                                            <dd className="break-words">{row.current ?? 'None'} (changed since)</dd>
+                                        </>
+                                    )}
                                 </dl>
                             </div>
                         ))}

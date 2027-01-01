@@ -1053,7 +1053,15 @@ fn field_value(
     (from.as_ref() == current).then(|| to.clone()).flatten()
 }
 
-fn area_change(change: &AreasChange, current: &[Area], undo: bool) -> Option<AreasChange> {
+/// The Areas a change still applies to, and the IDs of those it skips: each Area changed since, or that it no longer
+/// fits. Leaves out those Accepting skipped, which have nothing to undo. See ADR 0012.
+fn plan_areas(
+    change: &AreasChange,
+    current: &[Area],
+    since: &[String],
+    superseded: &[String],
+    undo: bool,
+) -> (Option<AreasChange>, Vec<Uuid>) {
     let mut next = change.clone();
     if undo {
         std::mem::swap(&mut next.added, &mut next.removed);
@@ -1061,17 +1069,35 @@ fn area_change(change: &AreasChange, current: &[Area], undo: bool) -> Option<Are
             std::mem::swap(&mut area.name.from, &mut area.name.to);
         }
     }
+    // Revisions Accepted before Areas were judged one by one name the whole field
+    let all_superseded = superseded.iter().any(|field| field == "areas");
+    let mut skipped = Vec::new();
+    let mut applies = |id: Uuid, fits: bool| {
+        let field = area_field(id);
+        if undo && (all_superseded || superseded.contains(&field)) {
+            return false;
+        }
+        let applies = fits && !since.contains(&field);
+        if !applies {
+            skipped.push(id);
+        }
+        applies
+    };
     let by_id: HashMap<_, _> = current.iter().map(|area| (area.id, &area.name)).collect();
-    (next.added.iter().all(|area| !by_id.contains_key(&area.id))
-        && next
-            .removed
-            .iter()
-            .all(|area| by_id.get(&area.id) == Some(&&area.name))
-        && next
-            .changed
-            .iter()
-            .all(|area| by_id.get(&area.id).copied() == area.name.from.as_ref()))
-    .then_some(next)
+    next.removed
+        .retain(|area| applies(area.id, by_id.get(&area.id) == Some(&&area.name)));
+    next.changed.retain(|area| {
+        let fits = by_id.get(&area.id).copied() == area.name.from.as_ref();
+        applies(area.id, fits)
+    });
+    next.added
+        .retain(|area| applies(area.id, !by_id.contains_key(&area.id)));
+    ((!next.is_empty()).then_some(next), skipped)
+}
+
+/// How one Area is named among a Revision's fields.
+fn area_field(id: Uuid) -> String {
+    format!("areas.{id}")
 }
 
 struct RevisionPlan {
@@ -1245,11 +1271,11 @@ fn plan_revision(
     } else {
         None
     };
-    let areas = if let Some(change) = changes.areas.as_ref().filter(|_| eligible("areas")) {
-        area_change(change, &details.areas, undo)
-    } else {
-        None
-    };
+    let (areas, skipped_areas) = changes
+        .areas
+        .as_ref()
+        .map(|change| plan_areas(change, &details.areas, since, superseded, undo))
+        .unwrap_or_default();
     let operators = changes
         .operator_history
         .as_ref()
@@ -1281,7 +1307,6 @@ fn plan_revision(
             changes.name_history.is_some(),
             names.is_some(),
         ),
-        ("areas", changes.areas.is_some(), areas.is_some()),
         (
             "operator_history",
             changes.operator_history.is_some(),
@@ -1293,6 +1318,7 @@ fn plan_revision(
         *changed && !applied && !(undo && superseded.iter().any(|skipped| skipped == field))
     })
     .map(|(field, _, _)| field.to_owned())
+    .chain(skipped_areas.into_iter().map(area_field))
     .collect();
     RevisionPlan {
         name,

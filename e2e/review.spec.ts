@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { signInContributor } from './contributor-fixture';
 import { expect, test } from './browser-errors';
 import { expectAccessible } from './expectations';
@@ -224,6 +224,90 @@ test('a Moderator compares and accepts a Pending creation, then removes it from 
     await expect(sheet(guest).getByRole('list', { name: 'Your Revisions' })).toContainText('Duplicate');
     await guest.close();
 });
+
+async function editAreas(page: Page, edit: (form: Locator) => Promise<void>) {
+    await section(page, 'Areas').getByRole('button', { name: 'Edit Areas' }).click();
+    const form = sheet(page).getByRole('form', { name: 'Edit the Areas' });
+    await edit(form);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form).toBeHidden();
+}
+
+async function addArea(form: Locator, position: number, name: string) {
+    await form.getByRole('button', { name: 'Add an Area' }).click();
+    await form
+        .getByRole('group', { name: `Area ${position}`, exact: true })
+        .getByLabel('Name')
+        .fill(name);
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the review queue marks only the Areas changed since in ${colorScheme}`, async ({
+        page,
+        browser,
+        baseURL,
+    }) => {
+        await page.emulateMedia({ colorScheme });
+        const park = await addPark({ name: 'Park of Areas', country: 'GB-ENG', areas: [{ name: 'Pier' }] });
+        const first = await browser.newPage({ baseURL });
+        const second = await browser.newPage({ baseURL });
+        const { username } = await signInContributor(first);
+        await signInContributor(second);
+        await first.goto(`/parks/${park.id}`);
+        await editAreas(first, async form => {
+            await form.getByRole('group', { name: 'Area 1', exact: true }).getByLabel('Name').fill('Harbour');
+            await addArea(form, 2, 'Forbidden Valley');
+        });
+        await second.goto(`/parks/${park.id}`);
+        await editAreas(second, form => addArea(form, 2, 'Dark Forest'));
+        await editAreas(second, async form => {
+            await form.getByRole('group', { name: 'Area 1', exact: true }).getByLabel('Name').fill('New Pier');
+            await addArea(form, 2, 'Woodland');
+        });
+
+        await signInContributor(page, 'moderator');
+        expect((await submitReview(page, revisionFor(park.id, username), 'accept')).status()).toBe(302);
+        await page.goto('/review');
+        const cards = sheet(page).getByRole('listitem', { name: park.name, exact: true });
+        const applicable = cards.filter({ hasText: 'ProposedDark Forest' });
+        await expect(applicable.getByRole('region', { name: 'Areas' })).toHaveText(
+            'AreasAddedBeforeNoneProposedDark ForestCurrentForbidden Valley; Harbour',
+        );
+        await expect(cards.filter({ hasText: 'New Pier' }).getByRole('region', { name: 'Areas' })).toHaveText(
+            'AreasChangedBeforePierProposedNew PierNowHarbour (changed since)'
+                + 'AddedBeforeNoneProposedWoodlandCurrentForbidden Valley; Harbour',
+        );
+        await expectAccessible(page);
+        await page.setViewportSize({ width: 320, height: 720 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+        await applicable.getByRole('button', { name: 'Accept', exact: true }).click();
+        await expect(applicable).toHaveCount(0);
+        await cards.getByRole('button', { name: 'Accept', exact: true }).click();
+        await expect(cards).toHaveCount(0);
+        expect(await (await page.request.get(`/api/v1/parks/${park.id}`)).json()).toMatchObject({
+            areas: [{ name: 'Dark Forest' }, { name: 'Forbidden Valley' }, { name: 'Harbour' }, { name: 'Woodland' }],
+        });
+
+        await sheet(page).getByRole('tab', { name: 'Recent' }).click();
+        // Neither's Areas were changed by the other, nor by the rename that was skipped
+        await Promise.all(
+            ['AfterForbidden Valley', 'AfterDark Forest'].map(async added => {
+                const card = cards.filter({ hasText: added });
+                await expect(card).toBeVisible();
+                await expect(card).not.toContainText('changed since');
+            }),
+        );
+        await expectAccessible(page);
+
+        await second.goto('/settings');
+        await expect(
+            sheet(second).getByRole('list', { name: 'Your Revisions' }).getByRole('listitem').first(),
+        ).toContainText('Not applied, as it changed since: 1 Area.');
+        await first.close();
+        await second.close();
+    });
+}
 
 test('a Moderator sees why a removed Ride Model prevents Accepting a Ride', async ({ page, browser, baseURL }) => {
     const suffix = crypto.randomUUID().slice(0, 8);

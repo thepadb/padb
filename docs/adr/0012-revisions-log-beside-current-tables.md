@@ -29,6 +29,14 @@ A Revision from a Contributor who has not passed review is Pending and changes n
 
 Rejecting an Accepted Revision sets its fields back to their values before it, except fields a later Revision has since changed; other Revisions stand. No new Revision is written: the Revision is marked Rejected and the Change Feed records the record as changed (ADR 0011).
 
+### Areas are judged one by one
+
+Status History, Name History and Operator History are one field each, but each of a Park's Areas counts as a field of its own, since Areas have IDs and changes to different ones don't conflict. Accepting skips, and Rejecting keeps, only an Area that a later Revision added, renamed or removed (even if it was since changed back), or that the change no longer fits; the Revision's other Areas still apply. Areas are matched by ID, never by name, so two Revisions adding an Area of the same name both apply, as two saves would. Accepting or Rejecting a Revision that would remove an Area records are still tagged with is refused whole, as a save is.
+
+`superseded_fields` and `kept_fields` name each skipped Area as `areas.<id>`, never `areas`, so the review queue can show which were skipped. We chose this over separate columns for Areas as it needs no migration, and every reader already treats the two as lists of names. Revisions Accepted or Rejected before this rule name the whole field as `areas`, which still means every Area in the Revision.
+
+`superseded_fields` is public, in `/api/v1` and the Dumps, so both now carry `areas.<id>` names. ADR 0014 sends breaking changes to `/api/v2` but doesn't define one; we don't count this as one, as the field is still a list of field names and `areas` keeps its meaning. A consumer that looks only for `areas` must now look for `areas.<id>` too.
+
 ## Removed IDs
 
 There is no tombstone table; the app works out what an ID means from what exists:
