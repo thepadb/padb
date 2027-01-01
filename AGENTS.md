@@ -149,4 +149,4 @@ Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
 ## Licensing
 
 * Code is AGPL-3.0, data is ODbL 1.0. Do not add dependencies with licences incompatible with AGPL-3.0.
-* Do not import data from sources whose licence is incompatible with ODbL.
+* Do not import data from sources whose licence is incompatible with ODbL. Where a source has no licence, read its terms first and follow ADR 0002.
