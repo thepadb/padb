@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use app::models::{Revision, RevisionState, Role, User};
+use app::models::{Park, Revision, RevisionState, Role, User};
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::str::{Uuid, uuid7};
@@ -41,7 +41,7 @@ async fn a_new_contributors_park_waits_in_your_revisions(app: Application) -> la
     let contributor = contributor("Editor", Role::Contributor).await?;
     app.post("/parks")
         .acting_as(&contributor)
-        .form([("name", "Pending Park"), ("country", "GB")])
+        .form([("name", "Pending Park"), ("country", "GB-ENG")])
         .await
         .assert_redirect_to("/settings?created=pending#your-revisions");
     app.get("/api/v1/parks")
@@ -72,7 +72,7 @@ async fn latest(author: &User) -> laravel::Result<Revision> {
 async fn create_park(app: &Application, author: &User, name: &str) -> laravel::Result<Revision> {
     app.post("/parks")
         .acting_as(author)
-        .form([("name", name), ("country", "GB")])
+        .form([("name", name), ("country", "GB-ENG")])
         .await
         .assert_status(302);
     latest(author).await
@@ -618,12 +618,12 @@ async fn changed_fields_are_skipped_even_after_the_value_changes_back(
     let pending = change_country(&app, &author, park, "0", "IE").await?;
     assert_eq!(
         serde_json::to_value(pending.changes.0)?,
-        json!({"country": {"from": "GB", "to": "IE"}})
+        json!({"country": {"from": "GB-ENG", "to": "IE"}})
     );
     app.get("/api/v1/parks")
         .await
         .assert_ok()
-        .assert_json_path("parks.0.country", "GB");
+        .assert_json_path("parks.0.country", "GB-ENG");
     let private = create_park(&app, &author, "Private Proposal").await?;
     let history = app.get("/api/v1/contributors/Author/revisions").await;
     history
@@ -641,9 +641,9 @@ async fn changed_fields_are_skipped_even_after_the_value_changes_back(
         .assert_ok()
         .assert_inertia()
         .equals("pending_revisions", 1)
-        .equals("park.country", "GB");
+        .equals("park.country", "GB-ENG");
     change_country(&app, &editor, park, "0", "FR").await?;
-    change_country(&app, &editor, park, "1", "GB").await?;
+    change_country(&app, &editor, park, "1", "GB-ENG").await?;
     app.assert_database_count("changes", 3).await;
     app.get("/review")
         .acting_as(&moderator)
@@ -659,7 +659,7 @@ async fn changed_fields_are_skipped_even_after_the_value_changes_back(
     app.get(format!("/api/v1/parks/{park}"))
         .await
         .assert_ok()
-        .assert_json_path("country", "GB");
+        .assert_json_path("country", "GB-ENG");
     app.get(format!("/settings?record_id={park}"))
         .acting_as(&author)
         .await
@@ -679,7 +679,7 @@ async fn changed_fields_are_skipped_even_after_the_value_changes_back(
     app.get(format!("/api/v1/parks/{park}"))
         .await
         .assert_ok()
-        .assert_json_path("country", "GB");
+        .assert_json_path("country", "GB-ENG");
     app.assert_database_count("changes", 3).await;
     Ok(())
 }
@@ -781,7 +781,7 @@ async fn rejecting_an_accepted_edit_reverts_it_and_rejecting_creation_removes_th
     app.get(format!("/api/v1/parks/{park}"))
         .await
         .assert_ok()
-        .assert_json_path("country", "GB");
+        .assert_json_path("country", "GB-ENG");
     let later = change_country(&app, &editor, park, "2", "DE").await?;
     let reject = format!("/revisions/{}/reject", creation.id);
     app.post(&reject)
@@ -1022,6 +1022,74 @@ async fn a_park_removed_between_lookup_and_history_loading_is_not_current(
 }
 
 #[laravel::test]
+async fn a_pending_park_with_a_retired_country_cannot_be_accepted(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = contributor("Author", Role::Contributor).await?;
+    let moderator = contributor("Moderator", Role::Moderator).await?;
+    let revision = create_park(&app, &author, "Pending Park").await?;
+    let mut changes = revision.changes;
+    changes.0.get_mut("country").unwrap()["to"] = json!("GB");
+    Revision::query()
+        .filter(Revision::id.eq(revision.id))
+        .update()
+        .changes(changes)
+        .await?;
+
+    app.post(format!("/revisions/{}/accept", revision.id))
+        .acting_as(&moderator)
+        .json(json!({}))
+        .await
+        .assert_unprocessable()
+        .assert_json_path(
+            "errors.revision.0",
+            "\"GB\" is recorded as GB-ENG, GB-NIR, GB-SCT or GB-WLS. Resubmit this Revision with a valid country code.",
+        );
+    assert_eq!(
+        Revision::find(revision.id).await?.unwrap().state,
+        RevisionState::Pending
+    );
+    assert!(Park::find(revision.record_id).await?.is_none());
+    app.assert_database_empty("changes").await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejecting_a_park_country_change_does_not_restore_a_retired_code(
+    app: Application,
+) -> laravel::Result<()> {
+    let author = passed("Author", Role::Contributor).await?;
+    let moderator = contributor("Moderator", Role::Moderator).await?;
+    let park = create_park(&app, &author, "Existing Park").await?.record_id;
+    Park::query()
+        .filter(Park::id.eq(park))
+        .update()
+        .country("GB")
+        .await?;
+    let correction = change_country(&app, &author, park, "0", "GB-ENG").await?;
+    assert_eq!(correction.state, RevisionState::Accepted);
+
+    app.get("/review?tab=recent")
+        .acting_as(&moderator)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("revisions.0.id", correction.id.to_string())
+        .equals("revisions.0.skipped_now.0", "country");
+    app.post(format!("/revisions/{}/reject", correction.id))
+        .acting_as(&moderator)
+        .form([("reason", "Keep the current country")])
+        .await
+        .assert_redirect_to("/review?tab=recent");
+    let rejected = Revision::find(correction.id).await?.unwrap();
+    assert_eq!(rejected.state, RevisionState::Rejected);
+    assert_eq!(rejected.kept_fields.0, ["country"]);
+    assert_eq!(Park::find(park).await?.unwrap().country, "GB-ENG");
+    app.assert_database_count("changes", 2).await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn pending_creations_hold_area_ids_and_admin_accept_applies_them(
     app: Application,
 ) -> laravel::Result<()> {
@@ -1030,7 +1098,7 @@ async fn pending_creations_hold_area_ids_and_admin_accept_applies_them(
     app.post("/parks")
         .acting_as(&author)
         .json(json!({
-            "name": "Park", "country": "GB", "areas": [{"name": " "}]
+            "name": "Park", "country": "GB-ENG", "areas": [{"name": " "}]
         }))
         .await
         .assert_unprocessable();
@@ -1038,7 +1106,7 @@ async fn pending_creations_hold_area_ids_and_admin_accept_applies_them(
     app.post("/parks")
         .acting_as(&author)
         .json(json!({
-            "name": "Park", "country": "GB", "areas": [{"name": "Valley"}]
+            "name": "Park", "country": "GB-ENG", "areas": [{"name": "Valley"}]
         }))
         .await
         .assert_redirect_to("/settings?created=pending#your-revisions");

@@ -14,7 +14,7 @@ struct DemoPark {
 const DEMO_PARKS: &[DemoPark] = &[
     DemoPark {
         name: "Alton Towers",
-        country: "GB",
+        country: "GB-ENG",
         status_history: &[(ParkStatus::Operating, Some("1980-04-04"))],
         name_history: &[
             ("Alton Park", Some("1924")),
@@ -32,7 +32,7 @@ const DEMO_PARKS: &[DemoPark] = &[
     },
     DemoPark {
         name: "Camelot Theme Park",
-        country: "GB",
+        country: "GB-ENG",
         status_history: &[
             (ParkStatus::Operating, Some("1983-05")),
             (ParkStatus::Closed, Some("2012-09-02")),

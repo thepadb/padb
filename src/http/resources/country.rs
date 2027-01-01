@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CountryResource {
-    /// Officially assigned ISO 3166-1 alpha-2 country code.
+    /// Country code: ISO 3166-1 alpha-2, or ISO 3166-2 for the countries of the UK (`GB-ENG`, `GB-NIR`, `GB-SCT`, `GB-WLS`).
     pub code: String,
     /// Number of Resorts and standalone Parks in this country.
     pub destinations: u64,

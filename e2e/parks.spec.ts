@@ -13,7 +13,7 @@ let empty: ParkResource;
 test.beforeAll(async () => {
     full = await addPark({
         name: 'Lakeside Pleasure Gardens',
-        country: 'GB',
+        country: 'GB-ENG',
         status_history: [
             { status: 'operating', began: '1971-05' },
             { status: 'closed', began: '2009' },
@@ -34,7 +34,7 @@ test.describe('the Park page', () => {
         await expect(crumbs.getByText(full.name)).toHaveAttribute('aria-current', 'page');
         await expect(sheet.getByRole('heading', { level: 1, name: full.name })).toBeVisible();
         await expect(sheet.getByRole('term').filter({ hasText: 'Country' })).toBeVisible();
-        await expect(sheet.getByRole('definition').filter({ hasText: 'United Kingdom' })).toBeVisible();
+        await expect(sheet.getByRole('definition').filter({ hasText: 'England' })).toBeVisible();
         await expect(sheet.getByRole('listitem').filter({ hasText: 'Woodland' })).toBeVisible();
         await expectShell(page);
     });

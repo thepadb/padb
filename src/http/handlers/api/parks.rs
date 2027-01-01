@@ -26,7 +26,7 @@ pub struct ListParksQuery {
     #[schemars(with = "Option<u64>", default = "default_limit")]
     #[schemars(range(min = 1, max = 100))]
     pub limit: Option<String>,
-    /// Filter by officially assigned ISO 3166-1 alpha-2 country code.
+    /// Filter by country code: ISO 3166-1 alpha-2, or ISO 3166-2 for the countries of the UK (`GB-ENG`, `GB-NIR`, `GB-SCT`, `GB-WLS`).
     #[schemars(with = "Option<Country>")]
     pub country: Option<String>,
 }

@@ -180,7 +180,7 @@ async fn new_record_types_have_public_revision_histories(app: Application) -> la
         &author,
         "/parks",
         RecordType::Park,
-        json!({"name": "Park", "country": "GB"}),
+        json!({"name": "Park", "country": "GB-ENG"}),
     )
     .await?;
     let ride = create_record(
@@ -238,7 +238,7 @@ async fn resort_hotel_and_district_have_public_revision_histories(
         &author,
         "/resorts",
         RecordType::Resort,
-        json!({"name": "Resort", "country": "GB"}),
+        json!({"name": "Resort", "country": "GB-ENG"}),
     )
     .await?;
     let resort_id = resort.record_id;

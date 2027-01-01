@@ -62,23 +62,23 @@ async fn destinations_page_whole_resorts_and_standalone_parks(
         .assert_ok()
         .assert_exact_json(json!({"destinations": [], "next": null}));
     let admin = contributor("Admin", Role::Admin, true).await?;
-    let resort = create_record(&app, &admin, "/resorts", "Resort", "GB")
+    let resort = create_record(&app, &admin, "/resorts", "Resort", "GB-ENG")
         .await?
         .record_id;
-    let standalone = create_record(&app, &admin, "/parks", "Standalone", "GB")
+    let standalone = create_record(&app, &admin, "/parks", "Standalone", "GB-ENG")
         .await?
         .record_id;
     create_record(&app, &admin, "/parks", "Irish Park", "IE").await?;
-    let first = create_record(&app, &admin, "/parks", "First Park", "GB")
+    let first = create_record(&app, &admin, "/parks", "First Park", "GB-ENG")
         .await?
         .record_id;
-    let second = create_record(&app, &admin, "/parks", "Second Park", "GB")
+    let second = create_record(&app, &admin, "/parks", "Second Park", "GB-ENG")
         .await?
         .record_id;
-    let removed_park = create_record(&app, &admin, "/parks", "Removed Park", "GB")
+    let removed_park = create_record(&app, &admin, "/parks", "Removed Park", "GB-ENG")
         .await?
         .record_id;
-    let removed_resort = create_record(&app, &admin, "/resorts", "Removed Resort", "GB")
+    let removed_resort = create_record(&app, &admin, "/resorts", "Removed Resort", "GB-ENG")
         .await?
         .record_id;
     for park in [first, second, removed_park] {
@@ -95,7 +95,7 @@ async fn destinations_page_whole_resorts_and_standalone_parks(
         .await
         .assert_ok()
         .assert_json_count_at("destinations", 3);
-    let response = app.get("/api/v1/destinations?country=GB&limit=1").await;
+    let response = app.get("/api/v1/destinations?country=GB-ENG&limit=1").await;
     response.assert_ok().assert_json_count_at("destinations", 1);
     let body: Value = serde_json::from_str(&response.text())?;
     assert_eq!(body["next"], json!(resort));
@@ -108,7 +108,7 @@ async fn destinations_page_whole_resorts_and_standalone_parks(
     );
     let response = app
         .get(format!(
-            "/api/v1/destinations?country=GB&limit=1&after={resort}"
+            "/api/v1/destinations?country=GB-ENG&limit=1&after={resort}"
         ))
         .await;
     response.assert_ok().assert_json_count_at("destinations", 1);
@@ -120,7 +120,7 @@ async fn destinations_page_whole_resorts_and_standalone_parks(
     for query in [
         "country=XX",
         "country=",
-        "country=GB&country=IE",
+        "country=GB-ENG&country=IE",
         "limit=0",
         "limit=101",
         "after=invalid",
@@ -143,7 +143,7 @@ async fn resort_creation_and_history_edits_follow_review(app: Application) -> la
     );
     app.post("/resorts")
         .acting_as(&author)
-        .json(json!({"name": " ", "country": "GB"}))
+        .json(json!({"name": " ", "country": "GB-ENG"}))
         .await
         .assert_unprocessable();
     app.get("/api/v1/resorts")
@@ -155,7 +155,7 @@ async fn resort_creation_and_history_edits_follow_review(app: Application) -> la
         .acting_as(&author)
         .json(
             json!({"name_history": [{"name": "Old Resort", "first_used": "1990"}],
-            "country": "GB", "status_history": [{"status": "operating", "began": "1990"}]}),
+            "country": "GB-ENG", "status_history": [{"status": "operating", "began": "1990"}]}),
         )
         .await
         .assert_redirect_to("/settings?created=resort#your-revisions");
@@ -243,11 +243,11 @@ async fn resort_operator_history_is_published_only_after_review(
 ) -> laravel::Result<()> {
     let author = contributor("Author", Role::Contributor, false).await?;
     let moderator = contributor("Moderator", Role::Moderator, true).await?;
-    let resort = create_record(&app, &moderator, "/resorts", "Lakeside", "GB")
+    let resort = create_record(&app, &moderator, "/resorts", "Lakeside", "GB-ENG")
         .await?
         .record_id;
-    let first = create_record(&app, &moderator, "/operators", "First Operator", "GB").await?;
-    let second = create_record(&app, &moderator, "/operators", "Second Operator", "GB").await?;
+    let first = create_record(&app, &moderator, "/operators", "First Operator", "GB-ENG").await?;
+    let second = create_record(&app, &moderator, "/operators", "Second Operator", "GB-ENG").await?;
     let page = format!("/resorts/{resort}-lakeside");
     let api = format!("/api/v1/resorts/{resort}");
     let edit = format!("{page}/operator-history");
@@ -332,33 +332,35 @@ async fn only_resorts_are_paged_and_countries_count_destinations(
     app: Application,
 ) -> laravel::Result<()> {
     let editor = contributor("Editor", Role::Contributor, true).await?;
-    let first = create_record(&app, &editor, "/resorts", "First Resort", "GB")
+    let first = create_record(&app, &editor, "/resorts", "First Resort", "GB-ENG")
         .await?
         .record_id;
-    let second = create_record(&app, &editor, "/resorts", "Second Resort", "GB")
+    let second = create_record(&app, &editor, "/resorts", "Second Resort", "GB-ENG")
         .await?
         .record_id;
     create_record(&app, &editor, "/resorts", "Irish Resort", "IE").await?;
-    let first_park = create_record(&app, &editor, "/parks", "First Park", "GB")
+    let first_park = create_record(&app, &editor, "/parks", "First Park", "GB-ENG")
         .await?
         .record_id;
-    let second_park = create_record(&app, &editor, "/parks", "Second Park", "GB")
+    let second_park = create_record(&app, &editor, "/parks", "Second Park", "GB-ENG")
         .await?
         .record_id;
-    let standalone = create_record(&app, &editor, "/parks", "Standalone Park", "GB")
+    let standalone = create_record(&app, &editor, "/parks", "Standalone Park", "GB-ENG")
         .await?
         .record_id;
     for park in [first_park, second_park] {
         set_resort(&app, &editor, park, &first.to_string(), "0").await;
     }
 
-    let response = app.get("/api/v1/resorts?country=GB&limit=1").await;
+    let response = app.get("/api/v1/resorts?country=GB-ENG&limit=1").await;
     response.assert_ok().assert_json_count_at("resorts", 1);
     let body: Value = serde_json::from_str(&response.text())?;
     assert_eq!(body["resorts"][0]["id"], first.to_string());
     assert_eq!(body["next"], first.to_string());
     let response = app
-        .get(format!("/api/v1/resorts?country=GB&limit=1&after={first}"))
+        .get(format!(
+            "/api/v1/resorts?country=GB-ENG&limit=1&after={first}"
+        ))
         .await;
     response.assert_ok().assert_json_count_at("resorts", 1);
     let body: Value = serde_json::from_str(&response.text())?;
@@ -400,7 +402,7 @@ async fn only_resorts_are_paged_and_countries_count_destinations(
         .await
         .assert_ok()
         .assert_exact_json(json!({
-            "countries": [{"code": "GB", "destinations": 3}, {"code": "IE", "destinations": 1}]
+            "countries": [{"code": "GB-ENG", "destinations": 3}, {"code": "IE", "destinations": 1}]
         }));
     Ok(())
 }
@@ -413,9 +415,9 @@ async fn link_and_country_rules_are_rechecked_on_review_and_block_removal(
     let editor = contributor("Editor", Role::Contributor, true).await?;
     let moderator = contributor("Moderator", Role::Moderator, true).await?;
     let admin = contributor("Admin", Role::Admin, true).await?;
-    let creation = create_record(&app, &editor, "/resorts", "Resort", "GB").await?;
+    let creation = create_record(&app, &editor, "/resorts", "Resort", "GB-ENG").await?;
     let resort = creation.record_id;
-    let park = create_record(&app, &editor, "/parks", "Park", "GB")
+    let park = create_record(&app, &editor, "/parks", "Park", "GB-ENG")
         .await?
         .record_id;
     let foreign = create_record(&app, &editor, "/parks", "Foreign Park", "FR")
@@ -444,7 +446,7 @@ async fn link_and_country_rules_are_rechecked_on_review_and_block_removal(
         .assert_unprocessable();
     app.post(&resort_country)
         .acting_as(&editor)
-        .form([("country", "GB"), ("version", "1")])
+        .form([("country", "GB-ENG"), ("version", "1")])
         .await
         .assert_redirect();
 
@@ -518,7 +520,7 @@ async fn link_and_country_rules_are_rechecked_on_review_and_block_removal(
         .assert_ok()
         .assert_exact_json(json!({"resorts": [], "next": null}));
 
-    let another = create_record(&app, &admin, "/resorts", "Another Resort", "GB")
+    let another = create_record(&app, &admin, "/resorts", "Another Resort", "GB-ENG")
         .await?
         .record_id;
     set_resort(&app, &editor, park, &another.to_string(), "2").await;

@@ -34,7 +34,7 @@ async fn latest(user: &User) -> laravel::Result<Revision> {
 async fn resort(app: &Application, user: &User, name: &str) -> laravel::Result<Revision> {
     app.post("/resorts")
         .acting_as(user)
-        .form([("name", name), ("country", "GB")])
+        .form([("name", name), ("country", "GB-ENG")])
         .await
         .assert_redirect();
     latest(user).await

@@ -635,7 +635,10 @@ mod tests {
 
     #[test]
     fn return_paths_keep_queries_but_stay_on_this_site() {
-        assert_eq!(safe_path(Some("/parks?country=GB")), "/parks?country=GB");
+        assert_eq!(
+            safe_path(Some("/parks?country=GB-ENG")),
+            "/parks?country=GB-ENG"
+        );
         for path in [
             "https://example.com",
             "//example.com",

@@ -31,8 +31,8 @@ async fn countries_count_live_parks_only(app: Application) -> laravel::Result<()
     let mut ids = Vec::new();
     for (name, country) in [
         ("Irish Park", "IE"),
-        ("First Park", "GB"),
-        ("Second Park", "GB"),
+        ("First Park", "GB-ENG"),
+        ("Second Park", "GB-ENG"),
     ] {
         app.post("/parks")
             .acting_as(&admin)
@@ -51,7 +51,7 @@ async fn countries_count_live_parks_only(app: Application) -> laravel::Result<()
         .await
         .assert_ok()
         .assert_exact_json(json!({
-            "countries": [{"code": "GB", "destinations": 2}, {"code": "IE", "destinations": 1}]
+            "countries": [{"code": "GB-ENG", "destinations": 2}, {"code": "IE", "destinations": 1}]
         }));
 
     for park in &ids[..2] {
@@ -62,6 +62,6 @@ async fn countries_count_live_parks_only(app: Application) -> laravel::Result<()
     app.get("/api/v1/countries")
         .await
         .assert_ok()
-        .assert_exact_json(json!({ "countries": [{"code": "GB", "destinations": 1}] }));
+        .assert_exact_json(json!({ "countries": [{"code": "GB-ENG", "destinations": 1}] }));
     Ok(())
 }

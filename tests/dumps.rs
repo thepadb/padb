@@ -44,7 +44,7 @@ async fn user(username: &str, role: Role) -> laravel::Result<User> {
 async fn save_park(app: &Application, author: &User, name: &str) {
     app.post("/parks")
         .acting_as(author)
-        .json(json!({"name": name, "country": "GB"}))
+        .json(json!({"name": name, "country": "GB-ENG"}))
         .await
         .assert_status(302);
 }
@@ -449,7 +449,7 @@ async fn dump_publishes_csv_from_public_views_including_empty_record_types() -> 
             .acting_as(&trusted)
             .json(json!({
                 "name": name,
-                "country": "GB",
+                "country": "GB-ENG",
                 "status": "operating",
                 "began": "1980"
             }))
@@ -495,7 +495,7 @@ async fn dump_publishes_csv_from_public_views_including_empty_record_types() -> 
         assert_eq!(
             std::str::from_utf8(&parks_csv)?,
             format!(
-                "areas,country,id,name,name_history,operator_history,resort,status_history\r\n{},GB,{park_id},\"Park, \"\"North\"\"\nGate\",{},[],,{}\r\n",
+                "areas,country,id,name,name_history,operator_history,resort,status_history\r\n{},GB-ENG,{park_id},\"Park, \"\"North\"\"\nGate\",{},[],,{}\r\n",
                 json_cell("areas"),
                 json_cell("name_history"),
                 json_cell("status_history"),

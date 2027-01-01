@@ -34,14 +34,14 @@ test('verification signs in, and Onboarding returns to the page and updates the 
     await shown(page.getByRole('menu'));
     await expectAccessible(page);
 
-    await page.goto('/parks?country=GB');
+    await page.goto('/parks?country=GB-ENG');
     await expect(page).toHaveURL(/\/welcome\?/);
     const username = `Reader-${randomUUID().slice(0, 8)}`;
     await page.getByLabel('Username').fill(username);
     await page.getByLabel('New password').fill(password);
     await page.getByRole('checkbox', { name: 'I accept the contributor terms' }).check();
     await page.getByRole('button', { name: 'Finish onboarding' }).click();
-    await expect(page).toHaveURL('/parks?country=GB');
+    await expect(page).toHaveURL('/parks?country=GB-ENG');
     await account.click();
     await expect(page.getByRole('menu').getByText(username)).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Your profile' })).toHaveAttribute(

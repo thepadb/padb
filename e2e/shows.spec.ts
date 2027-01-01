@@ -16,8 +16,8 @@ async function createParkWithAreas(page: Page, parkName: string, areas: Readonly
     await page.goto('/parks/new');
     const form = sheet(page).getByRole('form', { name: 'New Park' });
     await form.getByLabel('Name', { exact: true }).fill(parkName);
-    await form.getByRole('combobox', { name: 'Country' }).fill('United Kingdom');
-    await page.getByRole('option', { name: 'United Kingdom', exact: true }).click();
+    await form.getByRole('combobox', { name: 'Country' }).fill('England');
+    await page.getByRole('option', { name: 'England', exact: true }).click();
     await form.getByRole('button', { name: 'Save' }).click();
     await expect(heading(page)).toHaveText(parkName);
     if (areas.length > 0) {

@@ -75,8 +75,8 @@ test('a profile shows when they joined and links their Revisions to each record,
 }) => {
     const { username } = await signInContributor(page);
     const [first, second] = await Promise.all([
-        addPark({ name: 'First Park', country: 'GB' }),
-        addPark({ name: 'Second Park', country: 'GB' }),
+        addPark({ name: 'First Park', country: 'GB-ENG' }),
+        addPark({ name: 'Second Park', country: 'GB-ENG' }),
     ]);
     await editCountry(page, first.id);
     await editCountry(page, second.id);
@@ -102,7 +102,7 @@ test('Load more appends older Revisions, announces them and moves focus on the l
     page,
 }) => {
     const { username } = await signInContributor(page);
-    const park = await addPark({ name: 'A Park with history', country: 'GB' });
+    const park = await addPark({ name: 'A Park with history', country: 'GB-ENG' });
     await editCountry(page, park.id);
     fixtureSql(
         `INSERT INTO revisions (id, record_type, record_id, contributor_id, changes, schema_version, created_at, accepted_at)
@@ -156,7 +156,7 @@ test('authors in a Park’s history link to their profiles', async ({ page }) =>
                 DATABASE_URL: process.env.DATABASE_URL ?? `postgres://padb_app:padb@127.0.0.1:${dbPort}/padb`,
             },
             input: JSON.stringify({
-                country: 'GB',
+                country: 'GB-ENG',
                 name_history: [{ name: 'Park with authors', first_used: null }],
             }),
         }),
@@ -196,7 +196,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test(`a profile with a role and Revisions passes axe in ${colorScheme}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme });
         const { username } = await signInContributor(page);
-        const park = await addPark({ name: 'An accessible Park', country: 'GB' });
+        const park = await addPark({ name: 'An accessible Park', country: 'GB-ENG' });
         await editCountry(page, park.id);
         fixtureSql("UPDATE users SET role = 'trusted_contributor' WHERE username = :'username';", { username });
         await page.goto(`/contributors/${username}`);

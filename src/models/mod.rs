@@ -27,7 +27,7 @@ pub(crate) mod walk_through;
 
 pub use api_key::ApiKey;
 pub use coaster::{CoasterStats, RideCoaster, RideModelCoaster};
-pub use country::{Country, is_alpha_2};
+pub use country::Country;
 pub use district::{District, DistrictNameHistory, DistrictStatusHistory};
 pub use dump::{Dump, DumpFile};
 pub use event::{

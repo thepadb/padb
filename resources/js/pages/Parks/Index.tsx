@@ -2,12 +2,12 @@ import { Link, router } from '@inertiajs/react';
 import { cn } from 'cn';
 import { LoaderIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useId, useRef } from 'react';
+import { Fragment, useId, useRef } from 'react';
 import { Placeholder, StatusName } from '@/components/sheet';
 import { pageHeading, quietNote } from '@/components/text';
 import { index as parksIndex } from '@/generated/routes/parks';
 import type { ParkResource, ParksIndexProps } from '@/generated/types';
-import { countries, countryName, flag } from '@/lib/country';
+import { countryGroups, countryName, flag } from '@/lib/country';
 import { fetchParksPage, parkUrl } from '@/lib/park';
 import { useHydrated } from '@/lib/use-hydrated';
 import { type Page, usePages } from '@/lib/use-pages';
@@ -21,6 +21,8 @@ const countrySelect = cn(
 );
 const countryOption =
     'flex items-center gap-2 px-2 py-1 hover:bg-muted checked:bg-accent checked:text-accent-foreground';
+// Its countries sit further in than the rest, so the group's end shows
+const countryGroup = 'text-muted-foreground [&_option]:pl-6 [&_option]:text-foreground';
 
 export default function ParksIndex({ parks, next, country }: ParksIndexProps) {
     const activeCountry = country ?? undefined;
@@ -60,11 +62,20 @@ function CountryFilter({ country }: { country: string | undefined }) {
                 <option value="" className={countryOption}>
                     <span aria-hidden="true">🌐</span> Every country
                 </option>
-                {countries.map(({ code, name }) => (
-                    <option key={code} value={code} className={countryOption}>
-                        <span aria-hidden="true">{flag(code)}</span> {name}
-                    </option>
-                ))}
+                {countryGroups.map(({ name: group, countries }) => {
+                    const options = countries.map(({ code, name }) => (
+                        <option key={code} value={code} className={countryOption}>
+                            <span aria-hidden="true">{flag(code)}</span> {name}
+                        </option>
+                    ));
+                    return group ? (
+                        <optgroup key={group} label={group} className={countryGroup}>
+                            {options}
+                        </optgroup>
+                    ) : (
+                        <Fragment key={countries[0]?.code}>{options}</Fragment>
+                    );
+                })}
             </select>
             {!hydrated && (
                 <Button type="submit" variant="outline">

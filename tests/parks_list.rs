@@ -28,7 +28,7 @@ async fn lists_empty_page_when_no_parks_exist(app: Application) -> laravel::Resu
 async fn pages_oldest_first_with_cursor_and_limit(app: Application) -> laravel::Result<()> {
     let mut created = Vec::new();
     for name in ["Alpha Park", "Beta Park", "Gamma Park"] {
-        created.push(add_park(name, "GB").await?);
+        created.push(add_park(name, "GB-ENG").await?);
     }
     created.sort_by_key(|park| park.id);
 
@@ -66,13 +66,13 @@ async fn pages_oldest_first_with_cursor_and_limit(app: Application) -> laravel::
 
 #[laravel::test]
 async fn filters_by_country_and_combines_with_paging(app: Application) -> laravel::Result<()> {
-    let gb_one = add_park("Alton Towers", "GB").await?;
+    let gb_one = add_park("Alton Towers", "GB-ENG").await?;
     let _de = add_park("Europa-Park", "DE").await?;
-    let gb_two = add_park("Thorpe Park", "GB").await?;
+    let gb_two = add_park("Thorpe Park", "GB-ENG").await?;
     let mut gb = [gb_one, gb_two];
     gb.sort_by_key(|park| park.id);
 
-    let first = app.get("/api/v1/parks?country=GB&limit=1").await;
+    let first = app.get("/api/v1/parks?country=GB-ENG&limit=1").await;
     first.assert_ok();
     let first_body: Value = serde_json::from_str(&first.text()).unwrap();
     assert_eq!(first_body["parks"].as_array().unwrap().len(), 1);
@@ -80,7 +80,9 @@ async fn filters_by_country_and_combines_with_paging(app: Application) -> larave
     let cursor = first_body["next"].as_str().unwrap();
 
     let second = app
-        .get(format!("/api/v1/parks?country=GB&limit=1&after={cursor}"))
+        .get(format!(
+            "/api/v1/parks?country=GB-ENG&limit=1&after={cursor}"
+        ))
         .await;
     second.assert_ok();
     let second_body: Value = serde_json::from_str(&second.text()).unwrap();
@@ -108,7 +110,7 @@ async fn refuses_bad_after_limit_and_country(app: Application) -> laravel::Resul
     }
 
     for repeated in [
-        "/api/v1/parks?country=GB&country=FR",
+        "/api/v1/parks?country=GB-ENG&country=FR",
         "/api/v1/parks?limit=10&limit=20",
         "/api/v1/parks?after=",
         "/api/v1/parks?limit=",
@@ -125,7 +127,7 @@ async fn default_page_size_is_50_and_full_last_page_has_no_next_cursor(
     app: Application,
 ) -> laravel::Result<()> {
     for index in 0..50 {
-        add_park(&format!("Park {index}"), "GB").await?;
+        add_park(&format!("Park {index}"), "GB-ENG").await?;
     }
 
     let response = app.get("/api/v1/parks").await;
@@ -150,8 +152,8 @@ async fn default_page_size_is_50_and_full_last_page_has_no_next_cursor(
 
 #[laravel::test]
 async fn a_park_created_while_paging_is_visited_once(app: Application) -> laravel::Result<()> {
-    let first_park = add_park("First", "GB").await?;
-    let second_park = add_park("Second", "GB").await?;
+    let first_park = add_park("First", "GB-ENG").await?;
+    let second_park = add_park("Second", "GB-ENG").await?;
 
     let page_one = app.get("/api/v1/parks?limit=1").await;
     page_one.assert_ok();
@@ -159,7 +161,7 @@ async fn a_park_created_while_paging_is_visited_once(app: Application) -> larave
     let cursor = page_one_body["next"].as_str().unwrap();
 
     // Create a third Park after taking page one; UUIDv7 orders it after the first two
-    let third_park = add_park("Third", "GB").await?;
+    let third_park = add_park("Third", "GB-ENG").await?;
 
     let page_two = app
         .get(format!("/api/v1/parks?limit=10&after={cursor}"))

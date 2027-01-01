@@ -86,6 +86,16 @@ test('filters without JavaScript, through the server', async ({ browser }) => {
     await context.close();
 });
 
+test("lists the UK's countries under United Kingdom", async ({ page }) => {
+    await goHydrated(page, '/parks');
+    await expect(countryFilter(page).locator('optgroup[label="United Kingdom"] > option')).toHaveText([
+        /England$/,
+        /Northern Ireland$/,
+        /Scotland$/,
+        /Wales$/,
+    ]);
+});
+
 test('says when a country has no Parks', async ({ page }) => {
     await page.goto('/parks?country=AQ');
     await expect(sheet(page).getByText('No Parks in Antarctica yet.')).toBeVisible();

@@ -13,7 +13,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             const manufacturer = `Foundry ${suffix}`;
             const model = `Inverted ${suffix}`;
             const ride = `Nemesis ${suffix}`;
-            const park = await addPark({ name: `Park ${suffix}`, country: 'GB', areas: [{ name: 'Valley' }] });
+            const park = await addPark({ name: `Park ${suffix}`, country: 'GB-ENG', areas: [{ name: 'Valley' }] });
             await signInContributor(page, 'trusted_contributor');
             await page.goto('/manufacturers/new');
             const makerForm = sheet(page).getByRole('form', { name: 'New Manufacturer' });

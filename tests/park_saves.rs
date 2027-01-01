@@ -26,7 +26,7 @@ async fn park_saves_distinguish_unsupported_edits_from_incomplete_onboarding(
     _app: Application,
 ) -> laravel::Result<()> {
     let author = contributor().await?;
-    let edit = || ParkSave::ChangeCountry(Country::try_from(String::from("GB")).unwrap());
+    let edit = || ParkSave::ChangeCountry(Country::try_from(String::from("GB-ENG")).unwrap());
     assert!(matches!(
         Park::save_revision(None, i64::MAX, edit()).await?,
         ParkSaveResult::NotOnboarded
@@ -44,7 +44,7 @@ async fn a_contributor_can_create_and_rename_a_park(app: Application) -> laravel
     let creation = app
         .post("/parks")
         .acting_as(&author)
-        .form([("name", "First Park"), ("country", "GB")])
+        .form([("name", "First Park"), ("country", "GB-ENG")])
         .await;
     let location = creation.header("location").unwrap();
     let id = location.strip_prefix("/parks/").unwrap().get(..36).unwrap();
@@ -56,7 +56,7 @@ async fn a_contributor_can_create_and_rename_a_park(app: Application) -> laravel
         serde_json::to_value(&revision.changes.0).unwrap(),
         json!({
             "name": {"from": null, "to": "First Park"},
-            "country": {"from": null, "to": "GB"},
+            "country": {"from": null, "to": "GB-ENG"},
             "name_history": {"added": [{"position": 0, "name": "First Park", "first_used": null}]}
         })
     );
@@ -128,7 +128,7 @@ async fn a_contributor_can_create_and_rename_a_park(app: Application) -> laravel
     assert_eq!(
         serde_json::to_value(&revisions[3].changes.0).unwrap(),
         json!({
-            "country": {"from": "GB", "to": "FR"}
+            "country": {"from": "GB-ENG", "to": "FR"}
         })
     );
     app.assert_database_count("changes", 4).await;
@@ -164,7 +164,7 @@ async fn the_first_status_is_public_and_recorded_in_the_creation_revision(
         (json!({ "began": null }), json!([]), Value::Null),
         (json!({}), json!([]), Value::Null),
     ] {
-        let mut body = json!({ "name": "First Park", "country": "GB" });
+        let mut body = json!({ "name": "First Park", "country": "GB-ENG" });
         body.as_object_mut()
             .unwrap()
             .extend(fields.as_object().unwrap().clone());
@@ -199,7 +199,7 @@ async fn a_first_status_date_requires_a_status(app: Application) -> laravel::Res
     let author = contributor().await?;
     app.post("/parks")
         .acting_as(&author)
-        .json(json!({"name": "First Park", "country": "GB", "began": "1980"}))
+        .json(json!({"name": "First Park", "country": "GB-ENG", "began": "1980"}))
         .await
         .assert_unprocessable()
         .assert_json_path(
@@ -215,7 +215,7 @@ async fn a_first_status_date_requires_a_status(app: Application) -> laravel::Res
 async fn a_bad_first_status_date_does_not_create_a_park(app: Application) -> laravel::Result<()> {
     let author = contributor().await?;
     let response = app.post("/parks").acting_as(&author)
-        .json(json!({"name": "First Park", "country": "GB", "status": "operating", "began": "1980-13"}))
+        .json(json!({"name": "First Park", "country": "GB-ENG", "status": "operating", "began": "1980-13"}))
         .await;
     response
         .assert_unprocessable()
@@ -231,7 +231,7 @@ async fn roll_back_a_park_save_if_any_write_fails(app: Application) -> laravel::
     let creation = app
         .post("/parks")
         .acting_as(&author)
-        .form([("name", "First Park"), ("country", "GB")])
+        .form([("name", "First Park"), ("country", "GB-ENG")])
         .await;
     let id = creation
         .header("location")
@@ -261,7 +261,7 @@ async fn roll_back_a_park_save_if_any_write_fails(app: Application) -> laravel::
         db::default_connection()?.query(add).statement().await?;
         app.post("/parks")
             .acting_as(&author)
-            .json(json!({"name": "Second Park", "country": "GB"}))
+            .json(json!({"name": "Second Park", "country": "GB-ENG"}))
             .await
             .assert_status(500);
         app.post(format!("/parks/{id}/name"))
@@ -312,18 +312,18 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
             let stdout = String::from_utf8_lossy(&output.stdout);
             assert!(message.contains(expected) || stdout.contains(expected), "{message} {stdout}");
         };
-        let first = json!({"name_history":[{"name":"First Park"}],"country":"GB"});
+        let first = json!({"name_history":[{"name":"First Park"}],"country":"GB-ENG"});
         let second = json!({"name_history":[{"name":"Second Park"}],"country":"FR"});
         refusal(run(&["create-park"], json!({
-            "name_history":[{"name":"Dated Park","first_use":"1994"}],"country":"GB"
+            "name_history":[{"name":"Dated Park","first_use":"1994"}],"country":"GB-ENG"
         })), "name_history[0].first_use: unknown field `first_use`");
         refusal(run(&["create-park"], json!([first, {"country":"ZZ","name_history":[{"name":"Invalid"}]}])), "[1].country");
         app.assert_database_count("parks", 0).await;
-        refusal(run(&["create-park"], json!([first, {"country":"GB","name_history":[{"name":" "}]} ,second])), "[1]: name_history");
+        refusal(run(&["create-park"], json!([first, {"country":"GB-ENG","name_history":[{"name":" "}]} ,second])), "[1]: name_history");
         app.assert_database_count("parks", 1).await;
         let batch = parse(run(&["create-park"], json!([first, second])));
         assert_eq!(batch.as_array().unwrap().len(), 2);
-        let single = parse(run(&["create-park"], json!({"name_history":[{"name":" First Park "}],"country":"GB"})));
+        let single = parse(run(&["create-park"], json!({"name_history":[{"name":" First Park "}],"country":"GB-ENG"})));
         assert_eq!(single["name"], " First Park ");
         let author = app.scope(contributor).await?;
         let single_id = single["id"].as_str().unwrap();
@@ -385,7 +385,7 @@ async fn system_commands_use_the_same_revision_log_and_report_batch_errors() -> 
             let revisions = Revision::query().order_by(Revision::id).get().await?;
             assert_eq!(serde_json::to_value(&revisions.last().unwrap().changes.0).unwrap(), json!({
                 "name": {"from": "First Park", "to": "Updated Park"},
-                "country": {"from": "GB", "to": "IE"},
+                "country": {"from": "GB-ENG", "to": "IE"},
                 "name_history": {"changed": [{"position": 0, "from": {"name": "First Park", "first_used": null}, "to": {"name": "Updated Park", "first_used": null}}]}
             }));
             Ok(())
@@ -445,7 +445,7 @@ async fn park_writes_require_onboarding_and_valid_fields(app: Application) -> la
     .await?;
     app.post("/parks")
         .acting_as(&newcomer)
-        .form([("name", "New Park"), ("country", "GB")])
+        .form([("name", "New Park"), ("country", "GB-ENG")])
         .await
         .assert_redirect_to("/welcome?redirect=%2Fparks");
     let older = create!(User {
@@ -460,7 +460,7 @@ async fn park_writes_require_onboarding_and_valid_fields(app: Application) -> la
     .await?;
     app.post("/parks")
         .acting_as(&older)
-        .json(json!({"name": "New Park", "country": "GB"}))
+        .json(json!({"name": "New Park", "country": "GB-ENG"}))
         .await
         .assert_unprocessable()
         .assert_json_path(
@@ -477,7 +477,7 @@ async fn park_writes_require_onboarding_and_valid_fields(app: Application) -> la
     app.assert_database_empty("parks").await;
     app.assert_database_empty("revisions").await;
     for data in [
-        json!({"name": null, "country": "GB"}),
+        json!({"name": null, "country": "GB-ENG"}),
         json!({"name": "Park", "country": null}),
     ] {
         app.post("/parks")
@@ -489,7 +489,7 @@ async fn park_writes_require_onboarding_and_valid_fields(app: Application) -> la
     assert!(
         !app.post("/parks")
             .acting_as(&author)
-            .json(json!({"name": "Park", "country": "GB", "unknown": true}))
+            .json(json!({"name": "Park", "country": "GB-ENG", "unknown": true}))
             .await
             .status()
             .is_success()
@@ -506,7 +506,7 @@ async fn invalid_updates_leave_the_park_and_its_revision_log_unchanged(
     let creation = app
         .post("/parks")
         .acting_as(&author)
-        .form([("name", "First Park"), ("country", "GB")])
+        .form([("name", "First Park"), ("country", "GB-ENG")])
         .await;
     let location = creation.header("location").unwrap();
     let name = format!("{location}/name");
@@ -555,7 +555,7 @@ async fn invalid_updates_leave_the_park_and_its_revision_log_unchanged(
         .await
         .assert_ok()
         .assert_json_path("name", "First Park")
-        .assert_json_path("country", "GB")
+        .assert_json_path("country", "GB-ENG")
         .assert_json_path(
             "name_history",
             json!([{"name": "First Park", "first_used": null}]),
@@ -571,12 +571,12 @@ async fn unchanged_and_unknown_park_saves_are_refused(app: Application) -> larav
     let creation = app
         .post("/parks")
         .acting_as(&author)
-        .form([("name", "First Park"), ("country", "GB")])
+        .form([("name", "First Park"), ("country", "GB-ENG")])
         .await;
     let path = format!("{}/country", creation.header("location").unwrap());
     app.post(path)
         .acting_as(&author)
-        .json(json!({"country": "GB", "version": "0"}))
+        .json(json!({"country": "GB-ENG", "version": "0"}))
         .await
         .assert_unprocessable()
         .assert_json_path("errors.save.0", "This save changes nothing.");
@@ -597,7 +597,7 @@ async fn concurrent_saves_at_the_same_version_refuse_one_of_them() -> laravel::R
         let creation = app
             .post("/parks")
             .acting_as(&owner)
-            .form([("name", "First Park"), ("country", "GB")])
+            .form([("name", "First Park"), ("country", "GB-ENG")])
             .await;
         creation.assert_redirect();
         let id = creation

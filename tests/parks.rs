@@ -12,7 +12,7 @@ async fn reads_a_park_by_id_with_empty_histories_and_areas(
 ) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Alton Towers".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
     create!(ParkNameHistory {
@@ -30,7 +30,7 @@ async fn reads_a_park_by_id_with_empty_histories_and_areas(
         json!({
             "id": park.id.to_string(),
             "name": "Alton Towers",
-            "country": "GB",
+            "country": "GB-ENG",
             "resort": null,
             "status_history": [],
             "name_history": [{ "name": "Alton Towers", "first_used": null }],
@@ -70,7 +70,7 @@ async fn reads_status_history_in_saved_order_with_partial_dates(
 ) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Camelot".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
 
@@ -115,7 +115,7 @@ async fn reads_name_history_in_saved_order_with_partial_dates(
 ) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Alton Towers Resort".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
 
@@ -156,7 +156,7 @@ async fn reads_name_history_in_saved_order_with_partial_dates(
 async fn reads_areas_in_alphabetical_order(app: Application) -> laravel::Result<()> {
     let park = create!(Park {
         name: "Alton Towers".to_owned(),
-        country: "GB".to_owned(),
+        country: "GB-ENG".to_owned(),
     })
     .await?;
 

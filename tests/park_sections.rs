@@ -22,7 +22,12 @@ async fn contributor() -> laravel::Result<User> {
 }
 
 async fn park(app: &Application, author: &User) -> String {
-    create_park(app, author, json!({"country": "GB", "name": "Lakeside"})).await
+    create_park(
+        app,
+        author,
+        json!({"country": "GB-ENG", "name": "Lakeside"}),
+    )
+    .await
 }
 
 async fn create_park(app: &Application, author: &User, payload: Value) -> String {
@@ -96,7 +101,7 @@ async fn areas_are_saved_with_stable_ids_and_revision_diffs(
 async fn creation_records_areas_and_histories_as_added(app: Application) -> laravel::Result<()> {
     let author = contributor().await?;
     let id = create_park(&app, &author, json!({
-        "country": "GB",
+        "country": "GB-ENG",
         "name_history": [{"name": "Lakeside Gardens", "first_used": "1971"}, {"name": "Lakeside"}],
         "status_history": [{"status": "operating", "began": "2024-02-29"}, {"status": "closed"}],
         "areas": [{"name": "Pier"}],
@@ -130,7 +135,7 @@ async fn creation_records_areas_and_histories_as_added(app: Application) -> lara
         latest_changes(&id).await?,
         json!({
             "name": {"from": null, "to": "Lakeside"},
-            "country": {"from": null, "to": "GB"},
+            "country": {"from": null, "to": "GB-ENG"},
             "name_history": {"added": [
                 {"position": 0, "name": "Lakeside Gardens", "first_used": "1971"},
                 {"position": 1, "name": "Lakeside", "first_used": null}
@@ -147,7 +152,7 @@ async fn creation_records_areas_and_histories_as_added(app: Application) -> lara
         &app,
         &author,
         json!({
-            "country": "GB", "name_history": [{"name": "Bare Fields"}], "status_history": []
+            "country": "GB-ENG", "name_history": [{"name": "Bare Fields"}], "status_history": []
         }),
     )
     .await;
@@ -173,15 +178,15 @@ async fn missing_empty_and_mixed_creation_inputs_are_refused(
 ) -> laravel::Result<()> {
     let author = contributor().await?;
     for data in [
-        json!({"country": "GB"}),
-        json!({"country": "GB", "name_history": []}),
-        json!({"country": "GB", "name_history": null}),
-        json!({"country": "GB", "name_history": [{"name": " "}]}),
-        json!({"country": "GB", "name": "Mixed", "name_history": [{"name": "One"}]}),
-        json!({"country": "GB", "name_history": [{"name": "Park"}], "status_history": null}),
-        json!({"country": "GB", "name_history": [{"name": "Park"}], "areas": null}),
-        json!({"country": "GB", "name_history": [{"name": "Park"}], "areas": [{"name": " "}]}),
-        json!({"country": "GB", "name_history": [{"name": "Park"}], "areas": [{"id": str::uuid7(), "name": "Pier"}]}),
+        json!({"country": "GB-ENG"}),
+        json!({"country": "GB-ENG", "name_history": []}),
+        json!({"country": "GB-ENG", "name_history": null}),
+        json!({"country": "GB-ENG", "name_history": [{"name": " "}]}),
+        json!({"country": "GB-ENG", "name": "Mixed", "name_history": [{"name": "One"}]}),
+        json!({"country": "GB-ENG", "name_history": [{"name": "Park"}], "status_history": null}),
+        json!({"country": "GB-ENG", "name_history": [{"name": "Park"}], "areas": null}),
+        json!({"country": "GB-ENG", "name_history": [{"name": "Park"}], "areas": [{"name": " "}]}),
+        json!({"country": "GB-ENG", "name_history": [{"name": "Park"}], "areas": [{"id": str::uuid7(), "name": "Pier"}]}),
     ] {
         app.post("/parks")
             .acting_as(&author)
@@ -203,7 +208,7 @@ async fn areas_can_be_emptied_but_omitted_and_unchanged_areas_are_kept(
         &app,
         &author,
         json!({
-            "country": "GB", "name": "Lakeside", "areas": [{"name": "Pier"}, {"name": "Meadow"}]
+            "country": "GB-ENG", "name": "Lakeside", "areas": [{"name": "Pier"}, {"name": "Meadow"}]
         }),
     )
     .await;
@@ -244,7 +249,7 @@ async fn malformed_or_unowned_areas_are_refused_beside_the_fields(
         &app,
         &author,
         json!({
-            "country": "GB", "name": "Lakeside", "areas": [{"name": "Pier"}]
+            "country": "GB-ENG", "name": "Lakeside", "areas": [{"name": "Pier"}]
         }),
     )
     .await;
@@ -252,7 +257,7 @@ async fn malformed_or_unowned_areas_are_refused_beside_the_fields(
         &app,
         &author,
         json!({
-            "country": "GB", "name": "Riverside", "areas": [{"name": "Bank"}]
+            "country": "GB-ENG", "name": "Riverside", "areas": [{"name": "Bank"}]
         }),
     )
     .await;
@@ -312,7 +317,7 @@ async fn editing_whole_name_history_sets_the_last_name_and_records_diffs(
         &app,
         &author,
         json!({
-            "country": "GB", "name_history": [
+            "country": "GB-ENG", "name_history": [
                 {"name": "Lakeside", "first_used": "1971"},
                 {"name": "Lakeside Resort", "first_used": "1994"}
             ]
@@ -470,7 +475,7 @@ async fn failed_area_or_history_writes_roll_back_the_record_revision_and_change_
         &app,
         &author,
         json!({
-            "country": "GB", "name_history": [{"name": "Lakeside"}],
+            "country": "GB-ENG", "name_history": [{"name": "Lakeside"}],
             "status_history": [{"status": "operating"}], "areas": [{"name": "Pier"}]
         }),
     )
@@ -592,7 +597,7 @@ async fn editing_whole_status_history_preserves_order_and_records_diffs(
         &app,
         &author,
         json!({
-            "country": "GB", "name": "Lakeside", "status_history": [announced, closed]
+            "country": "GB-ENG", "name": "Lakeside", "status_history": [announced, closed]
         }),
     )
     .await;

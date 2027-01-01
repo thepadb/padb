@@ -1,4 +1,4 @@
-// Country codes a Park may record, the same list the API checks against. See ADR 0009
+// Country codes a record may hold, the same list the API checks against. See ADR 0009, ADR 0028
 
 // English names, our own rather than the runtime's: Node and each browser carry different locale data, so
 // `Intl.DisplayNames` and `localeCompare` could name and order countries one way on the server and another in the
@@ -73,6 +73,7 @@ const NAMES: Readonly<Record<string, string>> = {
     EC: 'Ecuador',
     EG: 'Egypt',
     SV: 'El Salvador',
+    'GB-ENG': 'England',
     GQ: 'Equatorial Guinea',
     ER: 'Eritrea',
     EE: 'Estonia',
@@ -169,6 +170,7 @@ const NAMES: Readonly<Record<string, string>> = {
     NF: 'Norfolk Island',
     KP: 'North Korea',
     MK: 'North Macedonia',
+    'GB-NIR': 'Northern Ireland',
     MP: 'Northern Mariana Islands',
     NO: 'Norway',
     OM: 'Oman',
@@ -193,6 +195,7 @@ const NAMES: Readonly<Record<string, string>> = {
     SM: 'San Marino',
     ST: 'São Tomé and Príncipe',
     SA: 'Saudi Arabia',
+    'GB-SCT': 'Scotland',
     SN: 'Senegal',
     RS: 'Serbia',
     SC: 'Seychelles',
@@ -239,7 +242,6 @@ const NAMES: Readonly<Record<string, string>> = {
     UG: 'Uganda',
     UA: 'Ukraine',
     AE: 'United Arab Emirates',
-    GB: 'United Kingdom',
     US: 'United States',
     UY: 'Uruguay',
     UM: 'US Outlying Islands',
@@ -249,6 +251,7 @@ const NAMES: Readonly<Record<string, string>> = {
     VA: 'Vatican City',
     VE: 'Venezuela',
     VN: 'Vietnam',
+    'GB-WLS': 'Wales',
     WF: 'Wallis and Futuna',
     EH: 'Western Sahara',
     YE: 'Yemen',
@@ -256,12 +259,12 @@ const NAMES: Readonly<Record<string, string>> = {
     ZW: 'Zimbabwe',
 };
 
-/** Officially assigned ISO 3166-1 alpha-2 codes, matching `ALPHA_2` in `src/models/country.rs`. */
-const ALPHA_2 = new Set(Object.keys(NAMES));
+/** Every code the API accepts, matching `CODES` in `src/models/country.rs`. */
+const CODES = new Set(Object.keys(NAMES));
 
 /** True for a code the API accepts as a Park's country. */
 export function isCountry(code: string): boolean {
-    return ALPHA_2.has(code);
+    return CODES.has(code);
 }
 
 /** Every country, with its English name, in order of name. */
@@ -270,12 +273,35 @@ export const countries: ReadonlyArray<{ code: string; name: string }> = Object.e
     name,
 }));
 
+type CountryGroup = { name: string | null; countries: typeof countries };
+
+const inUk = ({ code }: { code: string }) => code.startsWith('GB-');
+const outsideUk = countries.filter(country => !inUk(country));
+const afterUk = outsideUk.findIndex(({ code }) => code === 'US');
+
+/** Every country for a picker: the UK's four together under "United Kingdom", where that falls by name. */
+export const countryGroups: ReadonlyArray<CountryGroup> = [
+    { name: null, countries: outsideUk.slice(0, afterUk) },
+    { name: 'United Kingdom', countries: countries.filter(inUk) },
+    { name: null, countries: outsideUk.slice(afterUk) },
+];
+
 /** A country's English name, or its code for one the API would refuse. */
 export function countryName(code: string): string {
     return NAMES[code] ?? code;
 }
 
-/** A country's flag emoji: its code as a pair of regional indicator symbols. */
+// Unicode has flags for these three only; Northern Ireland has none of its own, so it shows the UK's
+const UK_FLAGS: Readonly<Record<string, string>> = {
+    'GB-ENG': '🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}',
+    'GB-SCT': '🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}',
+    'GB-WLS': '🏴\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}',
+};
+
+/** A country's flag emoji: its two-letter code as a pair of regional indicator symbols, or a UK country's own. */
 export function flag(code: string): string {
-    return String.fromCodePoint(...[...code].map(letter => 0x1f1e6 + letter.charCodeAt(0) - 65));
+    return (
+        UK_FLAGS[code]
+        ?? String.fromCodePoint(...[...code.slice(0, 2)].map(letter => 0x1f1e6 + letter.charCodeAt(0) - 65))
+    );
 }

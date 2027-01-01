@@ -1116,6 +1116,13 @@ async fn apply_revision(
         mut operators,
         mut skipped,
     } = plan_revision(revision, changes, park.as_ref(), &details, since, direction);
+    if let Some(code) = &country
+        && let Err(error) = Country::try_from(code.clone())
+    {
+        laravel::validation::invalid!(revision => format!(
+            "{error}. Resubmit this Revision with a valid country code."
+        ));
+    }
     let before_resort = park.as_ref().and_then(|park| park.resort_id);
     let before_country = park.as_ref().map(|park| park.country.as_str());
     if let Some(code) = country.as_deref().or(before_country)
@@ -1202,7 +1209,8 @@ fn plan_revision(
         .country
         .as_ref()
         .filter(|_| eligible("country"))
-        .and_then(|change| field_value(change, park.map(|park| &park.country), undo));
+        .and_then(|change| field_value(change, park.map(|park| &park.country), undo))
+        .filter(|code| !undo || Country::try_from(code.clone()).is_ok());
     let resort = changes.resort.as_ref().and_then(|change| {
         planned(
             eligible("resort"),

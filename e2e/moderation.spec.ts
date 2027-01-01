@@ -98,7 +98,7 @@ async function choose(page: Page, role: string) {
 test('a Contributor banned while signed in is told so when they save, and saves again once unbanned', async ({
     page,
 }) => {
-    const park = await addPark({ name: 'Banned Park', country: 'GB' });
+    const park = await addPark({ name: 'Banned Park', country: 'GB-ENG' });
     const username = await onboard(page);
     moderate(['ban', username]);
     await page.goto(`/parks/${parkParam(park)}`);
@@ -117,7 +117,7 @@ test('a Moderator bans from a profile, after confirming, refusing the next save,
     page,
     browser,
 }) => {
-    const park = await addPark({ name: 'Moderated Park', country: 'GB' });
+    const park = await addPark({ name: 'Moderated Park', country: 'GB-ENG' });
     const target = await signedIn(browser);
     await target.page.goto(`/parks/${parkParam(park)}`);
     const form = await startChangingCountry(target.page, 'irel');
@@ -386,13 +386,13 @@ test('a Moderator promotes a Contributor from their profile, whose next save goe
     page,
     browser,
 }) => {
-    const park = await addPark({ name: 'Standing Park', country: 'GB' });
+    const park = await addPark({ name: 'Standing Park', country: 'GB-ENG' });
     const author = await signedIn(browser, { inReview: true });
     await author.page.goto(`/parks/${parkParam(park)}`);
     const pending = await startChangingCountry(author.page, 'fran');
     await pending.getByRole('button', { name: 'Save' }).click();
     await expect(pending).toBeHidden();
-    expect(await countryOf(page, park.id)).toBe('GB');
+    expect(await countryOf(page, park.id)).toBe('GB-ENG');
     await onboard(page, { role: 'moderator' });
 
     await openProfile(page, author.username);
@@ -409,7 +409,7 @@ test('a Moderator promotes a Contributor from their profile, whose next save goe
     await expectAccessible(page);
 
     // Their Pending edit stays Pending, but the next goes live
-    expect(await countryOf(page, park.id)).toBe('GB');
+    expect(await countryOf(page, park.id)).toBe('GB-ENG');
     await author.page.reload();
     const live = await startChangingCountry(author.page, 'irel');
     await live.getByRole('button', { name: 'Save' }).click();
@@ -446,8 +446,8 @@ test('a Moderator promotes from Pending and Demotes from Recent, but never on th
     page,
     browser,
 }) => {
-    const theirs = await addPark({ name: 'Their Review Park', country: 'GB' });
-    const mine = await addPark({ name: 'My Review Park', country: 'GB' });
+    const theirs = await addPark({ name: 'Their Review Park', country: 'GB-ENG' });
+    const mine = await addPark({ name: 'My Review Park', country: 'GB-ENG' });
     const author = await signedIn(browser, { inReview: true });
     await author.page.goto(`/parks/${parkParam(theirs)}`);
     const form = await startChangingCountry(author.page, 'fran');
@@ -499,7 +499,7 @@ test('a Moderator Rejects then Demotes a Contributor from Recent, so their next 
     page,
     browser,
 }) => {
-    const park = await addPark({ name: 'Demoted Park', country: 'GB' });
+    const park = await addPark({ name: 'Demoted Park', country: 'GB-ENG' });
     const author = await signedIn(browser);
     await author.page.goto(`/parks/${parkParam(park)}`);
     const form = await startChangingCountry(author.page, 'irel');
@@ -516,7 +516,7 @@ test('a Moderator Rejects then Demotes a Contributor from Recent, so their next 
     await revision.getByRole('form', { name: 'Reject' }).getByRole('button', { name: 'Reject' }).click();
     await expect(revision.getByRole('status').filter({ hasText: 'Rejected.' })).toBeVisible();
     await expect(revision).toBeFocused();
-    expect(await countryOf(page, park.id)).toBe('GB');
+    expect(await countryOf(page, park.id)).toBe('GB-ENG');
     await demote.click();
     const dialog = page.getByRole('alertdialog', { name: `Demote ${author.username}?` });
     await dialog.getByRole('button', { name: 'Demote', exact: true }).click();
@@ -532,7 +532,7 @@ test('a Moderator Rejects then Demotes a Contributor from Recent, so their next 
     const next = await startChangingCountry(author.page, 'fran');
     await next.getByRole('button', { name: 'Save' }).click();
     await expect(next).toBeHidden();
-    expect(await countryOf(page, park.id)).toBe('GB');
+    expect(await countryOf(page, park.id)).toBe('GB-ENG');
     await author.page.context().close();
     await page.goto('/review');
     await expect(

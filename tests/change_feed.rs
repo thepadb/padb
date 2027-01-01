@@ -152,7 +152,7 @@ async fn live_saves_and_accepts_add_entries_and_pending_saves_do_not() -> larave
             app,
             &trusted,
             "/parks",
-            json!({"name": "Live Park", "country": "GB"}),
+            json!({"name": "Live Park", "country": "GB-ENG"}),
         )
         .await;
         let live = latest(app, RecordType::Park).await?.record_id.to_string();
@@ -246,7 +246,7 @@ async fn rejecting_a_live_edit_publishes_the_reverted_park_but_rejecting_a_pendi
             app,
             &author,
             "/parks",
-            json!({"name": "Live Park", "country": "GB"}),
+            json!({"name": "Live Park", "country": "GB-ENG"}),
         )
         .await;
         let park = latest(app, RecordType::Park).await?.record_id.to_string();
@@ -287,7 +287,7 @@ async fn rejecting_a_live_edit_publishes_the_reverted_park_but_rejecting_a_pendi
         let after = feed(app, &query, 1).await;
         assert_eq!(ids(&after), [park.as_str()]);
         let entry = &after["changes"][0];
-        assert_eq!(entry["record"]["country"], "GB");
+        assert_eq!(entry["record"]["country"], "GB-ENG");
         assert_eq!(
             entry["record"],
             get(app, &format!("/api/v1/parks/{park}")).await
@@ -309,7 +309,7 @@ async fn deleting_a_park_that_was_never_public_leaves_it_out_of_the_feed() -> la
             app,
             &newcomer,
             "/parks",
-            json!({"name": "Pending Park", "country": "GB"}),
+            json!({"name": "Pending Park", "country": "GB-ENG"}),
         )
         .await;
         let pending = latest(app, RecordType::Park).await?.record_id;
@@ -324,7 +324,7 @@ async fn deleting_a_park_that_was_never_public_leaves_it_out_of_the_feed() -> la
             app,
             &admin,
             "/parks",
-            json!({"name": "Live Park", "country": "GB"}),
+            json!({"name": "Live Park", "country": "GB-ENG"}),
         )
         .await;
         let live = latest(app, RecordType::Park).await?.record_id.to_string();
@@ -344,7 +344,7 @@ async fn deleting_a_seeded_park_with_only_a_pending_edit_publishes_a_tombstone()
                 let newcomer = user("newcomer", Role::Contributor).await?;
                 let park = create!(Park {
                     name: "Seeded Park",
-                    country: "GB"
+                    country: "GB-ENG"
                 })
                 .await?;
                 create!(ParkNameHistory {
@@ -397,7 +397,7 @@ async fn removal_and_a_later_delete_each_publish_only_a_tombstone() -> laravel::
             app,
             &author,
             "/parks",
-            json!({"name": "Erased Park", "country": "GB"}),
+            json!({"name": "Erased Park", "country": "GB-ENG"}),
         )
         .await;
         let creation = latest(app, RecordType::Park).await?;
@@ -449,7 +449,7 @@ async fn an_entry_held_by_an_open_transaction_appears_after_the_readers_cursor()
             app,
             &author,
             "/parks",
-            json!({"name": "Held Park", "country": "GB"}),
+            json!({"name": "Held Park", "country": "GB-ENG"}),
         )
         .await;
         let held = latest(app, RecordType::Park).await?.record_id;
@@ -474,7 +474,7 @@ async fn an_entry_held_by_an_open_transaction_appears_after_the_readers_cursor()
                 app,
                 &author,
                 "/parks",
-                json!({"name": "Later Park", "country": "GB"}),
+                json!({"name": "Later Park", "country": "GB-ENG"}),
             )
             .await;
             let later = latest(app, RecordType::Park).await?.record_id;
@@ -506,7 +506,7 @@ async fn pages_follow_the_api_list_rules() -> laravel::Result<()> {
             app,
             &author,
             "/parks",
-            json!({"name": "Park", "country": "GB"}),
+            json!({"name": "Park", "country": "GB-ENG"}),
         )
         .await;
         let park = latest(app, RecordType::Park).await?.record_id;
@@ -596,14 +596,14 @@ async fn every_record_type_the_changes_table_allows_is_rendered() -> laravel::Re
             RecordType::Park,
             "/parks",
             "parks",
-            json!({"name": "Park", "country": "GB"}),
+            json!({"name": "Park", "country": "GB-ENG"}),
         )
         .await?;
         let resort = create(
             RecordType::Resort,
             "/resorts",
             "resorts",
-            json!({"name": "Resort", "country": "GB"}),
+            json!({"name": "Resort", "country": "GB-ENG"}),
         )
         .await?;
         create(
@@ -722,7 +722,7 @@ async fn the_migration_adds_one_change_per_existing_park(_app: Application) -> l
         let park = create!(Park {
             id: uuid7(),
             name,
-            country: "GB",
+            country: "GB-ENG",
         })
         .await?;
         parks.insert(park.id);
