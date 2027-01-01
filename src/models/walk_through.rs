@@ -14,3 +14,12 @@ simple_placed!(
     "Walk-through",
     "walk_through"
 );
+
+impl WalkThrough {
+    pub(crate) async fn save_as_system(
+        target: Option<laravel::str::Uuid>,
+        edit: WalkThroughSave,
+    ) -> laravel::Result<WalkThroughSaveResult> {
+        super::placed::save_as_system(target, edit).await
+    }
+}

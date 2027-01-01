@@ -154,6 +154,15 @@ impl KindChanges for RideChanges {
 pub(crate) type RideSave = Save<NewRide, RideDetailsChange>;
 pub(crate) type RideSaveResult = SaveResult<Ride, RideRefusal>;
 
+impl Ride {
+    pub(crate) async fn save_as_system(
+        target: Option<Uuid>,
+        edit: RideSave,
+    ) -> laravel::Result<RideSaveResult> {
+        super::placed::save_as_system(target, edit).await
+    }
+}
+
 pub(crate) struct NewRide {
     pub manufacturer_id: Option<Uuid>,
     pub ride_model_id: Option<Uuid>,

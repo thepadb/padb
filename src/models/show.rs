@@ -14,3 +14,12 @@ simple_placed!(
     "Show",
     "show"
 );
+
+impl Show {
+    pub(crate) async fn save_as_system(
+        target: Option<laravel::str::Uuid>,
+        edit: ShowSave,
+    ) -> laravel::Result<ShowSaveResult> {
+        super::placed::save_as_system(target, edit).await
+    }
+}
